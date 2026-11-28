@@ -60,7 +60,7 @@ The maintainer uses Claude to help maintain this project. So you know what to ex
 
 ## Share feedback or edit in your browser
 
-You can [share a question or first-use feedback](https://github.com/shoka-jp/obd2-mcp/issues/new?template=first-experience.yml) without writing code. Submitting opens a public GitHub issue and requires a GitHub account; remove identifying details before posting.
+You can ask questions and share ideas in [Discussions](https://github.com/shoka-jp/obd2-mcp/discussions), or [share a question or first-use feedback](https://github.com/shoka-jp/obd2-mcp/issues/new?template=first-experience.yml) as an issue, without writing code. Submitting opens a public GitHub issue and requires a GitHub account; remove identifying details before posting.
 
 For a small documentation fix without installing Git:
 
@@ -70,7 +70,7 @@ For a small documentation fix without installing Git:
 
 ## ブラウザーだけで参加する
 
-コードを書かなくても、[初めて使った感想や質問](https://github.com/shoka-jp/obd2-mcp/issues/new?template=first-experience.yml)を送れます。送信にはGitHubアカウントが必要で、Issueは公開されます。車台番号や個人情報は書かないでください。
+コードを書かなくても、[Discussions](https://github.com/shoka-jp/obd2-mcp/discussions)で質問やアイデアを共有したり、[初めて使った感想や質問](https://github.com/shoka-jp/obd2-mcp/issues/new?template=first-experience.yml)をIssueとして送ったりできます。送信にはGitHubアカウントが必要で、Issueは公開されます。車台番号や個人情報は書かないでください。
 
 小さな文章の修正はGitのインストールなしでも提案できます。GitHubでファイルを開き、鉛筆アイコンを押し、案内に沿ってフォークします。修正・プレビュー後に変更を提案し、変更内容と確認したことを書いてプルリクエストを作成してください。
 
