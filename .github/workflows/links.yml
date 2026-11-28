@@ -1,0 +1,56 @@
+name: Links
+
+# Internal links (relative files and heading anchors in Markdown) must not
+# break: that job is required. External links are checked too, but never
+# block a merge, because vendor sites rate-limit and flake; review its step
+# summary when it goes red. The weekly run catches links that rot without a
+# change here.
+#
+# After a release-prep PR, the new release URLs fail the external check
+# until the release is published. That is expected.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    paths:
+      - "**/*.md"
+      - ".github/workflows/links.yml"
+      - ".github/actions/check-links/**"
+  schedule:
+    - cron: "17 3 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: links-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  internal:
+    name: Internal links
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      # Offline: relative links and #anchors inside this repository only.
+      - uses: ./.github/actions/check-links
+        with:
+          args: --offline --no-progress --include-fragments "**/*.md"
+
+  external:
+    name: External links (non-blocking)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/check-links
+        with:
+          args: --no-progress --max-concurrency 8 --max-retries 5 --retry-wait-time 2 --scheme https --scheme http --exclude-all-private "**/*.md"

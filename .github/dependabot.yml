@@ -34,7 +34,10 @@ updates:
         update-types: ["version-update:semver-major"]
 
   - package-ecosystem: github-actions
-    directory: /
+    # The workflows, and the composite action that pins the link checker.
+    directories:
+      - /
+      - /.github/actions/check-links
     schedule:
       interval: weekly
       day: monday
