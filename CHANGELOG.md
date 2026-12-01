@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Documentation
+
+- README (EN/JA): state near the top that the server is read-only by default, has no tool for sending arbitrary commands, and keeps real-vehicle code clearing off unless enabled and confirmed.
+
 ## [0.9.0] - 2026-11-28
 
 Read more from the car and use it more easily: the car's own self-test results (Mode 06) with misfire counts per cylinder, the odometer and drive-cycle progress, control-module software versions and battery voltage; reports in readable English or Japanese, kept across days, in metric or US units; reconnecting without a restart, WiFi adapters found automatically, diesel readiness, and a compatibility check from the terminal.

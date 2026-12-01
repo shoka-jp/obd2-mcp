@@ -12,6 +12,8 @@
 
 Ask Claude *"why is my check-engine light on?"* and it reads the actual codes from your actual car, pulls the freeze frame before anything gets erased, checks the fuel trims, and reasons about causes — instead of you transcribing scanner output by hand. It also checks a used car before you buy, gets a car ready for an emissions inspection, confirms a repair, and writes a report to hand to a workshop.
 
+**Read-only by default.** It starts with a simulated car, and the tools only read from the vehicle: there is no tool for sending arbitrary commands, and the one tool that changes something, clearing codes, stays off for real cars unless you turn it on and approve a confirmation ([safety and scope](#safety-and-scope)).
+
 ![Three steps: install with the Claude Desktop extension or npx, try the simulated car with the check_engine_light prompt, then plug in your adapter, turn the ignition on and ask Claude to connect. It starts with mock data, reads only by default, and code clearing is off for real cars.](docs/images/get-started-en.svg)
 
 ### Install
