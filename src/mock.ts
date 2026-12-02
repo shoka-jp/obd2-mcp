@@ -48,7 +48,7 @@ function defaultState(): MockState {
     pendingDtcs: [],
     permanentDtcs: ["P0420"],
     milOn: true,
-    vin: "1HGFC2F59GA000042",
+    vin: "1HGFC2F56GA000042",
     freezeDtc: "P0420",
     readinessIncomplete: 0x04,
     continuousIncomplete: 0,

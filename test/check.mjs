@@ -11,7 +11,7 @@ test('scrub removes addresses, ports and VIN-like text', () => {
   assert.equal(scrub('connect ECONNREFUSED 192.168.0.10:35000'), 'connect ECONNREFUSED <address>');
   assert.equal(scrub('Could not open serial:/dev/ttyUSB0@38400: busy'), 'Could not open <port>: busy');
   assert.equal(scrub('COM7 timed out'), '<port> timed out');
-  assert.equal(scrub('VIN 1HGFC2F59GA000042 read'), 'VIN <VIN> read');
+  assert.equal(scrub('VIN 1HGFC2F56GA000042 read'), 'VIN <VIN> read');
   assert.ok(scrub('x'.repeat(500)).length <= 160);
 });
 
@@ -32,7 +32,7 @@ test('a check of the simulated car: every step, read-only, marked simulated', as
   assert.match(text, /\| Monitor tests \(06 with headers\) \| OK: 6 pass, 1 fail, 0 not run, misfire counts for 4 cylinders \|/);
   assert(!sent.includes('0902'), 'no VIN');
   assert(!sent.includes('04'), 'no clearing');
-  assert.doesNotMatch(text, /1HGFC2F59GA000042|mock:catalyst/);
+  assert.doesNotMatch(text, /1HGFC2F56GA000042|mock:catalyst/);
 });
 
 test('failures are reported per step without addresses', async () => {

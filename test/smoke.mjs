@@ -104,7 +104,7 @@ try {
   assert(ready.readiness_monitors?.evaporative_system === "incomplete", "evap monitor incomplete");
 
   const vin = toolJson(await request("tools/call", { name: "read_vin", arguments: {} }));
-  assert(vin.vin === "1HGFC2F59GA000042", `VIN decoded (${vin.vin})`);
+  assert(vin.vin === "1HGFC2F56GA000042", `VIN decoded (${vin.vin})`);
 
   const reportResponse = await request("tools/call", { name: "read_diagnostic_report", arguments: {} });
   const report = toolJson(reportResponse);
