@@ -20,6 +20,7 @@
 - New short Spanish page [Probar el diagnóstico sin coche](./docs/try-mock.es.md): the mock demo only (standalone demo, Claude Desktop and Claude Code setup, three starter questions, scenarios, safety notes), linked from both READMEs and the mock walkthrough. Tool output and the demo summary remain English or Japanese; the rest of the documentation is not translated.
 - Mock walkthrough (EN/JA): add a table with one question to try in each of the seven non-default mock scenarios and what the simulated data contains, linked from both READMEs and the Spanish page. The contents were checked against the mock's output; AI answers were not evaluated.
 - Choosing an adapter (EN/JA): the Bluetooth Classic row says that on Linux pairing alone does not create a serial port, and links to the `rfcomm` steps in the troubleshooting guide. Not tested with a real adapter.
+- New short Spanish page [Elegir y conectar un adaptador OBD-II](./docs/adapters.es.md): which kinds of adapter can work, where to plug one in, what to do before and after, and safety notes, linked from the adapter guide and the Spanish mock page. The Spanish was not reviewed by a native speaker, and no real adapter or vehicle has been verified.
 
 ## [0.9.0] - 2026-11-28
 

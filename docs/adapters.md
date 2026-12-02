@@ -1,6 +1,6 @@
 # Choosing and plugging in an OBD-II adapter / OBD-IIアダプタの選び方と差し方
 
-[English](#english) | [日本語](#日本語)
+[English](#english) | [日本語](#日本語) | [Español (guía rápida)](./adapters.es.md)
 
 This project has not yet verified any real adapter or vehicle, and does not recommend a specific product. This page explains which kinds of adapters can work with obd2-mcp on a computer, so you can avoid buying one that cannot.
 
