@@ -6,6 +6,8 @@
 
 - `read_vin` adds `decoded`: what the VIN's own characters say, worked out offline with no lookup and no new network destination. It gives the region, the country where the manufacturer identifier is registered, the manufacturer for a short list of common identifiers (otherwise `null`), the model-year candidates from position 10 (the code repeats every 30 years; `model_year_likely` is set only where position 10 must be the year), and the check digit with whether it matches and whether it is required in that market. Outside North America and China a mismatch or a missing year is normal and the note says so. It is not a vehicle history or recall check. Tested with the mock and known VIN patterns only, not on a real vehicle. The mock car's fictional VIN changed by one character (`1HGFC2F56GA000042`) so that its check digit is valid.
 
+- `code_info` (in `read_dtcs`, `read_permanent_dtcs`, `read_freeze_frame` and the diagnostic report) and `obd2://code/{code}` add `area` for SAE-defined codes in well-known ranges: the group the code's range belongs to, such as `ignition system or misfire` for P03xx, `transmission` for P07xx–P09xx or `lost communication with a control module` for U01xx–U02xx. It is a group of codes, not the meaning of one code; individual code meanings are still not bundled. Manufacturer-defined codes and ranges not in the list get no `area` instead of a guess. The ranges follow the commonly published SAE J2012 grouping and were not checked against the text of the standard itself.
+
 ### Documentation
 
 - README (EN/JA): state near the top that the server is read-only by default, has no tool for sending arbitrary commands, and keeps real-vehicle code clearing off unless enabled and confirmed.

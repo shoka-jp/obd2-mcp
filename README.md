@@ -219,7 +219,7 @@ Protocol references: [ELM327 datasheet, “Talking to the Vehicle”](https://el
 |---|---|
 | `read_supported_pids` | Discover advertised support for this server's live sensors; preserve unknowns and partial failures. |
 | `read_diagnostic_report` | Collect a timestamped evidence report from five readers (codes, permanent codes, freeze frame, live data, readiness), optionally selecting live sensors and including unavailable fields and errors. |
-| `read_dtcs` | Stored + pending trouble codes, MIL state, DTC count. A code list is `null` when the adapter returns no data; this is not a confirmed empty list. `code_info` tells, for each code, its system and whether SAE or the manufacturer defines its meaning. |
+| `read_dtcs` | Stored + pending trouble codes, MIL state, DTC count. A code list is `null` when the adapter returns no data; this is not a confirmed empty list. `code_info` tells, for each code, its system, whether SAE or the manufacturer defines its meaning and, for SAE-defined codes in well-known ranges, the `area` the range covers (for example `ignition system or misfire`; a group of codes, not the meaning of one code). |
 | `read_permanent_dtcs` | Permanent trouble codes (Mode 0A) that stay after codes are cleared until the car confirms the repair: a clue that codes were cleared recently, for example before buying a used car. `null` when the vehicle does not support it (common before about 2010); this is not a confirmed empty list. |
 | `read_freeze_frame` | The DTC that set the freeze frame and the engine conditions at that moment |
 | `read_live_data` | Live sensors: RPM, coolant temp, fuel trims, MAF, O2 voltages, EVAP purge, commanded lambda, fuel rate, time since codes were cleared, hybrid battery and more (37 PIDs). Common other names (`speed`, `coolant`, `battery`, `水温`) and PID codes (`010C`) also work; an unknown name gets a suggestion |
@@ -252,7 +252,7 @@ Reference material you can attach to a conversation without asking Claude to cal
 | `obd2://report/latest` | The latest `read_diagnostic_report` from this session, without the adapter's port or address; empty until one is collected and after a restart |
 | `obd2://report/latest.md`, `obd2://report/latest.ja.md` | The same report as readable Markdown in English or Japanese, to save or hand to a workshop |
 | `obd2://reports/{number}` | A report from this session by its `session_report_number` (the last 10 are kept), without the adapter's port or address; listed after it is collected. Save one before a repair or a test drive to compare later |
-| `obd2://code/{code}` | A trouble code's system and whether SAE or the manufacturer defines its meaning (no meanings bundled); completes codes read in this session |
+| `obd2://code/{code}` | A trouble code's system, whether SAE or the manufacturer defines its meaning and, where known, the area its range covers (no individual code meanings bundled); completes codes read in this session |
 | `obd2://sensor/{name}` | One sensor's PID, unit and description; completes sensor names |
 
 Clients that support argument completion also suggest languages for the prompts' `language` argument.
