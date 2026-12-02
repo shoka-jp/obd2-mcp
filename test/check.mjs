@@ -47,6 +47,34 @@ test('failures are reported per step without addresses', async () => {
   assert.match(text, /\| Trouble codes \(03, 07\) \| OK: 1 stored/);
   assert.doesNotMatch(text, /192\.168/);
   assert.doesNotMatch(text, /Simulated vehicle/);
+  // The adapter answered; the first failed step has a known hint.
+  assert.match(text, /\nWhat to try for the first failed step: The adapter is working but could not talk to the car\. .*docs\/troubleshooting\.md\n/);
+  assert.doesNotMatch(text, /The adapter did not answer/);
+});
+
+test('when the adapter does not answer, the report says what to try next', async () => {
+  const closed = { close: async () => undefined, sendRaw: async () => { throw new Error('not open'); } };
+  const refused = await runCheck({
+    transport: { ...closed, describe: () => 'tcp:192.168.0.10:35000', open: async () => { throw new Error('connect ECONNREFUSED 192.168.0.10:35000'); } },
+    mock: false, kind: 'tcp', how: 'test',
+  });
+  assert.match(refused, /\| Adapter answers \(ATZ, ATI\) \| failed: connect ECONNREFUSED <address> \|/);
+  assert.match(refused, /\*\*The adapter did not answer, so the other steps could not run\.\*\* What to try: Could not reach the WiFi adapter\./);
+  assert.match(refused, /More: https:\/\/github\.com\/shoka-jp\/obd2-mcp\/blob\/main\/docs\/troubleshooting\.md\n/);
+  assert.match(refused, /- Adapter: no answer/);
+
+  // A port that does not exist: the error has no separate hint, so a general next step is given.
+  const missing = await runCheck({
+    transport: { ...closed, describe: () => 'serial:COM99@38400', open: async () => { throw new Error('Could not open serial:COM99: File not found. Check the port name. See docs/troubleshooting.md.'); } },
+    mock: false, kind: 'serial', how: 'test',
+  });
+  assert.match(missing, /What to try: Check the connection value with obd2-mcp --list-ports, or run obd2-mcp --check without --connection/);
+  assert.doesNotMatch(missing, /COM99/);
+});
+
+test('a check with no failed step adds no next-step line', async () => {
+  const text = await runCheck({ transport: new MockTransport('healthy'), mock: true, kind: 'mock', how: 'test' });
+  assert.doesNotMatch(text, /What to try/);
 });
 
 function run(args) {

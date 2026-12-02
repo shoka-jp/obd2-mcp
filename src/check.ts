@@ -14,6 +14,11 @@ import { VERSION } from "./version.js";
  */
 
 export const REPORT_FORM = "https://github.com/shoka-jp/obd2-mcp/issues/new?template=hardware-report.yml";
+export const TROUBLESHOOTING = "https://github.com/shoka-jp/obd2-mcp/blob/main/docs/troubleshooting.md";
+
+/** Used when the adapter did not answer and the error carries no hint of its own (for example a port that does not exist). */
+const NO_ADAPTER_NEXT_STEP =
+  "Check the connection value with obd2-mcp --list-ports, or run obd2-mcp --check without --connection to look for the adapter.";
 
 export interface CheckTarget {
   transport: Transport;
@@ -44,6 +49,13 @@ export async function runCheck(target: CheckTarget, now: () => number = () => Da
   await Promise.all([server.connect(b), client.connect(a)]);
   const steps: Step[] = [];
   const facts: Record<string, string> = {};
+  // The hint of the first failed step only: later failures usually repeat it.
+  let failed = false;
+  let firstHint: string | undefined;
+  const noteFailure = (hint?: unknown) => {
+    if (!failed && typeof hint === "string") firstHint = hint;
+    failed = true;
+  };
   const call = async (label: string, name: string, summarise: (data: Record<string, unknown>) => string) => {
     const started = now();
     let result: string;
@@ -51,15 +63,19 @@ export async function runCheck(target: CheckTarget, now: () => number = () => Da
       const response = await client.callTool({ name, arguments: {} });
       const text = (response.content as Array<{ type: string; text?: string }>).find(c => c.type === "text")?.text ?? "{}";
       const data = JSON.parse(text) as Record<string, unknown>;
+      if (response.isError) noteFailure(data.hint);
       result = response.isError ? `failed: ${scrub(String(data.error ?? "unknown error"))}` : summarise(data);
     } catch (err) {
+      noteFailure();
       result = `failed: ${scrub(err instanceof Error ? err.message : String(err))}`;
     }
     steps.push({ label, result, ms: now() - started });
     return result;
   };
+  let adapterAnswered = false;
   try {
     await call("Adapter answers (ATZ, ATI)", "connection_status", d => {
+      adapterAnswered = true;
       facts.adapter = scrub(String(d.adapter ?? "unknown"));
       if (typeof d.battery_voltage === "string") facts.voltage = scrub(d.battery_voltage);
       return "OK";
@@ -102,6 +118,12 @@ export async function runCheck(target: CheckTarget, now: () => number = () => Da
   }
 
   const seconds = (ms: number) => `${(ms / 1000).toFixed(1)} s`;
+  // A plain next step under the table. The hints are fixed texts (see hints.ts), so they carry no port name or address of this computer.
+  const nextStep = !adapterAnswered
+    ? [`**The adapter did not answer, so the other steps could not run.** What to try: ${firstHint ?? NO_ADAPTER_NEXT_STEP} More: ${TROUBLESHOOTING}`, ""]
+    : firstHint
+      ? [`What to try for the first failed step: ${firstHint} More: ${TROUBLESHOOTING}`, ""]
+      : [];
   return [
     "### obd2-mcp check",
     "",
@@ -116,6 +138,7 @@ export async function runCheck(target: CheckTarget, now: () => number = () => Da
     "|---|---|---|",
     ...steps.map(s => `| ${s.label} | ${s.result.replace(/\|/g, "/")} | ${seconds(s.ms)} |`),
     "",
+    ...nextStep,
     "Read-only: no VIN was read and no codes were cleared. Port names and network addresses are left out.",
     `Paste this into the real setup report: ${REPORT_FORM}`,
   ].join("\n");
