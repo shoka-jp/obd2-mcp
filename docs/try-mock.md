@@ -1,5 +1,7 @@
 # Try vehicle diagnostics without a car / 車なしで試す診断デモ
 
+**English / 日本語** | [Español (guía rápida)](./try-mock.es.md)
+
 This walkthrough uses simulated data, not a real vehicle. AI wording varies; the goal is to inspect tool output and distinguish observations from hypotheses.
 
 ## Run the standalone demo
