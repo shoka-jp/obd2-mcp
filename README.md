@@ -165,6 +165,7 @@ To set a connection permanently, use the environment variable or CLI flag:
 | Adapter | Setting |
 |---|---|
 | USB / Bluetooth (serial port) | `OBD2MCP_CONNECTION=serial:COM3` (Windows) / `serial:/dev/ttyUSB0` (Linux) / `serial:/dev/tty.usbserial-XXXX` (macOS) |
+| Bluetooth on Linux | `OBD2MCP_CONNECTION=serial:/dev/rfcomm0`, after pairing the adapter and binding it with `rfcomm` ([steps](./docs/troubleshooting.md#bluetooth-adapters)) |
 | WiFi | `OBD2MCP_CONNECTION=tcp:192.168.0.10:35000` |
 | Mock (default) | `OBD2MCP_CONNECTION=mock` |
 
