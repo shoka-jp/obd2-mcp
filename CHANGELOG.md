@@ -27,6 +27,7 @@
 - Choosing an adapter (EN/JA): the Bluetooth Classic row says that on Linux pairing alone does not create a serial port, and links to the `rfcomm` steps in the troubleshooting guide. Not tested with a real adapter.
 - New short Spanish page [Elegir y conectar un adaptador OBD-II](./docs/adapters.es.md): which kinds of adapter can work, where to plug one in, what to do before and after, and safety notes, linked from the adapter guide and the Spanish mock page. The Spanish was not reviewed by a native speaker, and no real adapter or vehicle has been verified.
 - [Choosing an OBD-II MCP server](./docs/alternatives.md) (EN/JA): add a section on MCP servers that use a cloud service instead of an adapter (vehicle-data APIs, plug-in trackers and connected-car APIs), how they differ from a direct connection, and a line on when to look at one. The examples are described as their own repository descriptions and catalogue listings put it on 2026-12-02; none was run.
+- [Choosing an OBD-II MCP server](./docs/alternatives.md) (EN/JA): add a section on phone apps that explain codes with AI (usually phone-only, often Bluetooth LE, often paid features) and how obd2-mcp differs, with a line on when a phone app is the better fit. It describes the category from app-store listings on 2026-12-02; no app is named and none was tried.
 
 ## [0.9.0] - 2026-11-28
 

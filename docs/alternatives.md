@@ -40,6 +40,12 @@ The projects above, like obd2-mcp, talk to the car itself: an adapter or CAN int
 
 The two kinds answer different questions. A cloud service can cover a car you are not sitting in, a trip history, or recall and specification lookups; what it offers, what it costs, which regions and makes it covers and what it does with your data are set by that service, so read its terms. A direct connection reads what the car's own computers report right now, works offline, and needs you, the adapter and the car in the same place.
 
+### Phone apps that explain codes with AI
+
+If you want an AI to explain a check-engine light, a phone app may be the first thing you find. App stores list many apps that pair an ELM327-style adapter with an AI explanation of the codes. Going by their store listings on 2026-12-02, they usually run on the phone alone, many accept Bluetooth LE adapters, and many unlock features with an in-app purchase or a subscription. Which AI answers, which cars and adapters the app was tested with, and what it does with your data are set by each app. This project has not tried any of them, so no app is named here.
+
+obd2-mcp has a different shape. It is free and open source, runs on a computer, and hands the readings to the AI client you already use, so you can ask follow-up questions in the same conversation, save a report for a workshop and compare it with a later one. In exchange it needs a computer next to the car, some setup in that AI client, and an adapter that is not Bluetooth LE only. What leaves your computer is whatever your AI client sends to its own model.
+
 ### Which one to pick
 
 - **You want the shortest path to a first answer, with no Python and no car yet:** obd2-mcp.
@@ -48,6 +54,7 @@ The two kinds answer different questions. A cloud service can cover a car you ar
 - **You already work in Python, or want to build on python-obd:** one of the Python servers above.
 - **You have a CAN interface instead of an ELM327 adapter, or work with heavy-duty J1939 or recorded CAN logs:** obd2-mcp does not cover that; look at Peykan.
 - **Your adapter is Bluetooth LE only:** obd2-mcp cannot use it; look at a project that connects over BLE.
+- **You want to read codes with a phone alone, without a computer:** obd2-mcp does not do that; look at a phone app, and check its price, what it was tested with and its privacy policy.
 - **You need UDS or manufacturer-specific data:** obd2-mcp does not provide it; look at a project that describes that support, and check what it has verified.
 - **You want recall or specification lookups, or data from a car you are not next to:** obd2-mcp does not do that; look at a cloud-service server, and at that service's terms and privacy policy.
 
@@ -89,6 +96,12 @@ Is something here wrong or out of date? Please [open an issue](https://github.co
 
 この 2 種類は、答えられる質問が違います。クラウドサービス型は、そばにいない車の状態、走行履歴、リコールやスペックの検索を扱えます。何ができるか、料金、対応地域と対応メーカー、データの扱いはそのサービスが決めるので、利用規約を確認してください。直接つなぐ型は、車のコンピューターがいま報告している内容を読み、オフラインで動きますが、人とアダプタと車が同じ場所にある必要があります。
 
+### 故障コードを AI が説明するスマホアプリ
+
+「エンジン警告灯の意味を AI に説明してほしい」と思ったとき、最初に見つかるのはスマホアプリかもしれません。アプリストアには、ELM327 系のアダプタと AI によるコードの説明を組み合わせたアプリが数多く掲載されています。2026-12-02 時点の各ストアの掲載文によると、多くはスマホだけで完結し、Bluetooth LE のアダプタを使えるものが多く、アプリ内課金やサブスクリプションで機能が解放されるものが多いようです。どの AI が答えるか、どの車種・アダプタで確認されているか、データをどう扱うかは、アプリごとに決められています。このプロジェクトではいずれも試していないため、ここでは個別のアプリ名は挙げません。
+
+obd2-mcp は形が違います。無料のオープンソースで、パソコン上で動き、読み取った内容をふだん使っている AI クライアントに渡します。同じ会話の中で続けて質問でき、整備工場に渡すレポートを保存して、後のレポートと比較できます。その代わり、車のそばにパソコンが必要で、AI クライアント側の設定が要り、Bluetooth LE 専用のアダプタは使えません。パソコンの外に出るデータは、お使いの AI クライアントが自身のモデルに送る内容です。
+
 ### どれを選ぶか
 
 - **Python も車もまだ無い状態で、いちばん早く最初の答えを見たい:** obd2-mcp。
@@ -97,6 +110,7 @@ Is something here wrong or out of date? Please [open an issue](https://github.co
 - **すでに Python で作業している、または python-obd の上に作りたい:** 上の Python 製サーバーのいずれか。
 - **ELM327 アダプタではなく CAN インターフェースを使う、または大型車の J1939 や記録済みの CAN ログを扱いたい:** obd2-mcp の対象外です。Peykan を見てください。
 - **アダプタが Bluetooth LE 専用:** obd2-mcp では使えません。BLE で接続するプロジェクトを見てください。
+- **パソコンを使わず、スマホだけでコードを読みたい:** obd2-mcp の対象外です。スマホアプリを見て、料金、確認済みの車種・アダプタ、プライバシーポリシーを確認してください。
 - **UDS やメーカー固有のデータが必要:** obd2-mcp にはありません。その対応を説明しているプロジェクトを見て、何が検証済みかを確認してください。
 - **リコールやスペックを調べたい、またはそばにいない車のデータを見たい:** obd2-mcp の対象外です。クラウドサービス型のサーバーと、そのサービスの利用規約・プライバシーポリシーを確認してください。
 
