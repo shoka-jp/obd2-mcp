@@ -101,7 +101,9 @@ codex mcp add obd2 -- npx -y --package=https://github.com/shoka-jp/obd2-mcp/rele
 
 **Gemini CLI**（`~/.gemini/settings.json`、またはプロジェクト内の `.gemini/settings.json`）: 上のClaude Desktopと同じ `mcpServers` の内容を追加します（実車のアダプタを使う場合の `env` も同じです）。
 
-Codex CLIとGemini CLIの設定は、2026-12-02時点の各プロジェクトのソースコードとドキュメントに基づいています。このプロジェクトでは、どちらのクライアントでもobd2-mcpを動かして確認していません。動いた・動かなかったの[報告](https://github.com/shoka-jp/obd2-mcp/issues/new?template=first-experience.yml)を歓迎します。
+**VS Code（GitHub Copilot）**（`~/.copilot/mcp-config.json`、またはワークスペース直下の `.mcp.json`）: 上のClaude Desktopと同じ `mcpServers` の内容を追加し、`"obd2"` の中に `"type": "stdio"` と `"tools": ["*"]` を加えます。`["*"]` はサーバーの全ツールを使えるようにする指定で、ツール名を並べれば絞り込めます。以前の `.vscode/mcp.json`（最上位が `servers`）は、VS Codeのドキュメントで非推奨の形式とされているため、ここでは扱いません。
+
+Codex CLI・Gemini CLI・VS Codeの設定は、2026-12-02時点の各プロジェクトのソースコードとドキュメントに基づいています。このプロジェクトでは、いずれのクライアントでもobd2-mcpを動かして確認していません。動いた・動かなかったの[報告](https://github.com/shoka-jp/obd2-mcp/issues/new?template=first-experience.yml)を歓迎します。
 
 ### ソースからビルドする方法
 
