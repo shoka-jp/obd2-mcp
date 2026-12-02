@@ -30,6 +30,7 @@ import { errorHint } from "./hints.js";
 import { findAdapters, type FindAdapterResult } from "./discover.js";
 import { parseConnection, sessionConnectionError } from "./connection.js";
 import type { Transport } from "./transport.js";
+import { decodeVin } from "./vin.js";
 
 const MONITORS_B = ["misfire", "fuel_system", "components"] as const;
 const MONITORS_CD = [
@@ -764,7 +765,7 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
     "read_vin",
     {
       title: "Read VIN",
-      description: "Read the Vehicle Identification Number (VIN) from the ECU (mode 09 PID 02). A VIN identifies the vehicle; remove it before sharing results publicly.",
+      description: "Read the Vehicle Identification Number (VIN) from the ECU (mode 09 PID 02). A VIN identifies the vehicle; remove it before sharing results publicly. `decoded` adds what the VIN's own characters say, worked out offline with no lookup: region, country of the manufacturer identifier, manufacturer for common identifiers (else null), model-year candidates and the check digit. Outside North America and China a check-digit mismatch or a missing year is normal.",
       inputSchema: {},
       annotations: READ_ONLY,
     },
@@ -777,7 +778,7 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
         if (bytes.length !== 18 || bytes[0] !== 0x01) throw new Error("Invalid or ambiguous VIN response");
         const vin = String.fromCharCode(...bytes.slice(1));
         if (!/^[A-HJ-NPR-Z0-9]{17}$/.test(vin)) throw new Error("Invalid or incomplete VIN response");
-        return wrap({ vin });
+        return wrap({ vin, decoded: decodeVin(vin) });
       } catch (err) {
         return fail(err);
       }

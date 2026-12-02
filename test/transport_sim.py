@@ -14,7 +14,7 @@ import time
 import tty
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-VIN = '1HGFC2F59GA000042'  # Synthetic test data.
+VIN = '1HGFC2F56GA000042'  # Synthetic test data.
 
 
 def answer(command):

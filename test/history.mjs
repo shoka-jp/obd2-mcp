@@ -45,7 +45,7 @@ test('real-vehicle reports are saved and come back after a restart for compariso
   assert.deepEqual(files, [a.saved_as, b.saved_as].sort());
   const stored = JSON.parse(readFileSync(join(dir, a.saved_as), 'utf8'));
   for (const key of ['session_report_number', 'saved_as', 'source', 'loaded_from']) assert.equal(key in stored, false, key);
-  assert.doesNotMatch(JSON.stringify(stored), /1HGFC2F59GA000042|"source"/);
+  assert.doesNotMatch(JSON.stringify(stored), /1HGFC2F56GA000042|"source"/);
 
   // A new server (for example after Claude Desktop restarts) loads them as reports 1 and 2.
   const second = await session(t, { dir });

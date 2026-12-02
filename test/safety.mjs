@@ -178,7 +178,7 @@ test('invalid VIN is returned as an error', async () => {
 });
 
 test('VIN reads reject extra, invalid, or conflicting data instead of constructing a VIN', async () => {
-  const vin = Buffer.from('1HGFC2F59GA000042', 'ascii'); // fictional test data
+  const vin = Buffer.from('1HGFC2F56GA000042', 'ascii'); // fictional test data
   const responses = [
     [0x01, ...vin, 0x31], // extra printable byte would previously replace the first VIN character
     [0x01, 0x00, ...vin], // non-printable data would previously be silently removed
@@ -192,7 +192,7 @@ test('VIN reads reject extra, invalid, or conflicting data instead of constructi
       const result = await client.callTool({ name: 'read_vin', arguments: {} });
       assert.equal(result.isError, true);
       assert.match(result.content[0].text, /VIN response/);
-      assert.doesNotMatch(result.content[0].text, /1HGFC2F59GA000042/);
+      assert.doesNotMatch(result.content[0].text, /1HGFC2F56GA000042/);
     } finally { await client.close(); await server.close(); }
   }
 });

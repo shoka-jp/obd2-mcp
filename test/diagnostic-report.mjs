@@ -51,7 +51,7 @@ test('report combines existing readers with timestamps, structured data and no V
       assert.equal('source' in section.data, false);
     }
     assert(!response.content[0].text.includes('private-device'));
-    assert(!response.content[0].text.includes('1HGFC2F59GA000042'));
+    assert(!response.content[0].text.includes('1HGFC2F56GA000042'));
     assert(!commands.includes('0902'));
     assert(!commands.includes('04'));
   } finally { await client.close(); await server.close(); }
