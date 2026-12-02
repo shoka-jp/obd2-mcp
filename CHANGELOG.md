@@ -14,6 +14,7 @@
 - New page [Choosing an OBD-II MCP server](./docs/alternatives.md) (EN/JA), linked from both READMEs: what obd2-mcp is and is not (not yet verified on a real vehicle, no Bluetooth LE-only adapters, no UDS or manufacturer-specific data, no bundled code meanings), and other open-source OBD-II MCP servers as their own READMEs describe them on 2026-12-02. The other projects were not run.
 - README (EN/JA): add setup for Codex CLI (`codex mcp add`) and Gemini CLI (`settings.json`) to "Without Git or a build". The settings follow each project's own source and documentation as of 2026-12-02; obd2-mcp was not run in either client.
 - README (EN/JA): add VS Code (GitHub Copilot) setup (`~/.copilot/mcp-config.json` or workspace-root `.mcp.json`, `mcpServers` with `"type": "stdio"`) to "Without Git or a build", following `docs/agents/reference/mcp-configuration.md` in microsoft/vscode-docs as of 2026-12-02; obd2-mcp was not run in VS Code. Cursor and Windsurf are not included because their official documentation could not be confirmed.
+- Troubleshooting (EN/JA): for Bluetooth adapters, add the Linux steps (pair and trust with `bluetoothctl`, then `rfcomm bind` to get `/dev/rfcomm0`), the commonly used pairing PINs, and a note that "Paired" without "Connected" is normal for a serial-port adapter. General operating-system guidance; not tested with a real adapter.
 
 ## [0.9.0] - 2026-11-28
 
