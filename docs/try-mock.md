@@ -74,6 +74,22 @@ The documented mock scenario is a warm idling sedan with a stored P0420 and the 
 
 To explore other simulated cases, set `OBD2MCP_MOCK_SCENARIO` to `healthy`, `misfire`, `lean`, `evap`, `cleared`, `partial` or `diesel` in the MCP server's environment and restart it. See [mock scenarios](../README.md#try-another-mock-scenario) for setup and limitations.
 
+### A question to try in each scenario
+
+Each scenario is built to show one situation. These questions are starting points; AI wording varies, and the data is synthetic.
+
+| Scenario | Try asking | What the simulated data contains |
+| --- | --- | --- |
+| `healthy` | "Is this car ready for an emissions inspection?" | No codes, the warning light off and every readiness monitor complete |
+| `misfire` | "Which cylinder is misfiring, and what do you base that on?" | P0301 and misfire counts for cylinder 1 in the self-test results (`read_monitor_tests`) |
+| `lean` | "Do the fuel trims agree with the stored code?" | P0171 with bank 1 short- and long-term fuel trims well above zero, live and in the freeze frame |
+| `evap` | "Which self-test failed, and what is inexpensive to check first?" | P0456 and a failed very-small-leak test in the self-test results |
+| `cleared` | "I am thinking of buying this car. Were its codes cleared recently?" | Nothing stored and the light off, but a permanent P0420, three incomplete monitors and little driving since the codes were cleared |
+| `partial` | "What could you not read from this car, and what does that leave unknown?" | P0128 with coolant at 72 °C, several unsupported sensors, no freeze frame and no self-test results |
+| `diesel` | "Which readiness monitors does this diesel have, and which one is incomplete?" | P2463, diesel readiness monitors and the particulate filter monitor incomplete |
+
+The answers describe simulated data. They do not show what a real car with the same code needs.
+
 ## If it does not work
 
 Check Node.js availability and that the client can start the MCP server. For a real adapter, see [connection troubleshooting](./troubleshooting.md). Include the package version, client, OS, exact reproduction steps, and sanitized error output in a [bug report](https://github.com/shoka-jp/obd2-mcp/issues/new?template=bug_report.md). Never post VINs or credentials.
@@ -138,6 +154,22 @@ claude mcp add obd2 --env OBD2MCP_CONNECTION=mock -- node "/absolute/path/to/obd
 モックは暖機済みのセダンで、P0420が記録され警告灯が点いた想定です。模擬データの取得を体験するもので、実車の故障原因やアダプタの適合を証明するものではありません。
 
 別の模擬例を試すには、MCPサーバーの環境変数 `OBD2MCP_MOCK_SCENARIO` に `healthy`、`misfire`、`lean`、`evap`、`cleared`、`partial`、`diesel` のいずれかを設定し、再起動してください。設定方法と注意点は[日本語README](../README.ja.md)を参照してください。
+
+#### シナリオごとの質問例
+
+各シナリオは 1 つの状況を見せるために作られています。質問は出発点で、AIの言い回しは毎回変わります。データはすべて模擬です。
+
+| シナリオ | 聞いてみる質問 | 模擬データの内容 |
+| --- | --- | --- |
+| `healthy` | 「この車は排ガス検査を受けられる状態？」 | コードなし・警告灯消灯・レディネスモニターはすべて完了 |
+| `misfire` | 「どの気筒が失火している？ 根拠も教えて」 | P0301と、自己診断結果（`read_monitor_tests`）の1番気筒の失火回数 |
+| `lean` | 「燃料補正の値は記録されたコードと合っている？」 | P0171と、ライブデータ・フリーズフレームの両方で大きくプラスのバンク1燃料補正（短期・長期） |
+| `evap` | 「どの自己診断が不合格？ お金をかけずに先に確認できることは？」 | P0456と、自己診断結果の微小リークテスト不合格 |
+| `cleared` | 「この車の購入を考えています。最近コードが消去されていない？」 | 記録済みコードなし・警告灯消灯だが、消去しても残るP0420、未完了のモニター3つ、消去後の走行がわずか |
+| `partial` | 「この車で読めなかった項目は？ そのせいで分からないことは？」 | P0128・水温72℃・一部センサー非対応・フリーズフレームなし・自己診断結果なし |
+| `diesel` | 「このディーゼル車にはどのレディネスモニターがある？ 未完了はどれ？」 | P2463、ディーゼル用のレディネスモニター、粒子状物質フィルターのモニターが未完了 |
+
+回答は模擬データの説明です。同じコードが出た実車に何が必要かを示すものではありません。
 
 ## Next steps / 次にできること
 

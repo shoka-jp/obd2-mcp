@@ -53,6 +53,8 @@ El escenario simulado por defecto es un sedán con el motor caliente al ralentí
 
 Para explorar otros casos simulados, define `OBD2MCP_MOCK_SCENARIO` como `healthy`, `misfire`, `lean`, `evap`, `cleared`, `partial` o `diesel` en el entorno del servidor MCP y reinícialo. La configuración y las limitaciones están en [mock scenarios](../README.md#try-another-mock-scenario) (en inglés). Son ejemplos didácticos sintéticos, no diagnósticos ni perfiles de vehículos verificados.
 
+Hay una pregunta de ejemplo para cada escenario en la [guía en inglés y japonés](./try-mock.md#a-question-to-try-in-each-scenario).
+
 ## Seguridad
 
 - Por defecto el servidor solo lee. No hay ninguna herramienta para enviar comandos arbitrarios al vehículo.

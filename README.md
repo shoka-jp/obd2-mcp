@@ -154,6 +154,8 @@ Restart the server after changing the setting. Each server has independent mock 
 
 To look at a scenario without an MCP client, add `--scenario` to the demo command, for example `obd2-mcp --demo --summary --scenario cleared` (add `--lang ja` for Japanese).
 
+Not sure what to ask? The mock walkthrough has [a question to try in each scenario](./docs/try-mock.md#a-question-to-try-in-each-scenario).
+
 ## Connecting a real car
 
 You need an ELM327-compatible USB, Bluetooth-serial, or WiFi adapter plugged into the vehicle's OBD-II port, with the ignition on. Support varies by vehicle, market, protocol, adapter and connection method; this project has not yet verified a real-vehicle or real-adapter combination. Start with read-only checks while parked, and do not assume that an adapter connection confirms vehicle communication. Not every adapter can work with a computer: Bluetooth LE-only models cannot; see [choosing an adapter](./docs/adapters.md).
