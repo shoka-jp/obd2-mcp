@@ -4,7 +4,7 @@
 
 Este proyecto todavía no ha verificado ningún adaptador ni vehículo real, y no recomienda ningún producto concreto. Esta página explica qué tipos de adaptador pueden funcionar con obd2-mcp en un ordenador, para que no compres uno que no sirva.
 
-Es una versión breve de la [guía en inglés y japonés](./adapters.md). El resto de la documentación de obd2-mcp está en [inglés](../README.md) y [japonés](../README.ja.md), salvo la [prueba sin coche](./try-mock.es.md) y la [guía rápida si la conexión falla](./troubleshooting.es.md). La traducción no ha sido revisada por un hablante nativo; si algo no está claro, la versión en inglés es la referencia.
+Es una versión breve de la [guía en inglés y japonés](./adapters.md). El resto de la documentación de obd2-mcp está en [inglés](../README.md) y [japonés](../README.ja.md), salvo la [prueba sin coche](./try-mock.es.md), la [guía rápida si la conexión falla](./troubleshooting.es.md) y la [guía para revisar un coche de segunda mano](./used-car-check.es.md). La traducción no ha sido revisada por un hablante nativo; si algo no está claro, la versión en inglés es la referencia.
 
 ## Qué adaptadores pueden funcionar
 
