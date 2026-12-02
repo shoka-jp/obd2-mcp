@@ -34,6 +34,12 @@ AI アシスタントが OBD-II ポート経由で車のデータを読めるよ
 | [iamsyc/obd-mcp-server](https://github.com/iamsyc/obd-mcp-server) | Python | Made for the OpenMinis agent on a phone: ELM327 over Bluetooth LE (VLinker MC+), also directly from a macOS laptop, with data collection while driving. README in Chinese. |
 | [farzadnadiri/peykan](https://github.com/farzadnadiri/peykan) | Python 3.10+ (`pip install peykan`) | Works on the CAN bus through python-can (a virtual bus by default, optional SocketCAN on Linux): raw frames, DBC decoding, OBD-II, UDS over ISO-TP and SAE J1939. Has a built-in ECU simulator with fault scenarios, recorded-log analysis, and describes a read-only-by-default transmit policy for real hardware. |
 
+### Servers that use a cloud service instead of an adapter
+
+The projects above, like obd2-mcp, talk to the car itself: an adapter or CAN interface in the diagnostic port, connected to your computer or phone. A second kind of MCP server does not connect to your car at all, or reaches it through a company's cloud. You sign up with that service, give the server an API key or sign in with OAuth, and the data comes from the service's servers. Examples, as their own repository descriptions put it on 2026-12-02: [carvectorio/carvector-mcp](https://github.com/carvectorio/carvector-mcp) (vehicle specifications, US federal recalls and a trouble-code reference; it does not read your car) and [digitalhen/bouncie-mcp](https://github.com/digitalhen/bouncie-mcp) (location, trips, diagnostics and fuel data from a Bouncie tracker that stays plugged into the car and reports to Bouncie's cloud). MCP catalogues also list servers built on connected-car APIs such as Smartcar, which reach the car through the manufacturer's online account. This project has not run any of them.
+
+The two kinds answer different questions. A cloud service can cover a car you are not sitting in, a trip history, or recall and specification lookups; what it offers, what it costs, which regions and makes it covers and what it does with your data are set by that service, so read its terms. A direct connection reads what the car's own computers report right now, works offline, and needs you, the adapter and the car in the same place.
+
 ### Which one to pick
 
 - **You want the shortest path to a first answer, with no Python and no car yet:** obd2-mcp.
@@ -43,6 +49,7 @@ AI アシスタントが OBD-II ポート経由で車のデータを読めるよ
 - **You have a CAN interface instead of an ELM327 adapter, or work with heavy-duty J1939 or recorded CAN logs:** obd2-mcp does not cover that; look at Peykan.
 - **Your adapter is Bluetooth LE only:** obd2-mcp cannot use it; look at a project that connects over BLE.
 - **You need UDS or manufacturer-specific data:** obd2-mcp does not provide it; look at a project that describes that support, and check what it has verified.
+- **You want recall or specification lookups, or data from a car you are not next to:** obd2-mcp does not do that; look at a cloud-service server, and at that service's terms and privacy policy.
 
 Whichever you choose, read with the vehicle parked, treat codes as failed tests and not failed parts, and leave safety-critical work (brakes, fuel, SRS, high voltage) to professionals.
 
@@ -76,6 +83,12 @@ Is something here wrong or out of date? Please [open an issue](https://github.co
 | [iamsyc/obd-mcp-server](https://github.com/iamsyc/obd-mcp-server) | Python | スマートフォンの OpenMinis エージェント向け。Bluetooth LE の ELM327（VLinker MC+）に対応し、macOS のノートパソコンからも直接つなげ、走行中のデータ収集ができます。README は中国語です。 |
 | [farzadnadiri/peykan](https://github.com/farzadnadiri/peykan) | Python 3.10 以上（`pip install peykan`） | python-can を通じて CAN バスを直接扱います（既定は仮想バス、Linux では SocketCAN も可）。生のフレーム、DBC によるデコード、OBD-II、ISO-TP 上の UDS、SAE J1939 に対応。故障シナリオ付きの ECU シミュレーターと記録済みログの解析があり、実機では既定で読み取り専用とする送信ポリシーが説明されています。 |
 
+### アダプタではなくクラウドサービスを使うサーバー
+
+上の各プロジェクトは、obd2-mcp と同じく車そのものと通信します。診断ポートに挿したアダプタや CAN インターフェースを手元のパソコンやスマートフォンにつなぐ方式です。これとは別に、車に直接つながない、または事業者のクラウドを経由して車のデータを取得する MCP サーバーがあります。そのサービスに登録し、API キーを設定するか OAuth でログインして使い、データはサービス側のサーバーから届きます。例（2026-12-02 時点の各リポジトリの説明による）: [carvectorio/carvector-mcp](https://github.com/carvectorio/carvector-mcp)（車両スペック、米国連邦のリコール、故障コードのリファレンス。手元の車は読みません）、[digitalhen/bouncie-mcp](https://github.com/digitalhen/bouncie-mcp)（車に挿したままにする Bouncie のトラッカーが Bouncie のクラウドに送る位置・走行履歴・診断・燃料のデータ）。MCP のカタログには、Smartcar のようなコネクテッドカー API を使うサーバーも掲載されています。こちらはメーカーのオンラインアカウント経由で車にアクセスします。いずれも、このプロジェクトでは動かして確認していません。
+
+この 2 種類は、答えられる質問が違います。クラウドサービス型は、そばにいない車の状態、走行履歴、リコールやスペックの検索を扱えます。何ができるか、料金、対応地域と対応メーカー、データの扱いはそのサービスが決めるので、利用規約を確認してください。直接つなぐ型は、車のコンピューターがいま報告している内容を読み、オフラインで動きますが、人とアダプタと車が同じ場所にある必要があります。
+
 ### どれを選ぶか
 
 - **Python も車もまだ無い状態で、いちばん早く最初の答えを見たい:** obd2-mcp。
@@ -85,6 +98,7 @@ Is something here wrong or out of date? Please [open an issue](https://github.co
 - **ELM327 アダプタではなく CAN インターフェースを使う、または大型車の J1939 や記録済みの CAN ログを扱いたい:** obd2-mcp の対象外です。Peykan を見てください。
 - **アダプタが Bluetooth LE 専用:** obd2-mcp では使えません。BLE で接続するプロジェクトを見てください。
 - **UDS やメーカー固有のデータが必要:** obd2-mcp にはありません。その対応を説明しているプロジェクトを見て、何が検証済みかを確認してください。
+- **リコールやスペックを調べたい、またはそばにいない車のデータを見たい:** obd2-mcp の対象外です。クラウドサービス型のサーバーと、そのサービスの利用規約・プライバシーポリシーを確認してください。
 
 どれを選ぶ場合も、読み取りは停車中に行い、コードは「不合格になったテスト」であって「壊れた部品」ではないと考え、安全に関わる作業（ブレーキ、燃料、SRS、高電圧）は専門家に任せてください。
 
