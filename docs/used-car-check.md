@@ -1,6 +1,6 @@
 # Checking a used car with obd2-mcp / 中古車の現車確認に使う
 
-[English](#english) | [日本語](#日本語)
+[English](#english) | [日本語](#日本語) | [Español (guía rápida)](./used-car-check.es.md)
 
 This project has not yet verified a real vehicle or adapter combination. The example output below comes from the simulated vehicle. Results are observations, not a diagnosis, and a scan without trouble codes does not mean the car is in good condition.
 
