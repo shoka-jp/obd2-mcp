@@ -91,6 +91,18 @@ Windows（WSLではない環境）では `npx` の前に `cmd /c` を付けま�
 
 Windowsでは `"command": "cmd"` とし、`args` の先頭に `"/c", "npx"` を加えます。Claude Desktopが `npx` を見つけられない場合は、フルパス（macOS/Linuxは `which npx`、Windowsは `where npx` で確認）を指定してください。実車のアダプタを使う場合は `"env": {"OBD2MCP_CONNECTION": "serial:COM3"}` を追加します（[実車への接続](#実車への接続)を参照）。URLはv0.9.0を指しているため、更新するときはURLを変更してください。
 
+**Codex CLI:**
+
+```bash
+codex mcp add obd2 -- npx -y --package=https://github.com/shoka-jp/obd2-mcp/releases/download/v0.9.0/obd2-mcp-0.9.0.tgz obd2-mcp
+```
+
+サーバーが `~/.codex/config.toml` に登録されます。実車のアダプタを使う場合は、`--` の前に `--env OBD2MCP_CONNECTION=serial:COM3` を付けます。
+
+**Gemini CLI**（`~/.gemini/settings.json`、またはプロジェクト内の `.gemini/settings.json`）: 上のClaude Desktopと同じ `mcpServers` の内容を追加します（実車のアダプタを使う場合の `env` も同じです）。
+
+Codex CLIとGemini CLIの設定は、2026-12-02時点の各プロジェクトのソースコードとドキュメントに基づいています。このプロジェクトでは、どちらのクライアントでもobd2-mcpを動かして確認していません。動いた・動かなかったの[報告](https://github.com/shoka-jp/obd2-mcp/issues/new?template=first-experience.yml)を歓迎します。
+
 ### ソースからビルドする方法
 
 GitとNode.js/npmを用意し、ソースからビルドします。npm経由で導入する場合は、先にパッケージの公開状況を確認してください。

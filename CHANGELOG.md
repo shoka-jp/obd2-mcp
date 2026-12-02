@@ -12,6 +12,7 @@
 
 - README (EN/JA): state near the top that the server is read-only by default, has no tool for sending arbitrary commands, and keeps real-vehicle code clearing off unless enabled and confirmed.
 - New page [Choosing an OBD-II MCP server](./docs/alternatives.md) (EN/JA), linked from both READMEs: what obd2-mcp is and is not (not yet verified on a real vehicle, no Bluetooth LE-only adapters, no UDS or manufacturer-specific data, no bundled code meanings), and other open-source OBD-II MCP servers as their own READMEs describe them on 2026-12-02. The other projects were not run.
+- README (EN/JA): add setup for Codex CLI (`codex mcp add`) and Gemini CLI (`settings.json`) to "Without Git or a build". The settings follow each project's own source and documentation as of 2026-12-02; obd2-mcp was not run in either client.
 
 ## [0.9.0] - 2026-11-28
 

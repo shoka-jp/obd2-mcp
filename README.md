@@ -91,6 +91,18 @@ On native Windows, put `cmd /c` before `npx`.
 
 On Windows, use `"command": "cmd"` and start `args` with `"/c", "npx"`. If Claude Desktop cannot find `npx`, use its full path (`which npx` on macOS/Linux, `where npx` on Windows). For a real adapter, add `"env": {"OBD2MCP_CONNECTION": "serial:COM3"}`; see [Connecting a real car](#connecting-a-real-car). The release URL always refers to v0.9.0; change it to upgrade.
 
+**Codex CLI:**
+
+```bash
+codex mcp add obd2 -- npx -y --package=https://github.com/shoka-jp/obd2-mcp/releases/download/v0.9.0/obd2-mcp-0.9.0.tgz obd2-mcp
+```
+
+This adds the server to `~/.codex/config.toml`. For a real adapter, put `--env OBD2MCP_CONNECTION=serial:COM3` before the `--`.
+
+**Gemini CLI** (`~/.gemini/settings.json`, or `.gemini/settings.json` in a project): add the same `mcpServers` entry as for Claude Desktop above, including `env` for a real adapter.
+
+The Codex CLI and Gemini CLI settings follow each project's own source and documentation as of 2026-12-02. This project has not run obd2-mcp in either client, so please [report](https://github.com/shoka-jp/obd2-mcp/issues/new?template=first-experience.yml) what worked or did not.
+
 ### From source
 
 Build from source using Git and Node.js/npm. Verify npm availability before using registry installation.
