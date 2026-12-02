@@ -192,6 +192,7 @@ ELM327互換アダプタ（USB / Bluetoothシリアル / WiFi）をOBD-IIポー�
 | アダプタ | 設定 |
 |---|---|
 | USB / Bluetooth(シリアル) | `OBD2MCP_CONNECTION=serial:COM3`(Windows)/ `serial:/dev/ttyUSB0`(Linux)/ `serial:/dev/tty.usbserial-XXXX`(macOS) |
+| LinuxでのBluetooth | `OBD2MCP_CONNECTION=serial:/dev/rfcomm0`（アダプタをペアリングし、`rfcomm` で割り当てたあと。[手順](./docs/troubleshooting.md#bluetoothアダプタ)） |
 | WiFi | `OBD2MCP_CONNECTION=tcp:192.168.0.10:35000` |
 | モック(デフォルト) | `OBD2MCP_CONNECTION=mock` |
 

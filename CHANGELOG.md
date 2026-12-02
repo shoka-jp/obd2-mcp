@@ -16,6 +16,7 @@
 - README (EN/JA): add setup for Codex CLI (`codex mcp add`) and Gemini CLI (`settings.json`) to "Without Git or a build". The settings follow each project's own source and documentation as of 2026-12-02; obd2-mcp was not run in either client.
 - README (EN/JA): add VS Code (GitHub Copilot) setup (`~/.copilot/mcp-config.json` or workspace-root `.mcp.json`, `mcpServers` with `"type": "stdio"`) to "Without Git or a build", following `docs/agents/reference/mcp-configuration.md` in microsoft/vscode-docs as of 2026-12-02; obd2-mcp was not run in VS Code. Cursor and Windsurf are not included because their official documentation could not be confirmed.
 - Troubleshooting (EN/JA): for Bluetooth adapters, add the Linux steps (pair and trust with `bluetoothctl`, then `rfcomm bind` to get `/dev/rfcomm0`), the commonly used pairing PINs, and a note that "Paired" without "Connected" is normal for a serial-port adapter. General operating-system guidance; not tested with a real adapter.
+- README (EN/JA): the "Connecting a real car" table adds a row for Bluetooth on Linux (`serial:/dev/rfcomm0`), linked to the troubleshooting steps. Not tested with a real adapter.
 
 ## [0.9.0] - 2026-11-28
 
