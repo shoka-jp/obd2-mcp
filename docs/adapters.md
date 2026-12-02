@@ -15,7 +15,7 @@ obd2-mcp talks to **ELM327-compatible** adapters, the common low-cost kind. Chec
 | Connection | Works with obd2-mcp on a computer? | Notes |
 |---|---|---|
 | **USB cable** | Yes | The simplest choice. The computer may need a driver for the adapter's USB chip (often CH340, FTDI, PL2303 or CP210x); Windows usually installs it automatically. |
-| **Bluetooth "Classic" (SPP)** | Yes | Pair it in the computer's Bluetooth settings first. Descriptions often say it supports Windows or Android. |
+| **Bluetooth "Classic" (SPP)** | Yes | Pair it in the computer's Bluetooth settings first. Descriptions often say it supports Windows or Android. On Linux, pairing alone does not create a serial port; bind it with `rfcomm` as the [troubleshooting guide](./troubleshooting.md#bluetooth-adapters) describes (not tested with a real adapter). |
 | **Bluetooth LE only** (often labeled "BLE" or "Bluetooth 4.0" and sold for iPhone) | **No** | It does not appear as a serial port on the computer, so obd2-mcp cannot use it. Some adapters support both kinds of Bluetooth; check that the description also mentions Windows or Android. |
 | **WiFi** | Yes | Your computer joins the adapter's own WiFi network, so the internet may stop working while connected. The address is often `192.168.0.10`, port `35000`; check the manual. |
 
@@ -44,7 +44,7 @@ obd2-mcpは、広く出回っている安価な **ELM327互換** アダプタに
 | つなぎ方 | パソコンのobd2-mcpで使えるか | 注意点 |
 |---|---|---|
 | **USBケーブル** | 使えます | いちばん簡単です。アダプタのUSBチップ（CH340、FTDI、PL2303、CP210xなど）のドライバーが必要な場合がありますが、Windowsでは多くが自動で入ります。 |
-| **Bluetooth（クラシック、SPP）** | 使えます | 先にパソコンのBluetooth設定でペアリングします。商品説明に「Windows対応」「Android対応」とあることが多いです。 |
+| **Bluetooth（クラシック、SPP）** | 使えます | 先にパソコンのBluetooth設定でペアリングします。商品説明に「Windows対応」「Android対応」とあることが多いです。Linuxではペアリングだけではシリアルポートが作られないため、[トラブルシューティング](./troubleshooting.md#bluetoothアダプタ)の手順で `rfcomm` を使って割り当てます（実機では未検証）。 |
 | **Bluetooth LEのみ**（「BLE」「Bluetooth 4.0」と書かれ、iPhone向けとして売られていることが多い） | **使えません** | パソコンにシリアルポートとして現れないため、obd2-mcpから使えません。両方のBluetoothに対応した製品もあるので、商品説明にWindowsやAndroid対応ともあるか確認してください。 |
 | **WiFi** | 使えます | パソコンをアダプタ自身のWiFiにつなぐため、接続中はインターネットが使えなくなることがあります。アドレスは `192.168.0.10`、ポート `35000` が多いですが、説明書で確認してください。 |
 
