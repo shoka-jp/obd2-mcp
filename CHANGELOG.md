@@ -18,6 +18,7 @@
 - Troubleshooting (EN/JA): for Bluetooth adapters, add the Linux steps (pair and trust with `bluetoothctl`, then `rfcomm bind` to get `/dev/rfcomm0`), the commonly used pairing PINs, and a note that "Paired" without "Connected" is normal for a serial-port adapter. General operating-system guidance; not tested with a real adapter.
 - README (EN/JA): the "Connecting a real car" table adds a row for Bluetooth on Linux (`serial:/dev/rfcomm0`), linked to the troubleshooting steps. Not tested with a real adapter.
 - New short Spanish page [Probar el diagnóstico sin coche](./docs/try-mock.es.md): the mock demo only (standalone demo, Claude Desktop and Claude Code setup, three starter questions, scenarios, safety notes), linked from both READMEs and the mock walkthrough. Tool output and the demo summary remain English or Japanese; the rest of the documentation is not translated.
+- Mock walkthrough (EN/JA): add a table with one question to try in each of the seven non-default mock scenarios and what the simulated data contains, linked from both READMEs and the Spanish page. The contents were checked against the mock's output; AI answers were not evaluated.
 
 ## [0.9.0] - 2026-11-28
 

@@ -154,6 +154,8 @@ claude mcp add obd2-lean --env OBD2MCP_CONNECTION=mock --env OBD2MCP_MOCK_SCENAR
 
 MCPクライアントなしでシナリオを確認するには、デモのコマンドに `--scenario` を付けます。例：`obd2-mcp --demo --summary --lang ja --scenario cleared`
 
+何を聞けばよいか迷ったら、モックの手順書に[シナリオごとの質問例](./docs/try-mock.md#シナリオごとの質問例)があります。
+
 ## ガイド付きプロンプト
 
 何を聞けばよいか分からないときは、用意された6つのプロンプトを使えます。Claude Desktopでは添付（＋）メニューのサーバー名の下に表示され、Claude Codeでは `/mcp__obd2__check_engine_light` のようなスラッシュコマンドとして使えます。
