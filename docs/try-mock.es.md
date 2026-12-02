@@ -70,4 +70,5 @@ Comprueba que Node.js está disponible y que el cliente puede iniciar el servido
 ## Siguientes pasos
 
 - Explora [automotive-ai-skills](https://github.com/shoka-jp/automotive-ai-skills/blob/main/README.es.md), con guías de diagnóstico y mantenimiento en español.
+- ¿Quieres leer tu propio coche? Mira antes [qué tipo de adaptador elegir y cómo conectarlo](./adapters.es.md).
 - ¿Has probado un adaptador real? Envía un [informe de configuración real](https://github.com/shoka-jp/obd2-mcp/issues/new?template=hardware-report.yml).

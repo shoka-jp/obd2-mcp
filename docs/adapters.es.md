@@ -1,0 +1,42 @@
+# Elegir y conectar un adaptador OBD-II (guía rápida en español)
+
+[English / 日本語](./adapters.md) | **Español**
+
+Este proyecto todavía no ha verificado ningún adaptador ni vehículo real, y no recomienda ningún producto concreto. Esta página explica qué tipos de adaptador pueden funcionar con obd2-mcp en un ordenador, para que no compres uno que no sirva.
+
+Es una versión breve de la [guía en inglés y japonés](./adapters.md). El resto de la documentación de obd2-mcp está en [inglés](../README.md) y [japonés](../README.ja.md), salvo la [prueba sin coche](./try-mock.es.md). La traducción no ha sido revisada por un hablante nativo; si algo no está claro, la versión en inglés es la referencia.
+
+## Qué adaptadores pueden funcionar
+
+obd2-mcp se comunica con adaptadores **compatibles con ELM327**, el tipo económico más habitual. Comprueba que la descripción del producto diga «ELM327». Lo siguiente que importa es **cómo se conecta al ordenador**:
+
+| Conexión | ¿Funciona con obd2-mcp en un ordenador? | Notas |
+|---|---|---|
+| **Cable USB** | Sí | La opción más sencilla. El ordenador puede necesitar un controlador para el chip USB del adaptador (a menudo CH340, FTDI, PL2303 o CP210x); Windows suele instalarlo automáticamente. |
+| **Bluetooth «clásico» (SPP)** | Sí | Primero hay que emparejarlo en los ajustes de Bluetooth del ordenador. La descripción suele decir que es compatible con Windows o Android. En Linux, emparejarlo no crea por sí solo un puerto serie; hay que asignarlo con `rfcomm` como explica la [solución de problemas](./troubleshooting.md#bluetooth-adapters) (en inglés y japonés; no probado con un adaptador real). |
+| **Solo Bluetooth LE** (a menudo indicado como «BLE» o «Bluetooth 4.0» y vendido para iPhone) | **No** | No aparece como puerto serie en el ordenador, así que obd2-mcp no puede usarlo. Algunos adaptadores admiten los dos tipos de Bluetooth; comprueba que la descripción mencione también Windows o Android. |
+| **WiFi** | Sí | El ordenador se conecta a la red WiFi del propio adaptador, por lo que internet puede dejar de funcionar mientras tanto. La dirección suele ser `192.168.0.10`, puerto `35000`; consulta el manual. |
+
+Las copias muy baratas a veces se comportan de forma poco fiable. Si la conexión sigue fallando incluso con el contacto puesto, la causa puede ser el propio adaptador.
+
+## Dónde se enchufa
+
+El puerto OBD-II es un conector de 16 pines, normalmente **bajo el salpicadero, en el lado del conductor**, al alcance del volante; a veces está detrás de una pequeña tapa. El manual del propietario del coche indica el lugar exacto.
+
+## Antes y después
+
+- Aparca en un lugar seguro. Pon el **contacto** (el motor puede quedar apagado, o al ralentí al aire libre).
+- No conduzcas con un cable o un adaptador que estorbe a los pedales.
+- **Desenchufa el adaptador cuando termines.** Muchos adaptadores consumen corriente todo el tiempo y pueden descargar la batería si se dejan puestos durante días.
+
+## Después, conectar
+
+Con obd2-mcp v0.6.0 o posterior, pídele a Claude: *«Conéctate al adaptador de mi coche.»* Busca un adaptador USB o Bluetooth y se conecta después de preguntarte. Con un adaptador WiFi, conéctate primero a su red; Claude prueba entonces la dirección habitual o la que hayas leído en el manual. Si algo falla, Claude explica el siguiente paso, y la [solución de problemas](./troubleshooting.md) (en inglés y japonés) tiene más detalles.
+
+## Seguridad
+
+- Por defecto el servidor solo lee. El borrado de códigos en un vehículo real está desactivado salvo que lo actives y lo confirmes expresamente.
+- Que el adaptador se conecte no confirma que haya comunicación con el vehículo, ni que ese vehículo o adaptador sea compatible.
+- No uses el asistente mientras conduces. Ante una avería que afecte a frenos, dirección, airbags o al sistema de alta tensión de un vehículo eléctrico, consulta a un profesional cualificado.
+
+¿Todavía no tienes adaptador? Puedes [probar el diagnóstico sin coche](./try-mock.es.md) con datos simulados.
