@@ -4,7 +4,7 @@
 
 Este proyecto todavía no ha verificado ningún adaptador ni vehículo real, y no recomienda ningún producto concreto. Esta página explica qué tipos de adaptador pueden funcionar con obd2-mcp en un ordenador, para que no compres uno que no sirva.
 
-Es una versión breve de la [guía en inglés y japonés](./adapters.md). El resto de la documentación de obd2-mcp está en [inglés](../README.md) y [japonés](../README.ja.md), salvo la [prueba sin coche](./try-mock.es.md). La traducción no ha sido revisada por un hablante nativo; si algo no está claro, la versión en inglés es la referencia.
+Es una versión breve de la [guía en inglés y japonés](./adapters.md). El resto de la documentación de obd2-mcp está en [inglés](../README.md) y [japonés](../README.ja.md), salvo la [prueba sin coche](./try-mock.es.md) y la [guía rápida si la conexión falla](./troubleshooting.es.md). La traducción no ha sido revisada por un hablante nativo; si algo no está claro, la versión en inglés es la referencia.
 
 ## Qué adaptadores pueden funcionar
 
@@ -31,7 +31,7 @@ El puerto OBD-II es un conector de 16 pines, normalmente **bajo el salpicadero, 
 
 ## Después, conectar
 
-Con obd2-mcp v0.6.0 o posterior, pídele a Claude: *«Conéctate al adaptador de mi coche.»* Busca un adaptador USB o Bluetooth y se conecta después de preguntarte. Con un adaptador WiFi, conéctate primero a su red; Claude prueba entonces la dirección habitual o la que hayas leído en el manual. Si algo falla, Claude explica el siguiente paso, y la [solución de problemas](./troubleshooting.md) (en inglés y japonés) tiene más detalles.
+Con obd2-mcp v0.6.0 o posterior, pídele a Claude: *«Conéctate al adaptador de mi coche.»* Busca un adaptador USB o Bluetooth y se conecta después de preguntarte. Con un adaptador WiFi, conéctate primero a su red; Claude prueba entonces la dirección habitual o la que hayas leído en el manual. Si algo falla, Claude explica el siguiente paso, y la [guía rápida si la conexión falla](./troubleshooting.es.md) tiene los casos más habituales.
 
 ## Seguridad
 

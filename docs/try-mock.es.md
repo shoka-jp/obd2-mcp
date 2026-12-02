@@ -65,7 +65,7 @@ Los detalles están en la sección [Safety and scope](../README.md#safety-and-sc
 
 ## Si no funciona
 
-Comprueba que Node.js está disponible y que el cliente puede iniciar el servidor MCP. Para un adaptador real, consulta la [solución de problemas](./troubleshooting.md) (en inglés y japonés). En un [informe de error](https://github.com/shoka-jp/obd2-mcp/issues/new?template=bug_report.md) incluye la versión del paquete, el cliente, el sistema operativo, los pasos exactos para reproducirlo y la salida de error sin datos sensibles. Puedes escribir en español. Nunca publiques un VIN ni credenciales.
+Comprueba que Node.js está disponible y que el cliente puede iniciar el servidor MCP. Para un adaptador real, consulta la [guía rápida si la conexión falla](./troubleshooting.es.md). En un [informe de error](https://github.com/shoka-jp/obd2-mcp/issues/new?template=bug_report.md) incluye la versión del paquete, el cliente, el sistema operativo, los pasos exactos para reproducirlo y la salida de error sin datos sensibles. Puedes escribir en español. Nunca publiques un VIN ni credenciales.
 
 ## Siguientes pasos
 
