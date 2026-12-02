@@ -50,6 +50,8 @@ npm exec --yes --package=https://github.com/shoka-jp/obd2-mcp/releases/download/
 
 obd2-mcpは[公式MCPレジストリ](https://registry.modelcontextprotocol.io/v0/servers?search=io.github.shoka-jp/obd2-mcp)に `io.github.shoka-jp/obd2-mcp` として掲載されており、レジストリを参照するMCPクライアントやディレクトリから各リリースを見つけられます。
 
+**OBD-IIのMCPサーバーを比べている方へ:** [OBD-IIのMCPサーバーの選び方](./docs/alternatives.md#日本語)に、obd2-mcpが向いている場合（Python不要、ファイル1つで導入、模擬車両、既定は読み取りのみ）と、ほかのプロジェクトのほうが合う場合（Bluetooth LEアダプタ、UDSやメーカー固有データ）を率直にまとめています。
+
 ## Claude Desktop：拡張機能としてインストール
 
 v0.4.0以降の各[GitHubリリース](https://github.com/shoka-jp/obd2-mcp/releases/latest)には、Claude Desktop用の拡張機能 `obd2-mcp-<バージョン>.mcpb` を添付します。Git・ビルド・JSONの編集は不要です。
