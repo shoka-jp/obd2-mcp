@@ -1,6 +1,6 @@
 # Connection troubleshooting / 接続のトラブルシューティング
 
-[English](#english) | [日本語](#日本語)
+[English](#english) | [日本語](#日本語) | [Español (guía rápida)](./troubleshooting.es.md)
 
 This project has not yet verified a real vehicle or adapter combination. The steps below are general operating-system and ELM327 guidance, not tested compatibility claims. Work with the vehicle safely parked, the ignition on, and the engine off or idling outdoors.
 
