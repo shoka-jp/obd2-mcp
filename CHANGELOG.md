@@ -8,6 +8,10 @@
 
 - `code_info` (in `read_dtcs`, `read_permanent_dtcs`, `read_freeze_frame` and the diagnostic report) and `obd2://code/{code}` add `area` for SAE-defined codes in well-known ranges: the group the code's range belongs to, such as `ignition system or misfire` for P03xx, `transmission` for P07xx–P09xx or `lost communication with a control module` for U01xx–U02xx. It is a group of codes, not the meaning of one code; individual code meanings are still not bundled. Manufacturer-defined codes and ranges not in the list get no `area` instead of a guess. The ranges follow the commonly published SAE J2012 grouping and were not checked against the text of the standard itself.
 
+### Changed
+
+- `obd2-mcp --check`: when a step fails, the report now adds one plain next step under the table and a link to the troubleshooting guide. If the adapter does not answer at all (for example a serial port that does not exist, or a WiFi adapter that refuses the connection), it says that the other steps could not run for that reason, instead of only repeating the same error on every row. The texts are the fixed hints the tools already return, so no port name or address of the computer is added. Checked with simulated failures and a non-existent port on Windows only; not tested with a real adapter.
+
 ### Documentation
 
 - README (EN/JA): state near the top that the server is read-only by default, has no tool for sending arbitrary commands, and keeps real-vehicle code clearing off unless enabled and confirmed.
