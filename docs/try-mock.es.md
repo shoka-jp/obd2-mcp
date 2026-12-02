@@ -1,0 +1,71 @@
+# Probar el diagnóstico sin coche (guía rápida en español)
+
+[English / 日本語](./try-mock.md) | **Español**
+
+Esta guía usa datos simulados, no un vehículo real. Solo cubre la prueba con el vehículo simulado; el resto de la documentación de obd2-mcp está en [inglés](../README.md) y [japonés](../README.ja.md). Los resultados de las herramientas y el resumen de la demo se muestran en inglés (o en japonés con `--lang ja`); todavía no hay salida en español, aunque puedes pedirle a tu asistente que te responda en español.
+
+Una ejecución correcta no es un diagnóstico y no demuestra que un vehículo o un adaptador real sea compatible. obd2-mcp todavía no se ha verificado en un vehículo real.
+
+## Ejecutar la demo sin cliente de IA
+
+No hace falta cliente de IA, coche ni adaptador. Con Node.js 22 o 24 y npm, ejecuta directamente el paquete de la versión publicada, sin Git:
+
+```bash
+npm exec --yes --package=https://github.com/shoka-jp/obd2-mcp/releases/download/v0.9.0/obd2-mcp-0.9.0.tgz -- obd2-mcp --demo --summary
+```
+
+El comando descarga el paquete, muestra observaciones simuladas y termina: un código almacenado `P0420`, datos congelados (freeze frame) a 98 km/h y 2210 rpm, y lecturas actuales a 0 km/h y unas 740 rpm. Puedes ver un [ejemplo de la salida](./demo-results.md) (en inglés y japonés).
+
+O bien, desde el código fuente (requiere Git):
+
+```bash
+git clone https://github.com/shoka-jp/obd2-mcp.git
+cd obd2-mcp
+npm ci
+npm run demo
+```
+
+## Opcional: conectar un cliente MCP
+
+Todas las opciones empiezan con el vehículo simulado.
+
+- **Claude Desktop:** descarga `obd2-mcp-0.9.0.mcpb` desde la [versión v0.9.0](https://github.com/shoka-jp/obd2-mcp/releases/tag/v0.9.0) y ábrelo con Claude Desktop. No hace falta terminal.
+- **Claude Code, sin Git:** después de ejecutar la demo anterior una vez (para que npm tenga el paquete en caché), registra el mismo paquete:
+
+  ```bash
+  claude mcp add obd2 --env OBD2MCP_CONNECTION=mock -- npx -y --package=https://github.com/shoka-jp/obd2-mcp/releases/download/v0.9.0/obd2-mcp-0.9.0.tgz obd2-mcp
+  ```
+
+  En Windows nativo (no WSL), escribe `cmd /c` antes de `npx`.
+- **Otros clientes y uso desde el código fuente:** consulta la [guía en inglés](./try-mock.md#optional-connect-an-mcp-client) y el [README](../README.md).
+
+Si ya hay un servidor registrado con el nombre obd2, revisa su configuración antes de cambiarla y confirma que la conexión es `mock` antes de continuar.
+
+## Tres preguntas para empezar
+
+También puedes usar el prompt guiado del servidor `check_engine_light` (en Claude Code: `/mcp__obd2__check_engine_light`), que sigue una secuencia parecida.
+
+1. «Usa connection_status y read_dtcs en el vehículo simulado. Muestra los resultados de las herramientas separados de tu interpretación.»
+2. «Lee el freeze frame y los datos en vivo. ¿Qué observaciones ayudan a investigar el código almacenado y qué información falta todavía?»
+3. «Resume las observaciones, las posibles explicaciones y lo que habría que verificar en un vehículo real. No borres ningún código.»
+
+El escenario simulado por defecto es un sedán con el motor caliente al ralentí, con un P0420 almacenado y el testigo de avería encendido. Que la demo funcione significa que las herramientas devuelven datos de diagnóstico simulados; no establece la causa de una avería real ni demuestra la compatibilidad de un adaptador.
+
+Para explorar otros casos simulados, define `OBD2MCP_MOCK_SCENARIO` como `healthy`, `misfire`, `lean`, `evap`, `cleared`, `partial` o `diesel` en el entorno del servidor MCP y reinícialo. La configuración y las limitaciones están en [mock scenarios](../README.md#try-another-mock-scenario) (en inglés). Son ejemplos didácticos sintéticos, no diagnósticos ni perfiles de vehículos verificados.
+
+## Seguridad
+
+- Por defecto el servidor solo lee. No hay ninguna herramienta para enviar comandos arbitrarios al vehículo.
+- El borrado de códigos en un vehículo real está desactivado salvo que lo actives y lo confirmes expresamente. Borrar códigos también reinicia los monitores de preparación (readiness) y puede ocultar información que el taller necesita; no lo hagas antes de una inspección ni para «arreglar» un testigo encendido.
+- No uses el asistente mientras conduces. Ante una avería que afecte a frenos, dirección, airbags o al sistema de alta tensión de un vehículo eléctrico, consulta a un profesional cualificado.
+
+Los detalles están en la sección [Safety and scope](../README.md#safety-and-scope) del README (en inglés).
+
+## Si no funciona
+
+Comprueba que Node.js está disponible y que el cliente puede iniciar el servidor MCP. Para un adaptador real, consulta la [solución de problemas](./troubleshooting.md) (en inglés y japonés). En un [informe de error](https://github.com/shoka-jp/obd2-mcp/issues/new?template=bug_report.md) incluye la versión del paquete, el cliente, el sistema operativo, los pasos exactos para reproducirlo y la salida de error sin datos sensibles. Puedes escribir en español. Nunca publiques un VIN ni credenciales.
+
+## Siguientes pasos
+
+- Explora [automotive-ai-skills](https://github.com/shoka-jp/automotive-ai-skills/blob/main/README.es.md), con guías de diagnóstico y mantenimiento en español.
+- ¿Has probado un adaptador real? Envía un [informe de configuración real](https://github.com/shoka-jp/obd2-mcp/issues/new?template=hardware-report.yml).
