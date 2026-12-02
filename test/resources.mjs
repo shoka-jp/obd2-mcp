@@ -91,10 +91,12 @@ test('code template explains who defines a code and completes codes read this se
   assert.deepEqual(done.completion.values, ['P0420']);
   const p0420 = await readJson('obd2://code/P0420');
   assert.equal(p0420.definition, 'sae');
+  assert.equal(p0420.area, 'auxiliary emission controls');
   assert.equal(p0420.read_in_this_session, true);
   const p1234 = await readJson('obd2://code/p1234');
   assert.equal(p1234.code, 'P1234');
   assert.equal(p1234.definition, 'manufacturer');
+  assert.equal('area' in p1234, false);
   assert.match(p1234.guidance, /depends on the make/);
   assert.equal((await readJson('obd2://code/hello')).valid, false);
 });

@@ -200,7 +200,7 @@ export function registerResources(server: McpServer, record: SessionRecord): voi
     }),
     {
       title: "Trouble code structure",
-      description: "What the format of a trouble code says: its system and whether SAE (the same on every make) or the manufacturer defines its meaning. No meanings are bundled. Completion suggests codes read in this session.",
+      description: "What the format of a trouble code says: its system, whether SAE (the same on every make) or the manufacturer defines its meaning and, for SAE-defined codes in well-known ranges, the area the range covers (for example ignition system or misfire). No individual code meanings are bundled. Completion suggests codes read in this session.",
       mimeType: "application/json",
     },
     async (uri, variables) => {

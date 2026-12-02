@@ -22,10 +22,30 @@ test('describeDtc reports the system and who defines the meaning', () => {
     U0100: ['network', 'sae'],
   };
   for (const [code, [system, definition]] of Object.entries(cases)) {
-    assert.deepEqual(describeDtc(code), { system, definition }, code);
+    const { area, ...rest } = describeDtc(code);
+    assert.deepEqual(rest, { system, definition }, code);
+    if (definition !== 'sae') assert.equal(area, undefined, code);
   }
   for (const invalid of ['', 'P042', 'P4420', 'X0100', 'p0420', 'P04G0']) {
     assert.equal(describeDtc(invalid), null, invalid);
+  }
+});
+
+test('describeDtc adds the area for SAE-defined codes in well-known ranges only', () => {
+  const areas = {
+    P0171: 'fuel and air metering',
+    P0300: 'ignition system or misfire',
+    P0420: 'auxiliary emission controls',
+    P0500: 'vehicle speed, idle control and auxiliary inputs',
+    P0700: 'transmission',
+    P0A80: 'hybrid or electric propulsion',
+    P2187: 'fuel and air metering and auxiliary emission controls',
+    U0100: 'lost communication with a control module',
+  };
+  for (const [code, area] of Object.entries(areas)) assert.equal(describeDtc(code).area, area, code);
+  // Manufacturer-defined codes and ranges that are not listed get no area, not a guess.
+  for (const code of ['P1300', 'P0F00', 'P2900', 'P3400', 'C0035', 'B0001', 'U1100', 'U0500']) {
+    assert.equal('area' in describeDtc(code), false, code);
   }
 });
 
@@ -48,12 +68,12 @@ test('code tools attach code_info for the codes they return', async t => {
   const call = await session(t, 'catalyst');
   const dtcs = await call('read_dtcs');
   assert.deepEqual(dtcs.stored_dtcs, ['P0420']);
-  assert.deepEqual(dtcs.code_info, { P0420: { system: 'powertrain', definition: 'sae' } });
+  assert.deepEqual(dtcs.code_info, { P0420: { system: 'powertrain', definition: 'sae', area: 'auxiliary emission controls' } });
   const permanent = await call('read_permanent_dtcs');
-  assert.deepEqual(permanent.code_info, { P0420: { system: 'powertrain', definition: 'sae' } });
+  assert.deepEqual(permanent.code_info, { P0420: { system: 'powertrain', definition: 'sae', area: 'auxiliary emission controls' } });
   const freeze = await call('read_freeze_frame');
   assert.equal(freeze.freeze_frame.dtc, 'P0420');
-  assert.deepEqual(freeze.code_info, { P0420: { system: 'powertrain', definition: 'sae' } });
+  assert.deepEqual(freeze.code_info, { P0420: { system: 'powertrain', definition: 'sae', area: 'auxiliary emission controls' } });
 });
 
 test('no code_info when there are no codes', async t => {
