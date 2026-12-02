@@ -101,7 +101,9 @@ This adds the server to `~/.codex/config.toml`. For a real adapter, put `--env O
 
 **Gemini CLI** (`~/.gemini/settings.json`, or `.gemini/settings.json` in a project): add the same `mcpServers` entry as for Claude Desktop above, including `env` for a real adapter.
 
-The Codex CLI and Gemini CLI settings follow each project's own source and documentation as of 2026-12-02. This project has not run obd2-mcp in either client, so please [report](https://github.com/shoka-jp/obd2-mcp/issues/new?template=first-experience.yml) what worked or did not.
+**VS Code (GitHub Copilot)** (`~/.copilot/mcp-config.json`, or `.mcp.json` at the workspace root): add the same `mcpServers` entry as for Claude Desktop above, with `"type": "stdio"` and `"tools": ["*"]` added inside `"obd2"`. `["*"]` makes all of the server's tools available; list tool names instead to limit them. VS Code's documentation describes the older `.vscode/mcp.json` (a top-level `servers` object) as a deprecated format, so it is not shown here.
+
+The Codex CLI, Gemini CLI and VS Code settings follow each project's own source and documentation as of 2026-12-02. This project has not run obd2-mcp in any of these clients, so please [report](https://github.com/shoka-jp/obd2-mcp/issues/new?template=first-experience.yml) what worked or did not.
 
 ### From source
 
