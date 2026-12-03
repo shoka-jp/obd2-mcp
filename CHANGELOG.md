@@ -14,6 +14,7 @@
 
 ### Documentation
 
+- [Try vehicle diagnostics without a car](./docs/try-mock.md) (EN/JA): add "Compare two reports", three questions that collect a report, clear the codes on the simulated car and compare, with a note that this is what a recent code clear looks like and a link to comparing real reports across days. The flow matches the existing mock test (`test/compare.mjs`); it has not been tried in an AI client, and the short Spanish page is unchanged.
 - Troubleshooting (EN/JA): add a section for when the server does not start in Claude Desktop or no tools appear (restart completely, where the MCP logs are, check the Node.js version, run the demo command in a terminal, what to do when `npx` is not found). The log locations and the restart step follow the Model Context Protocol documentation as read on 2026-12-03; not tried with obd2-mcp in Claude Desktop.
 - README (EN/JA): after the Claude Desktop configuration example, link to that troubleshooting section for when the server still does not start or no tools appear.
 - Short Spanish troubleshooting page: add a short version of the same Claude Desktop section (restart completely, where the MCP logs are, check the Node.js version, run the demo command in a terminal), with a link to the full guide for the `npx` details. The Spanish was not reviewed by a native speaker; not tried with obd2-mcp in Claude Desktop.
