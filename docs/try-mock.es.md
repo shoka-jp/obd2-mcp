@@ -55,6 +55,16 @@ Para explorar otros casos simulados, define `OBD2MCP_MOCK_SCENARIO` como `health
 
 Hay una pregunta de ejemplo para cada escenario en la [guía en inglés y japonés](./try-mock.md#a-question-to-try-in-each-scenario).
 
+### Comparar dos informes
+
+El vehículo simulado también es un lugar seguro para ver cómo se lee una comparación de antes y después. Pregunta por orden:
+
+1. «Recoge un informe de diagnóstico.»
+2. «Borra los códigos del vehículo simulado.» El asistente te pide confirmación antes de borrar.
+3. «Recoge otro informe y compáralo con el anterior.»
+
+Con el escenario por defecto, `compare_diagnostic_reports` muestra que el P0420 ha desaparecido, que el testigo está apagado y que los monitores de preparación vuelven a estar incompletos. Así se ve un borrado reciente de códigos, no una reparación. Aquí el borrado solo cambia el vehículo simulado. En un coche real, el borrado de códigos está desactivado salvo que lo actives, y borrar elimina los datos congelados (freeze frame) y reinicia los monitores de preparación. Para comparar informes de un coche real en días distintos, consulta «See what changed» en [One-call evidence report](../README.md#one-call-evidence-report) (en inglés).
+
 ## Seguridad
 
 - Por defecto el servidor solo lee. No hay ninguna herramienta para enviar comandos arbitrarios al vehículo.
