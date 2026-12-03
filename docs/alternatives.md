@@ -2,9 +2,9 @@
 
 [English](#english) | [日本語](#日本語)
 
-Several open-source MCP servers let an AI assistant read a car through its OBD-II port. This page says where obd2-mcp fits and where another project may suit you better. The notes on other projects come from their own READMEs and repository descriptions as of 2026-12-02; this project has not run them. Check each project for its current state.
+Several open-source MCP servers let an AI assistant read a car through its OBD-II port. This page says where obd2-mcp fits and where another project may suit you better. The notes on other projects come from their own READMEs and repository descriptions as of 2026-12-02 (canbus-mcp: 2026-12-03); this project has not run them. Check each project for its current state.
 
-AI アシスタントが OBD-II ポート経由で車のデータを読めるようにするオープンソースの MCP サーバーは、ほかにもあります。このページでは、obd2-mcp が向いている場合と、ほかのプロジェクトのほうが合う場合を説明します。ほかのプロジェクトについての記述は、2026-12-02 時点の各プロジェクト自身の README とリポジトリの説明に基づくもので、このプロジェクトでは動かして確認していません。最新の状況は各プロジェクトで確認してください。
+AI アシスタントが OBD-II ポート経由で車のデータを読めるようにするオープンソースの MCP サーバーは、ほかにもあります。このページでは、obd2-mcp が向いている場合と、ほかのプロジェクトのほうが合う場合を説明します。ほかのプロジェクトについての記述は、2026-12-02 時点（canbus-mcp は 2026-12-03 時点）の各プロジェクト自身の README とリポジトリの説明に基づくもので、このプロジェクトでは動かして確認していません。最新の状況は各プロジェクトで確認してください。
 
 ## English
 
@@ -33,6 +33,7 @@ AI アシスタントが OBD-II ポート経由で車のデータを読めるよ
 | [janspoerer/mcp_obd_ii](https://github.com/janspoerer/mcp_obd_ii) | Python 3.10+ | Reads single PIDs or batches, lists supported PIDs, reads trouble codes, detects port, baud rate and protocol, and has a mock mode. |
 | [iamsyc/obd-mcp-server](https://github.com/iamsyc/obd-mcp-server) | Python | Made for the OpenMinis agent on a phone: ELM327 over Bluetooth LE (VLinker MC+), also directly from a macOS laptop, with data collection while driving. README in Chinese. |
 | [farzadnadiri/peykan](https://github.com/farzadnadiri/peykan) | Python 3.10+ (`pip install peykan`) | Works on the CAN bus through python-can (a virtual bus by default, optional SocketCAN on Linux): raw frames, DBC decoding, OBD-II, UDS over ISO-TP and SAE J1939. Has a built-in ECU simulator with fault scenarios, recorded-log analysis, and describes a read-only-by-default transmit policy for real hardware. |
+| [harrisonfaulkner/canbus-mcp](https://github.com/harrisonfaulkner/canbus-mcp) | Python 3.11+, macOS or Windows | For reverse engineering a CAN bus with a PEAK PCAN-USB interface: captures frames, compares snapshots to find what changed, names signals, and imports and exports DBC files. Also checks and reads standard OBD-II PIDs, and has a tool that sends a raw OBD-II request. Installed from a clone into a Python virtual environment. |
 
 ### Servers that use a cloud service instead of an adapter
 
@@ -52,7 +53,7 @@ obd2-mcp has a different shape. It is free and open source, runs on a computer, 
 - **You use Claude Desktop and prefer installing one file:** obd2-mcp.
 - **You want a report in English or Japanese to hand to a workshop, or a used-car and inspection walkthrough:** obd2-mcp.
 - **You already work in Python, or want to build on python-obd:** one of the Python servers above.
-- **You have a CAN interface instead of an ELM327 adapter, or work with heavy-duty J1939 or recorded CAN logs:** obd2-mcp does not cover that; look at Peykan.
+- **You have a CAN interface instead of an ELM327 adapter, or work with heavy-duty J1939 or recorded CAN logs:** obd2-mcp does not cover that; look at Peykan, or at canbus-mcp if you are reverse engineering an unknown bus with a PCAN-USB interface.
 - **Your adapter is Bluetooth LE only:** obd2-mcp cannot use it; look at a project that connects over BLE.
 - **You want to read codes with a phone alone, without a computer:** obd2-mcp does not do that; look at a phone app, and check its price, what it was tested with and its privacy policy.
 - **You need UDS or manufacturer-specific data:** obd2-mcp does not provide it; look at a project that describes that support, and check what it has verified.
@@ -89,6 +90,7 @@ Is something here wrong or out of date? Please [open an issue](https://github.co
 | [janspoerer/mcp_obd_ii](https://github.com/janspoerer/mcp_obd_ii) | Python 3.10 以上 | PID を 1 つずつ、またはまとめて読み、対応 PID の一覧、故障コードの読み取り、ポート・ボーレート・プロトコルの自動検出、モックモードがあります。 |
 | [iamsyc/obd-mcp-server](https://github.com/iamsyc/obd-mcp-server) | Python | スマートフォンの OpenMinis エージェント向け。Bluetooth LE の ELM327（VLinker MC+）に対応し、macOS のノートパソコンからも直接つなげ、走行中のデータ収集ができます。README は中国語です。 |
 | [farzadnadiri/peykan](https://github.com/farzadnadiri/peykan) | Python 3.10 以上（`pip install peykan`） | python-can を通じて CAN バスを直接扱います（既定は仮想バス、Linux では SocketCAN も可）。生のフレーム、DBC によるデコード、OBD-II、ISO-TP 上の UDS、SAE J1939 に対応。故障シナリオ付きの ECU シミュレーターと記録済みログの解析があり、実機では既定で読み取り専用とする送信ポリシーが説明されています。 |
+| [harrisonfaulkner/canbus-mcp](https://github.com/harrisonfaulkner/canbus-mcp) | Python 3.11 以上、macOS または Windows | PEAK PCAN-USB インターフェースで CAN バスを解析（リバースエンジニアリング）するためのサーバー。フレームの記録、スナップショットの比較による変化の検出、信号への名前付け、DBC ファイルの読み込みと書き出しができます。標準の OBD-II PID の対応確認と読み取りもでき、生の OBD-II リクエストを送るツールがあります。クローンして Python の仮想環境に入れて使います。 |
 
 ### アダプタではなくクラウドサービスを使うサーバー
 
@@ -108,7 +110,7 @@ obd2-mcp は形が違います。無料のオープンソースで、パソコ�
 - **Claude Desktop を使っていて、ファイル 1 つで入れたい:** obd2-mcp。
 - **整備工場に渡す日本語・英語のレポートや、中古車チェック・車検前の手順がほしい:** obd2-mcp。
 - **すでに Python で作業している、または python-obd の上に作りたい:** 上の Python 製サーバーのいずれか。
-- **ELM327 アダプタではなく CAN インターフェースを使う、または大型車の J1939 や記録済みの CAN ログを扱いたい:** obd2-mcp の対象外です。Peykan を見てください。
+- **ELM327 アダプタではなく CAN インターフェースを使う、または大型車の J1939 や記録済みの CAN ログを扱いたい:** obd2-mcp の対象外です。Peykan を見てください。PCAN-USB インターフェースで未知のバスを解析したい場合は canbus-mcp もあります。
 - **アダプタが Bluetooth LE 専用:** obd2-mcp では使えません。BLE で接続するプロジェクトを見てください。
 - **パソコンを使わず、スマホだけでコードを読みたい:** obd2-mcp の対象外です。スマホアプリを見て、料金、確認済みの車種・アダプタ、プライバシーポリシーを確認してください。
 - **UDS やメーカー固有のデータが必要:** obd2-mcp にはありません。その対応を説明しているプロジェクトを見て、何が検証済みかを確認してください。
