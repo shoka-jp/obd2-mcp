@@ -10,6 +10,18 @@ Es una versión breve de la [guía en inglés y japonés](./troubleshooting.md):
 
 Si el servidor no arranca, compruébalo primero sin adaptador con `obd2-mcp --demo --summary` (o con la [prueba sin coche](./try-mock.es.md)). Un mensaje que nombra un ajuste, como `Invalid OBD2MCP_BAUD` o `Unknown argument`, señala un problema de configuración, no del adaptador.
 
+## Si el servidor no arranca en Claude Desktop o no aparecen las herramientas
+
+Son comprobaciones generales para un servidor que se inicia desde `claude_desktop_config.json`. La ubicación de los registros y el reinicio siguen la documentación de Model Context Protocol (consultada el 2026-12-03); no se han probado con obd2-mcp en Claude Desktop.
+
+- **Reinicia por completo.** Sal de Claude Desktop (cerrar la ventana no basta) y ábrelo de nuevo. La configuración solo se lee al arrancar.
+- **Mira los registros.** Claude Desktop guarda los registros de MCP en `~/Library/Logs/Claude` (macOS), `%APPDATA%\Claude\logs` (Windows) y `~/.config/Claude/logs` (Linux). `mcp.log` recoge las conexiones y sus fallos; `mcp-server-obd2.log` contiene lo que el servidor escribió en su salida de error. El nombre del archivo depende del nombre del servidor en la configuración (`obd2` en el ejemplo).
+- **Comprueba Node.js.** `node --version` debe mostrar 22 o 24, las versiones con las que se prueba este proyecto.
+- **Ejecuta el mismo comando en una terminal.** Usa el comando de la [prueba sin coche](./try-mock.es.md). Si también falla ahí, la causa es Node.js, npm o la red, no Claude Desktop, y el mensaje de la terminal es el que hay que leer.
+- **Si no se encuentra `npx`.** Hay más detalles, incluida la configuración para Windows, en la [guía completa](./troubleshooting.md#the-server-does-not-start-in-claude-desktop-or-no-tools-appear) (en inglés y japonés).
+
+Los registros pueden contener tu nombre de usuario y rutas de carpetas. Elimínalos antes de pegar un registro en un issue.
+
 ## 1. No se encuentra el adaptador
 
 - Pídele a Claude: *«Conéctate al adaptador de mi coche.»* Usa `find_adapter` para revisar los puertos que parecen un adaptador y `use_adapter` para conectarse.
