@@ -1,6 +1,6 @@
 # Contributing to obd2-mcp
 
-English and Japanese reports and contributions are welcome.
+English and Japanese reports and contributions are welcome. Questions in Spanish and fixes to the [short Spanish guides](./docs/README.es.md) are welcome too; this guide itself is in English and Japanese only.
 
 ## Find a first task
 
@@ -25,7 +25,7 @@ For packaging or installation changes, also run `npm run test:package`. This ver
 
 Use the mock vehicle for development. Clearly distinguish mock results from real-hardware results. Include adapter and OS details for hardware-specific changes; never claim compatibility you have not tested.
 
-Keep English and Japanese user-facing instructions aligned. Do not include VINs, credentials, or personal information in fixtures or logs.
+Keep English and Japanese user-facing instructions aligned. The Spanish pages are shorter versions and do not have to follow every change; if a change makes one of them wrong, fix it or note it in the pull request. Do not include VINs, credentials, or personal information in fixtures or logs.
 
 Preserve explicit confirmation for clearing diagnostic codes. Avoid changes that silently erase diagnostic evidence.
 
@@ -76,7 +76,7 @@ For a small documentation fix without installing Git:
 
 ## 日本語
 
-[初めての方向けIssue](https://github.com/shoka-jp/obd2-mcp/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22good%20first%20issue%22)から、目的と確認方法を見て選べます。作業の重複を避けるため、着手前にIssueへ一言コメントしてください。質問・報告・PRは日本語でも歓迎します。車やAIアカウントを使わずにできるドキュメントやモックのテストもあります。詳しくは各Issueをご確認ください。
+[初めての方向けIssue](https://github.com/shoka-jp/obd2-mcp/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22good%20first%20issue%22)から、目的と確認方法を見て選べます。作業の重複を避けるため、着手前にIssueへ一言コメントしてください。質問・報告・PRは日本語でも歓迎します。スペイン語での質問や、[スペイン語の短い案内](./docs/README.es.md)の修正も歓迎します（この貢献ガイド自体は英語と日本語のみです）。車やAIアカウントを使わずにできるドキュメントやモックのテストもあります。詳しくは各Issueをご確認ください。
 
 配布・導入に関わる変更では `npm run test:package` も実行してください。ビルド前のソースから作った配布物を、一時ディレクトリへインストールして検証します。[公開前チェックリスト](./docs/releasing.md)も参照してください。
 
