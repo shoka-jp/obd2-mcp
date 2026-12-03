@@ -85,6 +85,8 @@ obd2-mcp has a different shape. It is free and open source, runs on a computer, 
 
 Whichever you choose, read with the vehicle parked, treat codes as failed tests and not failed parts, and leave safety-critical work (brakes, fuel, SRS, high voltage) to professionals.
 
+This page compares ways to read the car. For the skills that help an AI assistant explain what was read, the companion project [automotive-ai-skills](https://github.com/shoka-jp/automotive-ai-skills) has its own page on [how it differs from other automotive skill collections](https://github.com/shoka-jp/automotive-ai-skills/blob/main/docs/alternatives.md).
+
 Is something here wrong or out of date? Please [open an issue](https://github.com/shoka-jp/obd2-mcp/issues/new/choose).
 
 ## 日本語
@@ -165,5 +167,7 @@ obd2-mcp は形が違います。無料のオープンソースで、パソコ�
 - **リコールやスペックを調べたい、またはそばにいない車のデータを見たい:** obd2-mcp の対象外です。クラウドサービス型のサーバーと、そのサービスの利用規約・プライバシーポリシーを確認してください。
 
 どれを選ぶ場合も、読み取りは停車中に行い、コードは「不合格になったテスト」であって「壊れた部品」ではないと考え、安全に関わる作業（ブレーキ、燃料、SRS、高電圧）は専門家に任せてください。
+
+このページは「車を読む方法」の比較です。読み取った内容を AI アシスタントが説明するためのスキルについては、姉妹プロジェクト [automotive-ai-skills](https://github.com/shoka-jp/automotive-ai-skills) に、[ほかの自動車向け AI スキル集との違い](https://github.com/shoka-jp/automotive-ai-skills/blob/main/docs/alternatives.ja.md)をまとめたページがあります。
 
 内容に誤りや古い点があれば、[Issue](https://github.com/shoka-jp/obd2-mcp/issues/new/choose) でお知らせください。
