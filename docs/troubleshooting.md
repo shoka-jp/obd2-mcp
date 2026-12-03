@@ -10,6 +10,18 @@ This project has not yet verified a real vehicle or adapter combination. The ste
 
 If the server does not start at all, check it without hardware first: run `obd2-mcp --demo --summary` (or the README demo command) and `obd2-mcp --help`. A message that names a setting, such as `Invalid OBD2MCP_BAUD` or `Unknown argument`, points to the configuration rather than the adapter.
 
+### The server does not start in Claude Desktop, or no tools appear
+
+These are general checks for a server started from `claude_desktop_config.json`. The log locations and the restart step follow the Model Context Protocol documentation ("Connect to local MCP servers" and "Debugging", read on 2026-12-03); they were not tried with obd2-mcp in Claude Desktop.
+
+- **Restart completely.** Quit Claude Desktop (closing the window is not enough) and start it again. The configuration is read only at startup.
+- **Read the logs.** Claude Desktop writes its MCP logs to `~/Library/Logs/Claude` on macOS, `%APPDATA%\Claude\logs` on Windows and `~/.config/Claude/logs` on Linux. `mcp.log` covers connections and connection failures. `mcp-server-obd2.log` holds what the server wrote to its error output; the file is named after the server's name in the configuration (`obd2` in the README example).
+- **Check Node.js.** `node --version` should show 22 or 24, the versions this project is tested with.
+- **Run the same command in a terminal.** Run the README demo command. If it fails there too, the cause is Node.js, npm or the network, not Claude Desktop, and the message in the terminal is the one to read.
+- **If `npx` is not found.** Use its full path as `command` (`which npx` on macOS/Linux, `where npx` on Windows). On Windows, use `"command": "cmd"` and start `args` with `"/c", "npx"`, as in the README.
+
+Logs can contain your user name and folder paths. Remove them before you paste a log into an issue.
+
 ### Find the right connection value
 
 The easiest way is to ask Claude to connect to your adapter: it runs `find_adapter`, which checks adapter-like ports and asks each to identify itself, then `use_adapter`. If that finds nothing, ask Claude to run `list_serial_ports`, or run `obd2-mcp --list-ports`. To identify the adapter, unplug or unpair it, list again, and see which entry disappeared. Use the listed `serial:` value as `OBD2MCP_CONNECTION` (or the Claude Desktop extension's **Adapter connection**) and restart the server.
@@ -62,6 +74,18 @@ Open a [real setup report](https://github.com/shoka-jp/obd2-mcp/issues/new?templ
 ### まず模擬車両で確認する
 
 サーバー自体が起動しない場合は、ハードウェアなしで `obd2-mcp --demo --summary`（またはREADMEのデモコマンド）と `obd2-mcp --help` を実行します。`Invalid OBD2MCP_BAUD` や `Unknown argument` のように設定名を示すメッセージは、アダプタではなく設定の問題です。
+
+### Claude Desktopでサーバーが起動しない、ツールが表示されない
+
+`claude_desktop_config.json` から起動するサーバーについての一般的な確認です。ログの場所と再起動の手順は Model Context Protocol のドキュメント（「Connect to local MCP servers」と「Debugging」、2026-12-03 に確認）に基づきます。obd2-mcp を Claude Desktop で動かして確かめたものではありません。
+
+- **完全に再起動する。** Claude Desktopを終了し（ウィンドウを閉じるだけでは不十分です）、起動し直します。設定は起動時にしか読み込まれません。
+- **ログを読む。** Claude DesktopはMCPのログを、macOSでは `~/Library/Logs/Claude`、Windowsでは `%APPDATA%\Claude\logs`、Linuxでは `~/.config/Claude/logs` に書き出します。`mcp.log` には接続と接続失敗が、`mcp-server-obd2.log` にはサーバーが標準エラー出力に書いた内容が入ります。ファイル名は設定に書いたサーバー名（READMEの例では `obd2`）になります。
+- **Node.jsを確認する。** `node --version` が 22 または 24（このプロジェクトでテストしているバージョン）であることを確認します。
+- **同じコマンドをターミナルで実行する。** READMEのデモコマンドを実行します。そこでも失敗するなら、原因はClaude DesktopではなくNode.js、npm、またはネットワークです。ターミナルに出たメッセージを確認してください。
+- **`npx` が見つからない場合。** `command` に絶対パスを指定します（macOS/Linuxは `which npx`、Windowsは `where npx`）。Windowsでは、READMEのとおり `"command": "cmd"` とし、`args` を `"/c", "npx"` から始めます。
+
+ログにはユーザー名やフォルダのパスが含まれることがあります。issueに貼る前に取り除いてください。
 
 ### 正しい接続先を調べる
 
