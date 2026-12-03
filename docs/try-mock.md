@@ -90,6 +90,16 @@ Each scenario is built to show one situation. These questions are starting point
 
 The answers describe simulated data. They do not show what a real car with the same code needs.
 
+### Compare two reports
+
+The mock is also a safe place to see how a before-and-after comparison reads. Ask in turn:
+
+1. "Collect a diagnostic report."
+2. "Clear the codes on the mock vehicle." Claude asks you to confirm before it clears.
+3. "Collect another report and compare it with the previous one."
+
+With the default scenario, `compare_diagnostic_reports` shows P0420 gone, the warning light off and readiness monitors back to incomplete. That is what a recent code clear looks like, not a repair. Clearing here changes only the simulated car. On a real car, code clearing stays off unless you enable it, and clearing erases freeze frame data and resets the readiness monitors. To compare reports from a real car across days, see "See what changed" under [One-call evidence report](../README.md#one-call-evidence-report).
+
 ## If it does not work
 
 Check Node.js availability and that the client can start the MCP server. For a real adapter, see [connection troubleshooting](./troubleshooting.md). Include the package version, client, OS, exact reproduction steps, and sanitized error output in a [bug report](https://github.com/shoka-jp/obd2-mcp/issues/new?template=bug_report.md). Never post VINs or credentials.
@@ -170,6 +180,16 @@ claude mcp add obd2 --env OBD2MCP_CONNECTION=mock -- node "/absolute/path/to/obd
 | `diesel` | 「このディーゼル車にはどのレディネスモニターがある？ 未完了はどれ？」 | P2463、ディーゼル用のレディネスモニター、粒子状物質フィルターのモニターが未完了 |
 
 回答は模擬データの説明です。同じコードが出た実車に何が必要かを示すものではありません。
+
+#### 2つのレポートを比べる
+
+模擬車両は、前後の比較がどう見えるかを安全に確かめる場所にもなります。次の順番で頼みます。
+
+1. 「診断レポートを集めて」
+2. 「モック車両のコードを消去して」（消去の前に、Claudeが確認を求めます）
+3. 「もう一度レポートを集めて、前のレポートと比べて」
+
+既定のシナリオでは、`compare_diagnostic_reports` が、P0420が消えたこと、警告灯が消えたこと、レディネスモニターが未完了に戻ったことを示します。これは修理した結果ではなく、コードを消去した直後の見え方です。ここでの消去が変えるのは模擬車両だけです。実車では、コード消去は有効にしない限り使えず、消去するとフリーズフレームが失われ、レディネスモニターがリセットされます。実車のレポートを日をまたいで比べる方法は、READMEの[整備相談レポート](../README.ja.md#整備相談レポート)にある「何が変わったかを見る」を参照してください。
 
 ## Next steps / 次にできること
 
