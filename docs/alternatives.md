@@ -56,6 +56,12 @@ Not everything that lets an assistant read a car is an MCP server. [danielrosehi
 
 The shape differs from obd2-mcp in two ways. A plugin works in Claude Code only, while an MCP server works in any MCP client. And it keeps a history of readings as files per vehicle, while obd2-mcp reads the car live during the conversation and saves a report only when you ask for one.
 
+### A standalone program that calls the AI itself
+
+[speed785/open-mechanic](https://github.com/speed785/open-mechanic) (Python 3.11+, MIT) is not an MCP server and does not need an MCP client. As its README puts it on 2026-12-03, it is a program you install from a clone with `pip`: it reads live sensors and fault codes from a USB adapter through python-obd (it recommends an OBDLink EX and says generic ELM327 USB adapters also work for standard OBD-II data), sends them to Claude with an Anthropic API key that you put in its settings, and returns a structured diagnosis with a severity, likely causes, repair steps and a cost estimate. It lists a read-only command-line menu, a one-shot diagnosis script and a local read-only web API as available now, and a web dashboard as planned. This project has not run it.
+
+The difference from obd2-mcp is which program talks to the model. open-mechanic makes the API call itself, so it needs an API key of your own, with usage charged to that key, and the answer comes back in its own fixed format. obd2-mcp makes no AI calls: it hands the readings to the AI client you already use, and you keep asking questions in that conversation.
+
 ### Phone apps that explain codes with AI
 
 If you want an AI to explain a check-engine light, a phone app may be the first thing you find. App stores list many apps that pair an ELM327-style adapter with an AI explanation of the codes. Going by their store listings on 2026-12-02, they usually run on the phone alone, many accept Bluetooth LE adapters, and many unlock features with an in-app purchase or a subscription. Which AI answers, which cars and adapters the app was tested with, and what it does with your data are set by each app. This project has not tried any of them, so no app is named here.
@@ -70,6 +76,7 @@ obd2-mcp has a different shape. It is free and open source, runs on a computer, 
 - **You already work in Python, or want to build on python-obd:** one of the Python servers above.
 - **You have a CAN interface instead of an ELM327 adapter, or work with heavy-duty J1939 or recorded CAN logs:** obd2-mcp does not cover that; look at Peykan, or at canbus-mcp if you are reverse engineering an unknown bus with a PCAN-USB interface.
 - **You work only in Claude Code and want each vehicle's readings kept as JSON files in a repository:** look at the obd-diagnostics plugin, and at what its README says has been tested.
+- **You want one program that reads the car and asks the model itself, without an MCP client, and you have an API key:** look at open-mechanic, and at what its README says is available now.
 - **Your adapter is Bluetooth LE only:** obd2-mcp cannot use it; look at a project that connects over BLE.
 - **You already read your car with a phone app and want the same readings in your AI client:** check whether that app has its own MCP server, as AI ELM and VehicleAI describe, and what it costs.
 - **You want to read codes with a phone alone, without a computer:** obd2-mcp does not do that; look at a phone app, and check its price, what it was tested with and its privacy policy.
@@ -130,6 +137,12 @@ AI アシスタントが車を読めるようにするものは、MCP サーバ�
 
 obd2-mcp との違いは 2 つあります。プラグインは Claude Code でだけ動きますが、MCP サーバーはどの MCP クライアントでも使えます。また、このプラグインは読み取り結果を車ごとのファイルとして蓄積しますが、obd2-mcp は会話の中でその場で車を読み、レポートは頼んだときだけ保存します。
 
+### AI を自分で呼び出す単体のプログラム
+
+[speed785/open-mechanic](https://github.com/speed785/open-mechanic)（Python 3.11 以上、MIT）は MCP サーバーではなく、MCP クライアントも必要ありません。2026-12-03 時点の README によると、クローンして `pip` で入れるプログラムで、python-obd を通じて USB アダプタからライブセンサーと故障コードを読み（OBDLink EX を推奨し、標準の OBD-II データなら一般的な ELM327 の USB アダプタでも動くとされています）、設定に入れた自分の Anthropic API キーで Claude に送り、重大度、考えられる原因、修理の手順、費用の目安を含む決まった形式の診断を返します。現在使えるものとして、読み取り専用のコマンドラインメニュー、1 回分の診断を行うスクリプト、ローカルで動く読み取り専用の Web API が挙げられ、Web のダッシュボードは予定とされています。このプロジェクトでは動かして確認していません。
+
+obd2-mcp との違いは、どのプログラムがモデルと話すかです。open-mechanic は自分で API を呼び出すので、自分の API キーが必要で、利用分はそのキーに課金され、答えはそのプログラムが決めた形式で返ります。obd2-mcp は AI を呼び出しません。読み取った内容をふだん使っている AI クライアントに渡すので、その会話の中で続けて質問できます。
+
 ### 故障コードを AI が説明するスマホアプリ
 
 「エンジン警告灯の意味を AI に説明してほしい」と思ったとき、最初に見つかるのはスマホアプリかもしれません。アプリストアには、ELM327 系のアダプタと AI によるコードの説明を組み合わせたアプリが数多く掲載されています。2026-12-02 時点の各ストアの掲載文によると、多くはスマホだけで完結し、Bluetooth LE のアダプタを使えるものが多く、アプリ内課金やサブスクリプションで機能が解放されるものが多いようです。どの AI が答えるか、どの車種・アダプタで確認されているか、データをどう扱うかは、アプリごとに決められています。このプロジェクトではいずれも試していないため、ここでは個別のアプリ名は挙げません。
@@ -144,6 +157,7 @@ obd2-mcp は形が違います。無料のオープンソースで、パソコ�
 - **すでに Python で作業している、または python-obd の上に作りたい:** 上の Python 製サーバーのいずれか。
 - **ELM327 アダプタではなく CAN インターフェースを使う、または大型車の J1939 や記録済みの CAN ログを扱いたい:** obd2-mcp の対象外です。Peykan を見てください。PCAN-USB インターフェースで未知のバスを解析したい場合は canbus-mcp もあります。
 - **Claude Code だけで作業していて、車ごとの読み取り結果を JSON ファイルとしてリポジトリに残したい:** obd-diagnostics プラグインを見て、README で何が確認済みとされているかを確かめてください。
+- **MCP クライアントを使わず、車を読んでモデルに問い合わせるところまで 1 つのプログラムで済ませたい（API キーは持っている）:** open-mechanic を見て、README で現在使えるとされている範囲を確かめてください。
 - **アダプタが Bluetooth LE 専用:** obd2-mcp では使えません。BLE で接続するプロジェクトを見てください。
 - **すでにスマホアプリで車を読んでいて、同じ内容を AI クライアントでも使いたい:** そのアプリに専用の MCP サーバーがあるか（AI ELM や VehicleAI はそう説明しています）と、料金を確認してください。
 - **パソコンを使わず、スマホだけでコードを読みたい:** obd2-mcp の対象外です。スマホアプリを見て、料金、確認済みの車種・アダプタ、プライバシーポリシーを確認してください。
