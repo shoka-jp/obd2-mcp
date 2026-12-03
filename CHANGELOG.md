@@ -33,6 +33,7 @@
 - README (EN/JA): next to the Claude Desktop setup in "Without Git or a build", say how to open `claude_desktop_config.json` (Settings > Developer > Edit Config), where it is on macOS and Windows, and that Claude Desktop must be quit and started again after saving. The locations follow the Model Context Protocol documentation ("Connect to local MCP servers") as of 2026-12-03; the menu names are the English ones from that page and were not checked in the app.
 - New short Spanish index [obd2-mcp en español](./docs/README.es.md) listing the four Spanish quick guides (mock demo, adapters, connection problems, used-car check). The language line at the top of both READMEs now points to it instead of only the mock demo, and each Spanish guide links back to it. The rest of the documentation is still English and Japanese only; the Spanish was not reviewed by a native speaker.
 - README (EN/JA): under the Resources table, say that the three `obd2://guide/…` resources are in English and Japanese, and that the shorter Spanish versions are pages in `docs/` reached from the [Spanish index](./docs/README.es.md), not resources. Documentation only; the resources themselves are unchanged.
+- [Choosing an OBD-II MCP server](./docs/alternatives.md) (EN/JA): add a section on MCP servers that read the car through a phone app (AI ELM and vehicleai-mcp), how that shape differs from obd2-mcp, and a line on when to look at one. Both are described as their README, catalogue listing or PyPI page put it on 2026-12-03; neither was run.
 
 ## [0.9.0] - 2026-11-28
 
