@@ -14,6 +14,7 @@
 
 ### Documentation
 
+- README (EN/JA) and the contribution guide (EN/JA): say that questions in Spanish and fixes to the [short Spanish guides](./docs/README.es.md) are welcome, next to English and Japanese. The contribution guide itself stays in English and Japanese only, and it now says that the Spanish pages are shorter versions that do not have to follow every change.
 - README (EN/JA): state near the top that the server is read-only by default, has no tool for sending arbitrary commands, and keeps real-vehicle code clearing off unless enabled and confirmed.
 - New page [Choosing an OBD-II MCP server](./docs/alternatives.md) (EN/JA), linked from both READMEs: what obd2-mcp is and is not (not yet verified on a real vehicle, no Bluetooth LE-only adapters, no UDS or manufacturer-specific data, no bundled code meanings), and other open-source OBD-II MCP servers as their own READMEs describe them on 2026-12-02. The other projects were not run.
 - [Choosing an OBD-II MCP server](./docs/alternatives.md) (EN/JA): add Peykan (CAN bus, OBD-II, UDS and J1939 through python-can, with a simulator), as its PyPI page and README describe it on 2026-12-02, and a line on when to look at it. The existing rows were rechecked against each repository's description. Peykan was not run.
