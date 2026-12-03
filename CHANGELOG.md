@@ -41,6 +41,7 @@
 - New short Spanish index [obd2-mcp en español](./docs/README.es.md) listing the four Spanish quick guides (mock demo, adapters, connection problems, used-car check). The language line at the top of both READMEs now points to it instead of only the mock demo, and each Spanish guide links back to it. The rest of the documentation is still English and Japanese only; the Spanish was not reviewed by a native speaker.
 - README (EN/JA): under the Resources table, say that the three `obd2://guide/…` resources are in English and Japanese, and that the shorter Spanish versions are pages in `docs/` reached from the [Spanish index](./docs/README.es.md), not resources. Documentation only; the resources themselves are unchanged.
 - [Choosing an OBD-II MCP server](./docs/alternatives.md) (EN/JA): add a section on MCP servers that read the car through a phone app (AI ELM and vehicleai-mcp), how that shape differs from obd2-mcp, and a line on when to look at one. Both are described as their README, catalogue listing or PyPI page put it on 2026-12-03; neither was run.
+- [Choosing an OBD-II MCP server](./docs/alternatives.md) (EN/JA): near the end, link to the companion project's page on how automotive-ai-skills differs from other automotive skill collections, so that the comparison of ways to read the car and the comparison of skill collections point at each other.
 
 ## [0.9.0] - 2026-11-28
 
