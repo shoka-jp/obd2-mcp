@@ -34,6 +34,8 @@ AI アシスタントが OBD-II ポート経由で車のデータを読めるよ
 | [iamsyc/obd-mcp-server](https://github.com/iamsyc/obd-mcp-server) | Python | Made for the OpenMinis agent on a phone: ELM327 over Bluetooth LE (VLinker MC+), also directly from a macOS laptop, with data collection while driving. README in Chinese. |
 | [farzadnadiri/peykan](https://github.com/farzadnadiri/peykan) | Python 3.10+ (`pip install peykan`) | Works on the CAN bus through python-can (a virtual bus by default, optional SocketCAN on Linux): raw frames, DBC decoding, OBD-II, UDS over ISO-TP and SAE J1939. Has a built-in ECU simulator with fault scenarios, recorded-log analysis, and describes a read-only-by-default transmit policy for real hardware. |
 | [harrisonfaulkner/canbus-mcp](https://github.com/harrisonfaulkner/canbus-mcp) | Python 3.11+, macOS or Windows | For reverse engineering a CAN bus with a PEAK PCAN-USB interface: captures frames, compares snapshots to find what changed, names signals, and imports and exports DBC files. Also checks and reads standard OBD-II PIDs, and has a tool that sends a raw OBD-II request. Installed from a clone into a Python virtual environment. |
+| [mbohaychuk/OBD-II-MCP-Server](https://github.com/mbohaychuk/OBD-II-MCP-Server) | Python 3.11+ (`uv`, python-OBD) | Reads codes, the freeze frame, live data and readiness monitors through an ELM327 adapter (USB, Bluetooth serial or WiFi), tested against an ELM327 emulator. Bundles a trouble-code description database, records a timed session of sensor readings, and looks up the VIN, recalls and complaints with the public NHTSA services (a network request, US data). Has a tool that clears codes, described as asking for confirmation in the MCP client first and refusing if the client cannot ask. Its README (as read on 2026-12-03) reports one real-vehicle run, a 2015 Ford F-150, with older protocols and Bluetooth still pending. v0.1.0, Apache-2.0. |
+| [noahtuckernt999/obd-ii-mcp](https://github.com/noahtuckernt999/obd-ii-mcp) | Python 3.11+ (`uv`), instructions for Windows | Read-only server plus a Streamlit dashboard for a paired Bluetooth ELM327 adapter on a Windows COM port: codes, live data, supported-PID discovery, sampling for charts, and recording sessions to files that can be replayed without the car. Also describes a read-only probe and an allow-listed read of UDS identity data on the engine ECU. Clearing codes is deliberately not implemented, as its README puts it on 2026-12-03. v0.1.0, MIT. |
 
 ### Servers that use a cloud service instead of an adapter
 
@@ -74,6 +76,7 @@ obd2-mcp has a different shape. It is free and open source, runs on a computer, 
 - **You use Claude Desktop and prefer installing one file:** obd2-mcp.
 - **You want a report in English or Japanese to hand to a workshop, or a used-car and inspection walkthrough:** obd2-mcp.
 - **You already work in Python, or want to build on python-obd:** one of the Python servers above.
+- **You want code descriptions bundled with the server, or a dashboard and recordings you can replay without the car:** obd2-mcp has neither; look at OBD-II-MCP-Server (bundled descriptions) or obd-ii-mcp (dashboard and replay), and at what each README says has been tested.
 - **You have a CAN interface instead of an ELM327 adapter, or work with heavy-duty J1939 or recorded CAN logs:** obd2-mcp does not cover that; look at Peykan, or at canbus-mcp if you are reverse engineering an unknown bus with a PCAN-USB interface.
 - **You work only in Claude Code and want each vehicle's readings kept as JSON files in a repository:** look at the obd-diagnostics plugin, and at what its README says has been tested.
 - **You want one program that reads the car and asks the model itself, without an MCP client, and you have an API key:** look at open-mechanic, and at what its README says is available now.
@@ -117,6 +120,8 @@ Is something here wrong or out of date? Please [open an issue](https://github.co
 | [iamsyc/obd-mcp-server](https://github.com/iamsyc/obd-mcp-server) | Python | スマートフォンの OpenMinis エージェント向け。Bluetooth LE の ELM327（VLinker MC+）に対応し、macOS のノートパソコンからも直接つなげ、走行中のデータ収集ができます。README は中国語です。 |
 | [farzadnadiri/peykan](https://github.com/farzadnadiri/peykan) | Python 3.10 以上（`pip install peykan`） | python-can を通じて CAN バスを直接扱います（既定は仮想バス、Linux では SocketCAN も可）。生のフレーム、DBC によるデコード、OBD-II、ISO-TP 上の UDS、SAE J1939 に対応。故障シナリオ付きの ECU シミュレーターと記録済みログの解析があり、実機では既定で読み取り専用とする送信ポリシーが説明されています。 |
 | [harrisonfaulkner/canbus-mcp](https://github.com/harrisonfaulkner/canbus-mcp) | Python 3.11 以上、macOS または Windows | PEAK PCAN-USB インターフェースで CAN バスを解析（リバースエンジニアリング）するためのサーバー。フレームの記録、スナップショットの比較による変化の検出、信号への名前付け、DBC ファイルの読み込みと書き出しができます。標準の OBD-II PID の対応確認と読み取りもでき、生の OBD-II リクエストを送るツールがあります。クローンして Python の仮想環境に入れて使います。 |
+| [mbohaychuk/OBD-II-MCP-Server](https://github.com/mbohaychuk/OBD-II-MCP-Server) | Python 3.11 以上（`uv`、python-OBD） | ELM327 アダプタ（USB、Bluetooth シリアル、WiFi）経由で、コード、フリーズフレーム、ライブデータ、レディネスモニターを読みます。テストは ELM327 のエミュレーターに対して行われています。故障コードの説明データベースを同梱し、時間を決めてセンサー値を記録でき、VIN・リコール・苦情を米国 NHTSA の公開サービスで調べます（外部への通信が発生し、米国のデータです）。コードを消去するツールがあり、MCP クライアント上で確認を求めてから実行し、クライアントが確認を出せない場合は実行しないと説明されています。README（2026-12-03 時点）には実車での確認が 1 台（2015 年式 Ford F-150）とあり、古いプロトコルと Bluetooth は未確認とされています。v0.1.0、Apache-2.0。 |
+| [noahtuckernt999/obd-ii-mcp](https://github.com/noahtuckernt999/obd-ii-mcp) | Python 3.11 以上（`uv`）、手順は Windows 向け | 読み取り専用のサーバーと Streamlit のダッシュボード。Windows の COM ポートとして見える、ペアリング済みの Bluetooth ELM327 アダプタを使います。コード、ライブデータ、対応 PID の検出、グラフ用のサンプリング、車なしで再生できるファイルへの記録ができます。エンジン ECU の UDS 識別データについて、読み取り専用の確認と、許可リストにあるものだけの読み取りも説明されています。コード消去は意図的に実装していないと README（2026-12-03 時点）に書かれています。v0.1.0、MIT。 |
 
 ### アダプタではなくクラウドサービスを使うサーバー
 
@@ -157,6 +162,7 @@ obd2-mcp は形が違います。無料のオープンソースで、パソコ�
 - **Claude Desktop を使っていて、ファイル 1 つで入れたい:** obd2-mcp。
 - **整備工場に渡す日本語・英語のレポートや、中古車チェック・車検前の手順がほしい:** obd2-mcp。
 - **すでに Python で作業している、または python-obd の上に作りたい:** 上の Python 製サーバーのいずれか。
+- **コードの説明がサーバーに同梱されていてほしい、またはダッシュボードや、車なしで再生できる記録がほしい:** obd2-mcp にはどちらもありません。OBD-II-MCP-Server（説明を同梱）や obd-ii-mcp（ダッシュボードと再生）を見て、それぞれの README で何が確認済みとされているかを確かめてください。
 - **ELM327 アダプタではなく CAN インターフェースを使う、または大型車の J1939 や記録済みの CAN ログを扱いたい:** obd2-mcp の対象外です。Peykan を見てください。PCAN-USB インターフェースで未知のバスを解析したい場合は canbus-mcp もあります。
 - **Claude Code だけで作業していて、車ごとの読み取り結果を JSON ファイルとしてリポジトリに残したい:** obd-diagnostics プラグインを見て、README で何が確認済みとされているかを確かめてください。
 - **MCP クライアントを使わず、車を読んでモデルに問い合わせるところまで 1 つのプログラムで済ませたい（API キーは持っている）:** open-mechanic を見て、README で現在使えるとされている範囲を確かめてください。
