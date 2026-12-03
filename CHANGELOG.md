@@ -15,6 +15,7 @@
 ### Documentation
 
 - Troubleshooting (EN/JA): add a section for when the server does not start in Claude Desktop or no tools appear (restart completely, where the MCP logs are, check the Node.js version, run the demo command in a terminal, what to do when `npx` is not found). The log locations and the restart step follow the Model Context Protocol documentation as read on 2026-12-03; not tried with obd2-mcp in Claude Desktop.
+- README (EN/JA): after the Claude Desktop configuration example, link to that troubleshooting section for when the server still does not start or no tools appear.
 - Short Spanish troubleshooting page: add a short version of the same Claude Desktop section (restart completely, where the MCP logs are, check the Node.js version, run the demo command in a terminal), with a link to the full guide for the `npx` details. The Spanish was not reviewed by a native speaker; not tried with obd2-mcp in Claude Desktop.
 - README (EN/JA) and the contribution guide (EN/JA): say that questions in Spanish and fixes to the [short Spanish guides](./docs/README.es.md) are welcome, next to English and Japanese. The contribution guide itself stays in English and Japanese only, and it now says that the Spanish pages are shorter versions that do not have to follow every change.
 - README (EN/JA): state near the top that the server is read-only by default, has no tool for sending arbitrary commands, and keeps real-vehicle code clearing off unless enabled and confirmed.
