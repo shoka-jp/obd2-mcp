@@ -1,6 +1,6 @@
 # Revisar un coche de segunda mano con obd2-mcp (guía rápida en español)
 
-[English / 日本語](./used-car-check.md) | **Español**
+[English / 日本語](./used-car-check.md) | **Español** ([índice](./README.es.md))
 
 Este proyecto todavía no ha verificado ninguna combinación real de vehículo y adaptador. El ejemplo de más abajo procede del vehículo simulado. Los resultados son observaciones, no un diagnóstico, y una lectura sin códigos de avería no significa que el coche esté en buen estado.
 

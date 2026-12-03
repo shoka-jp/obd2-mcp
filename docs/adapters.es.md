@@ -1,6 +1,6 @@
 # Elegir y conectar un adaptador OBD-II (guía rápida en español)
 
-[English / 日本語](./adapters.md) | **Español**
+[English / 日本語](./adapters.md) | **Español** ([índice](./README.es.md))
 
 Este proyecto todavía no ha verificado ningún adaptador ni vehículo real, y no recomienda ningún producto concreto. Esta página explica qué tipos de adaptador pueden funcionar con obd2-mcp en un ordenador, para que no compres uno que no sirva.
 
