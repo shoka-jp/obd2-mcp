@@ -270,6 +270,8 @@ Reference material you can attach to a conversation without asking Claude to cal
 | `obd2://scenarios` | The simulated vehicle scenarios |
 | `obd2://report/latest` | The latest `read_diagnostic_report` from this session, without the adapter's port or address; empty until one is collected and after a restart |
 | `obd2://report/latest.md`, `obd2://report/latest.ja.md` | The same report as readable Markdown in English or Japanese, to save or hand to a workshop |
+
+The three guides are served in English and Japanese. Shorter Spanish versions of them are not resources; read them from the [Spanish index](./docs/README.es.md).
 | `obd2://reports/{number}` | A report from this session by its `session_report_number` (the last 10 are kept), without the adapter's port or address; listed after it is collected. Save one before a repair or a test drive to compare later |
 | `obd2://code/{code}` | A trouble code's system, whether SAE or the manufacturer defines its meaning and, where known, the area its range covers (no individual code meanings bundled); completes codes read in this session |
 | `obd2://sensor/{name}` | One sensor's PID, unit and description; completes sensor names |
