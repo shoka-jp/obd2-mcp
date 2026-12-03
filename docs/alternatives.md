@@ -2,9 +2,9 @@
 
 [English](#english) | [日本語](#日本語)
 
-Several open-source MCP servers let an AI assistant read a car through its OBD-II port. This page says where obd2-mcp fits and where another project may suit you better. The notes on other projects come from their own READMEs and repository descriptions as of 2026-12-02 (canbus-mcp: 2026-12-03); this project has not run them. Check each project for its current state.
+Several open-source MCP servers let an AI assistant read a car through its OBD-II port. This page says where obd2-mcp fits and where another project may suit you better. The notes on other projects come from their own READMEs and repository descriptions in early December 2026 (a section gives its own date where it has one); this project has not run them. Check each project for its current state.
 
-AI アシスタントが OBD-II ポート経由で車のデータを読めるようにするオープンソースの MCP サーバーは、ほかにもあります。このページでは、obd2-mcp が向いている場合と、ほかのプロジェクトのほうが合う場合を説明します。ほかのプロジェクトについての記述は、2026-12-02 時点（canbus-mcp は 2026-12-03 時点）の各プロジェクト自身の README とリポジトリの説明に基づくもので、このプロジェクトでは動かして確認していません。最新の状況は各プロジェクトで確認してください。
+AI アシスタントが OBD-II ポート経由で車のデータを読めるようにするオープンソースの MCP サーバーは、ほかにもあります。このページでは、obd2-mcp が向いている場合と、ほかのプロジェクトのほうが合う場合を説明します。ほかのプロジェクトについての記述は、2026 年 12 月上旬時点（日付を記した節はその日付時点）の各プロジェクト自身の README とリポジトリの説明に基づくもので、このプロジェクトでは動かして確認していません。最新の状況は各プロジェクトで確認してください。
 
 ## English
 
