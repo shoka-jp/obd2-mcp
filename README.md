@@ -1,6 +1,6 @@
 # obd2-mcp
 
-**English** | [日本語](./README.ja.md) | [Español (demo sin coche)](./docs/try-mock.es.md)
+**English** | [日本語](./README.ja.md) | [Español (guías rápidas)](./docs/README.es.md)
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](./LICENSE)
 [![Mock and package checks](https://github.com/shoka-jp/obd2-mcp/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/shoka-jp/obd2-mcp/actions/workflows/ci.yml)

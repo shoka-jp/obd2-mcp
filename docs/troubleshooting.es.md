@@ -1,6 +1,6 @@
 # Si la conexión falla (guía rápida en español)
 
-[English / 日本語](./troubleshooting.md) | **Español**
+[English / 日本語](./troubleshooting.md) | **Español** ([índice](./README.es.md))
 
 Este proyecto todavía no ha verificado ninguna combinación real de vehículo y adaptador. Los pasos siguientes son indicaciones generales del sistema operativo y de ELM327, no afirmaciones de compatibilidad comprobada. Trabaja con el vehículo aparcado en un lugar seguro, el contacto puesto y el motor apagado o al ralentí al aire libre.
 

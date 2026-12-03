@@ -1,6 +1,6 @@
 # Probar el diagnóstico sin coche (guía rápida en español)
 
-[English / 日本語](./try-mock.md) | **Español**
+[English / 日本語](./try-mock.md) | **Español** ([índice](./README.es.md))
 
 Esta guía usa datos simulados, no un vehículo real. Solo cubre la prueba con el vehículo simulado. También hay guías rápidas en español para [elegir un adaptador](./adapters.es.md), [resolver fallos de conexión](./troubleshooting.es.md) y [revisar un coche de segunda mano](./used-car-check.es.md); el resto de la documentación de obd2-mcp está en [inglés](../README.md) y [japonés](../README.ja.md). Los resultados de las herramientas y el resumen de la demo se muestran en inglés (o en japonés con `--lang ja`); todavía no hay salida en español, aunque puedes pedirle a tu asistente que te responda en español.
 
