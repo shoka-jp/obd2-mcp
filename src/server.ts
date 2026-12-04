@@ -3,7 +3,7 @@ import { z } from "zod";
 import { Elm327, NoDataError } from "./elm327.js";
 import { parseDtcPayload, decodeDtcPair } from "./dtc.js";
 import { codeInfo } from "./dtc-info.js";
-import { PIDS, PID_BY_NAME, DEFAULT_PIDS, FREEZE_PIDS, resolvePidName, unknownPidMessage } from "./pids.js";
+import { PIDS, PID_BY_NAME, DEFAULT_PIDS, FREEZE_PIDS, oxygenLayoutError, resolvePidName, unknownPidMessage } from "./pids.js";
 import { discoverSupportedPids } from "./supported-pids.js";
 import { listSerialPorts } from "./ports.js";
 import { registerPrompts } from "./prompts.js";
@@ -377,9 +377,25 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
     }
   );
 
+  // PID 13 or 1D (which oxygen sensor locations are fitted): a vehicle answers one of the two.
+  const readOxygenSensors = async (): Promise<OxygenSensors | null> => {
+    for (const pid of ["13", "1D"] as const) {
+      try {
+        const bytes = await session.elm.obd(`01${pid}`, `41${pid}`);
+        requireBytes(bytes, 1, `01${pid}`);
+        return decodeOxygenSensors(pid, bytes[0]);
+      } catch {
+        // Not answered or not readable: try the other layout, otherwise unknown.
+      }
+    }
+    return null;
+  };
+
   const readLiveData = async ({ pids }: { pids?: string[] }) => {
     const values: Record<string, { value: number; unit: string } | { error: string }> = {};
     const renamed: Record<string, string> = {};
+    // Asked at most once per call, and only when a requested sensor depends on it.
+    let oxygenLayout: "13" | "1D" | null | undefined;
     for (const input of pids && pids.length > 0 ? pids : DEFAULT_PIDS) {
       const resolved = resolvePidName(input);
       if (!("name" in resolved)) {
@@ -391,6 +407,14 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
       if (name in values) continue;
       const def = PID_BY_NAME.get(name)!;
       try {
+        if (def.layout) {
+          if (oxygenLayout === undefined) oxygenLayout = (await readOxygenSensors())?.pid ?? null;
+          const refused = oxygenLayoutError(def, oxygenLayout);
+          if (refused) {
+            values[name] = { error: refused };
+            continue;
+          }
+        }
         const bytes = await session.elm.obd(`01${def.pid}`, `41${def.pid}`);
         requireBytes(bytes, def.bytes, `01${def.pid}`);
         values[name] = { value: round(def.parse(bytes)), unit: def.unit };
@@ -431,6 +455,12 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
         return fail(new Error(unknown.map(r => unknownPidMessage(r.input, "suggestions" in r.result ? r.result.suggestions : [])).join(" ")));
       }
       const names = [...new Set(resolved.map(r => ("name" in r.result ? r.result.name : r.input)))];
+      // A sensor whose PID depends on the oxygen sensor numbering is watched only when the vehicle confirms it.
+      if (names.some(name => PID_BY_NAME.get(name)!.layout)) {
+        const answered = (await readOxygenSensors())?.pid ?? null;
+        const refused = names.map(name => oxygenLayoutError(PID_BY_NAME.get(name)!, answered)).filter((e): e is string => e !== null);
+        if (refused.length > 0) return fail(new Error(refused.join(" ")));
+      }
       const sleep = deps.sleep ?? ((ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms)));
       const now = deps.now ?? (() => Date.now());
       const count = Math.floor(seconds / interval_seconds) + 1;
@@ -597,18 +627,8 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
       } catch {
         // Not answered or not readable: unknown, never guessed.
       }
-      // PID 13 or 1D (which oxygen sensor locations are fitted): optional. A vehicle answers one of the two.
-      let oxygenSensors: OxygenSensors | null = null;
-      for (const pid of ["13", "1D"] as const) {
-        try {
-          const bytes = await session.elm.obd(`01${pid}`, `41${pid}`);
-          requireBytes(bytes, 1, `01${pid}`);
-          oxygenSensors = decodeOxygenSensors(pid, bytes[0]);
-          break;
-        } catch {
-          // Not answered or not readable: try the other layout, otherwise unknown.
-        }
-      }
+      // PID 13 or 1D (which oxygen sensor locations are fitted): optional.
+      const oxygenSensors = await readOxygenSensors();
       return wrap({
         mil_on: (b[0] & 0x80) !== 0,
         engine_type: diesel ? "compression_ignition" : "spark_ignition",

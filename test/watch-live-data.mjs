@@ -121,3 +121,22 @@ test('other sensor names are accepted and mapped', async t => {
   assert.notEqual(response.isError, true);
   assert.deepEqual(Object.keys(data.summary).sort(), ['coolant_temp', 'vehicle_speed']);
 });
+
+test('a sensor that depends on the oxygen sensor numbering is refused before sampling when the numbering differs', async t => {
+  // The simulated car answers PID 13, where PID 16 is bank 1 sensor 3, not bank 2 sensor 1.
+  const { call, commands, sleeps } = await session(t);
+  const { response, data } = await call({ pids: ['rpm', 'o2_b2s1_voltage_pid16'], seconds: 6, interval_seconds: 2 });
+  assert.equal(response.isError, true);
+  assert.match(JSON.stringify(data), /PID 13, where PID 16 is a different sensor/);
+  assert.deepEqual(commands.filter(c => !/^AT/i.test(c)), ['0113']);
+  assert.equal(sleeps.length, 0);
+});
+
+test('the matching bank 2 name is watched; on the one-bank simulated car it stays null', async t => {
+  const { call, commands } = await session(t);
+  const { response, data } = await call({ pids: ['o2_b2s1_voltage'], seconds: 5, interval_seconds: 5 });
+  assert.notEqual(response.isError, true);
+  assert.equal(data.summary.o2_b2s1_voltage.readings, 0);
+  assert.equal(data.summary.o2_b2s1_voltage.failed, 2);
+  assert.deepEqual(commands.filter(c => !/^AT/i.test(c)), ['0113', '0118', '0118']);
+});
