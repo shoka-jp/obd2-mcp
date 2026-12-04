@@ -1,7 +1,8 @@
 /**
- * Three standard Mode 01 PIDs whose value is a code from a table, not a number:
+ * Standard Mode 01 PIDs whose value is a code from a table, not a number:
  * 03 (fuel system status), 1C (OBD standard the vehicle complies with) and
- * 51 (fuel type).
+ * 51 (fuel type). Also 13 and 1D (which oxygen sensor locations are fitted),
+ * whose value is one bit per location.
  * The names follow the widely published SAE J1979 tables; they have not been
  * checked against the text of the standard. A code outside the tables keeps
  * its number and gets name null instead of a guess.
@@ -85,6 +86,24 @@ export const decodeObdStandard = (code: number): CodedValue => ({ code, name: OB
 export const decodeFuelSystemStatus = (a: number, b: number): FuelSystemStatus => {
   const one = (code: number): CodedValue | null => (code === 0 ? null : { code, name: FUEL_SYSTEM_STATES[code] ?? null });
   return { system_1: one(a), system_2: one(b) };
+};
+
+export type OxygenSensors = { pid: "13" | "1D"; present: string[] };
+
+/**
+ * PID 13 or 1D byte A: one bit per oxygen sensor location. A vehicle answers
+ * one of the two, and they number the locations differently:
+ * PID 13 is up to two banks with four sensors each (bits 0-3 bank 1, bits 4-7 bank 2),
+ * PID 1D is up to four banks with two sensors each (two bits per bank).
+ * Sensor 1 is the one closest to the engine (upstream of the catalyst).
+ */
+export const decodeOxygenSensors = (pid: "13" | "1D", a: number): OxygenSensors => {
+  const perBank = pid === "13" ? 4 : 2;
+  const present: string[] = [];
+  for (let bit = 0; bit < 8; bit++) {
+    if (a & (1 << bit)) present.push(`B${Math.floor(bit / perBank) + 1}S${(bit % perBank) + 1}`);
+  }
+  return { pid, present };
 };
 
 /** PID 51 byte A. 0 means the vehicle reports "not available", which is no fuel type. */

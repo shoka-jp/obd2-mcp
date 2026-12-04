@@ -98,6 +98,19 @@ test('partial: unsupported sensors remain missing and no freeze frame is availab
   } finally { await client.close(); await server.close(); }
 });
 
+test('readiness reports the oxygen sensor locations each scenario simulates', async () => {
+  for (const [scenario, expected] of [
+    ['catalyst', { pid: '13', present: ['B1S1', 'B1S2'] }],
+    ['lean', { pid: '13', present: ['B1S1', 'B1S2'] }], // wide-range upstream sensor, same location
+    ['diesel', null], // no oxygen sensor PIDs in this scenario
+  ]) {
+    const { client, server } = await createClient(scenario);
+    try {
+      assert.deepEqual((await call(client, 'read_readiness')).oxygen_sensors, expected, scenario);
+    } finally { await client.close(); await server.close(); }
+  }
+});
+
 test('readiness summary counts only supported monitors', async () => {
   for (const [scenario, incomplete] of [['healthy', []], ['catalyst', ['evaporative_system']]]) {
     const { client, server } = await createClient(scenario);

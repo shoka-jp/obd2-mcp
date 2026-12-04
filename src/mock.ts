@@ -328,7 +328,7 @@ export class MockTransport implements Transport {
     if (/^01(00|20|40|60|80|A0)$/.test(cmd)) {
       const base = parseInt(cmd.slice(2), 16);
       const bytes = [0, 0, 0, 0];
-      const implemented = [0x01, 0x03, 0x1c, 0x41, 0x51, ...[...PID_BY_CODE.values()].filter(def => def.name in this.state.live).map(def => parseInt(def.pid, 16))];
+      const implemented = [0x01, 0x03, ...(this.oxygenSensorBits() ? [0x13] : []), 0x1c, 0x41, 0x51, ...[...PID_BY_CODE.values()].filter(def => def.name in this.state.live).map(def => parseInt(def.pid, 16))];
       const highest = Math.max(...implemented);
       // Each range advertises the next support query only if something lies beyond it.
       const continuation = [0x20, 0x40, 0x60, 0x80, 0xa0, 0xc0].filter(pid => pid < highest);
@@ -350,6 +350,8 @@ export class MockTransport implements Transport {
     }
     // Mode 01 PID 03: fuel system status (system 1 closed loop on oxygen sensor feedback, no system 2).
     if (cmd === "0103") return "41 03 02 00\r";
+    // Mode 01 PID 13: oxygen sensor locations (two-bank layout), from the sensors this scenario simulates.
+    if (cmd === "0113") return this.oxygenSensorBits() ? `41 13 ${hex(this.oxygenSensorBits())}\r` : "NO DATA\r";
     // Mode 01 PID 1C: OBD standard (01 = OBD-II as defined by CARB). PID 51: fuel type (01 gasoline, 04 diesel).
     if (cmd === "011C") return "41 1C 01\r";
     if (cmd === "0151") return `41 51 ${this.state.diesel ? "04" : "01"}\r`;
@@ -393,6 +395,12 @@ export class MockTransport implements Transport {
       return "NO DATA\r";
     }
     return "?\r";
+  }
+
+  /** PID 13 byte A for the oxygen sensors this scenario simulates: bit 0 is bank 1 sensor 1, bit 1 is bank 1 sensor 2. */
+  private oxygenSensorBits(): number {
+    const live = this.state.live;
+    return ("o2_b1s1_voltage" in live || "o2_b1s1_lambda" in live ? 0x01 : 0) | ("o2_b1s2_voltage" in live ? 0x02 : 0);
   }
 
   private monitorTestAnswer(mid: number): string {

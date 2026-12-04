@@ -305,6 +305,31 @@ test('readiness adds the fuel system status the vehicle reports, without guessin
   }
 });
 
+test('readiness lists the oxygen sensor locations the vehicle reports, in the layout that answered', async () => {
+  const read = async responses => {
+    const { client, server } = await clientFor({ '0101': '41 01 00 07 E5 04', '0141': 'NO DATA', '011C': 'NO DATA', '0151': 'NO DATA', '0103': 'NO DATA', ...responses });
+    try {
+      const result = await client.callTool({ name: 'read_readiness', arguments: {} });
+      assert.notEqual(result.isError, true);
+      return JSON.parse(result.content[0].text);
+    } finally { await client.close(); await server.close(); }
+  };
+  // PID 13: up to two banks of four sensors. 0x33 is sensors 1 and 2 on both banks.
+  assert.deepEqual((await read({ '0113': '41 13 33', '011D': 'NO DATA' })).oxygen_sensors, { pid: '13', present: ['B1S1', 'B1S2', 'B2S1', 'B2S2'] });
+  assert.deepEqual((await read({ '0113': '41 13 03', '011D': 'NO DATA' })).oxygen_sensors, { pid: '13', present: ['B1S1', 'B1S2'] });
+  // PID 1D: up to four banks of two sensors, so the same byte 0x33 means something else.
+  assert.deepEqual((await read({ '0113': 'NO DATA', '011D': '41 1D 33' })).oxygen_sensors, { pid: '1D', present: ['B1S1', 'B1S2', 'B3S1', 'B3S2'] });
+  assert.deepEqual((await read({ '0113': 'NO DATA', '011D': '41 1D 0F' })).oxygen_sensors, { pid: '1D', present: ['B1S1', 'B1S2', 'B2S1', 'B2S2'] });
+  // A wrong-length PID 13 answer is not trusted; PID 1D is still tried.
+  assert.deepEqual((await read({ '0113': '41 13 03 00', '011D': '41 1D 01' })).oxygen_sensors, { pid: '1D', present: ['B1S1'] });
+  // An answer with no bit set is reported as it is: no locations.
+  assert.deepEqual((await read({ '0113': '41 13 00', '011D': 'NO DATA' })).oxygen_sensors, { pid: '13', present: [] });
+  // Neither answers: unknown, and the rest of the result is still returned.
+  const silent = await read({ '0113': 'NO DATA', '011D': 'NO DATA' });
+  assert.equal(silent.oxygen_sensors, null);
+  assert.equal(silent.supported_count, 8);
+});
+
 test('readiness adds the OBD standard and fuel type the vehicle reports, with unknown codes kept as numbers', async () => {
   const known = await clientFor({ '0101': '41 01 00 07 E5 04', '0141': 'NO DATA', '011C': '41 1C 0A', '0151': '41 51 11' });
   try {
