@@ -31,7 +31,7 @@ import { findAdapters, type FindAdapterResult } from "./discover.js";
 import { parseConnection, sessionConnectionError } from "./connection.js";
 import type { Transport } from "./transport.js";
 import { decodeVin } from "./vin.js";
-import { decodeFuelSystemStatus, decodeFuelType, decodeObdStandard, type FuelSystemStatus } from "./vehicle-info.js";
+import { decodeFuelSystemStatus, decodeFuelType, decodeObdStandard, decodeOxygenSensors, type FuelSystemStatus, type OxygenSensors } from "./vehicle-info.js";
 
 const MONITORS_B = ["misfire", "fuel_system", "components"] as const;
 const MONITORS_CD = [
@@ -597,12 +597,25 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
       } catch {
         // Not answered or not readable: unknown, never guessed.
       }
+      // PID 13 or 1D (which oxygen sensor locations are fitted): optional. A vehicle answers one of the two.
+      let oxygenSensors: OxygenSensors | null = null;
+      for (const pid of ["13", "1D"] as const) {
+        try {
+          const bytes = await session.elm.obd(`01${pid}`, `41${pid}`);
+          requireBytes(bytes, 1, `01${pid}`);
+          oxygenSensors = decodeOxygenSensors(pid, bytes[0]);
+          break;
+        } catch {
+          // Not answered or not readable: try the other layout, otherwise unknown.
+        }
+      }
       return wrap({
         mil_on: (b[0] & 0x80) !== 0,
         engine_type: diesel ? "compression_ignition" : "spark_ignition",
         obd_standard: obdStandard,
         fuel_type: fuelType,
         fuel_system_status: fuelSystemStatus,
+        oxygen_sensors: oxygenSensors,
         readiness_monitors: monitors,
         supported_count: supported.length,
         complete_count: supported.filter(([, state]) => state === "complete").length,
@@ -619,7 +632,7 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
     "read_readiness",
     {
       title: "Read readiness monitors",
-      description: "Read readiness monitors (emissions self-tests): which monitors this vehicle supports and whether each has completed, with supported_count, complete_count and the incomplete_monitors list. Monitors reported as not_supported do not apply to the vehicle. Diesel (compression-ignition) engines report their own set: NMHC catalyst, NOx/SCR, boost pressure, exhaust gas sensor, PM filter and EGR/VVT, with engine_type compression_ignition. Clearing codes or disconnecting the battery resets monitors; they complete again after enough driving, and some vehicles normally leave one (often EVAP) incomplete. Useful when preparing for an emissions inspection or checking a used car; this result alone does not determine whether the vehicle will pass. this_drive_cycle (PID 41, when the vehicle answers) shows the same monitors for the current drive only: enabled, complete or not_enabled (conditions not met yet). It helps when driving to complete monitors after a repair; it is null with this_drive_cycle_error when unavailable. obd_standard (PID 1C) is the OBD standard the vehicle says it complies with and fuel_type (PID 51) the fuel it reports, each as the reported code plus its name; either is null when the vehicle does not answer, and name is null for a code outside the published table. They are what the vehicle reports about itself, not a check of which rules apply to it. fuel_system_status (PID 03) is whether the engine computer is in closed loop (correcting the mixture from the oxygen sensor) or open loop right now, as system_1 and system_2, each the reported code plus its name; system_2 is null on the many vehicles with one fuel system, the whole value is null when the vehicle does not answer, and name is null for a value outside the published table. Open loop is normal on a cold engine, under heavy load and during deceleration; fuel trims and oxygen sensor readings mean little until the system is in closed loop.",
+      description: "Read readiness monitors (emissions self-tests): which monitors this vehicle supports and whether each has completed, with supported_count, complete_count and the incomplete_monitors list. Monitors reported as not_supported do not apply to the vehicle. Diesel (compression-ignition) engines report their own set: NMHC catalyst, NOx/SCR, boost pressure, exhaust gas sensor, PM filter and EGR/VVT, with engine_type compression_ignition. Clearing codes or disconnecting the battery resets monitors; they complete again after enough driving, and some vehicles normally leave one (often EVAP) incomplete. Useful when preparing for an emissions inspection or checking a used car; this result alone does not determine whether the vehicle will pass. this_drive_cycle (PID 41, when the vehicle answers) shows the same monitors for the current drive only: enabled, complete or not_enabled (conditions not met yet). It helps when driving to complete monitors after a repair; it is null with this_drive_cycle_error when unavailable. obd_standard (PID 1C) is the OBD standard the vehicle says it complies with and fuel_type (PID 51) the fuel it reports, each as the reported code plus its name; either is null when the vehicle does not answer, and name is null for a code outside the published table. They are what the vehicle reports about itself, not a check of which rules apply to it. fuel_system_status (PID 03) is whether the engine computer is in closed loop (correcting the mixture from the oxygen sensor) or open loop right now, as system_1 and system_2, each the reported code plus its name; system_2 is null on the many vehicles with one fuel system, the whole value is null when the vehicle does not answer, and name is null for a value outside the published table. Open loop is normal on a cold engine, under heavy load and during deceleration; fuel trims and oxygen sensor readings mean little until the system is in closed loop. oxygen_sensors (PID 13, or PID 1D on vehicles that use the four-bank layout) lists the oxygen sensor locations the vehicle says are fitted, as present, for example B1S1 and B1S2 (bank 1 sensor 1 is upstream of the catalyst, sensor 2 downstream), with pid telling which of the two layouts answered; a B2 entry means the engine has a second bank (V or boxer engine). It is null when the vehicle answers neither. It says which sensors exist, not whether they work, and the live sensor list of this server covers bank 1 sensors only.",
       inputSchema: {},
       annotations: READ_ONLY,
     },
