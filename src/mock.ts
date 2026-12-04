@@ -85,6 +85,8 @@ function defaultState(): MockState {
       commanded_lambda: 1,
       relative_throttle: 3.1,
       accelerator_pedal: 0,
+      accelerator_pedal_e: 0,
+      commanded_throttle: 3.1,
       time_with_mil: 95,
       time_since_clear: 1180,
       fuel_rate: 0.75,

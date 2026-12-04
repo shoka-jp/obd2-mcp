@@ -40,14 +40,18 @@ test('mock discovery advertises implemented sensors using only support queries',
   assert.equal(data.mode, '01');
   assert.equal(data.pid_range, '01-C0');
   assert(Number.isFinite(Date.parse(data.collected_at)));
-  // The catalyst car is a port-injected petrol car without EGR or a hybrid battery.
-  const absent = ['fuel_pressure', 'fuel_rail_pressure', 'commanded_egr', 'hybrid_battery_remaining'];
+  // The catalyst car is a port-injected petrol car without EGR or a hybrid battery, and it does not
+  // report a second throttle sensor, ethanol content, rail pressure, injection timing or torque.
+  const absent = [
+    'fuel_pressure', 'fuel_rail_pressure', 'commanded_egr', 'egr_error', 'throttle_b', 'ethanol_percent', 'fuel_rail_abs_pressure',
+    'relative_accelerator_pedal', 'hybrid_battery_remaining', 'injection_timing', 'driver_demand_torque', 'actual_torque', 'reference_torque',
+  ];
   assert.deepEqual(data.supported_sensor_names, mockPidNames().filter(name => !absent.includes(name)));
   assert.deepEqual(data.not_advertised_sensor_names, absent);
   assert.deepEqual(data.unknown_sensor_names, []);
   // The odometer (A6) lies beyond 0140, so the car advertises 0160, 0180 and 01A0 and nothing later.
   assert.deepEqual(commands.filter(command => !command.startsWith('AT')), ['0100', '0120', '0140', '0160', '0180', '01A0']);
-  assert.deepEqual(data.blocks[2].supported_pids, ['41', '42', '43', '44', '45', '46', '49', '4D', '4E', '5C', '5E', '60']);
+  assert.deepEqual(data.blocks[2].supported_pids, ['41', '42', '43', '44', '45', '46', '49', '4A', '4C', '4D', '4E', '5C', '5E', '60']);
   assert.deepEqual(data.blocks[3].supported_pids, ['80']);
   assert.deepEqual(data.blocks[5].supported_pids, ['A6']);
   assert(data.supported_sensor_names.includes('odometer'));
