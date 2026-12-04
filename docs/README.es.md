@@ -13,6 +13,8 @@ La documentación completa está en [inglés](../README.md) y [japonés](../READ
 | [Si la conexión falla](./troubleshooting.es.md) | Los fallos de conexión más habituales y el siguiente paso para cada uno. |
 | [Revisar un coche de segunda mano](./used-car-check.es.md) | Qué puede mostrar una lectura OBD-II al ver un coche usado, y sus límites. |
 
+Para saber cómo razonar a partir de un código o un síntoma (qué comprobar antes de comprar piezas y cuándo acudir a un profesional), consulta [automotive-ai-skills en español](https://github.com/shoka-jp/automotive-ai-skills/blob/main/docs/README.es.md), la colección de guías para asistentes de IA que acompaña a este servidor.
+
 ## Antes de usarlo
 
 - Las traducciones no han sido revisadas por un hablante nativo; si algo no está claro, la versión en inglés es la referencia.
