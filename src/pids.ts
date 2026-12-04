@@ -18,6 +18,9 @@ const trim = (a: number) => ((a - 128) * 100) / 128;
 const trimEnc = (v: number) => [Math.round((v * 128) / 100 + 128)];
 const word = (b: number[]) => b[0] * 256 + b[1];
 const wordEnc = (raw: number): number[] => [Math.floor(raw / 256) & 0xff, raw & 0xff];
+// Wide-range oxygen sensor PIDs carry two values in four bytes. Only the first two (lambda) are used.
+const lambda = (b: number[]) => (word(b) * 2) / 65536;
+const lambdaEnc = (v: number, rest: number[]) => [...wordEnc(Math.min(0xffff, Math.round((v * 65536) / 2))), ...rest];
 
 export const PIDS: PidDef[] = [
   { pid: "04", name: "engine_load", desc: "Calculated engine load", bytes: 1, unit: "%", parse: b => pct(b[0]), encode: pctEnc },
@@ -39,6 +42,7 @@ export const PIDS: PidDef[] = [
   { pid: "1F", name: "run_time", desc: "Run time since engine start", bytes: 2, unit: "s", parse: word, encode: v => wordEnc(Math.round(v)) },
   { pid: "21", name: "distance_with_mil", desc: "Distance travelled with MIL on", bytes: 2, unit: "km", parse: word, encode: v => wordEnc(Math.round(v)) },
   { pid: "23", name: "fuel_rail_pressure", desc: "Fuel rail pressure (gauge)", bytes: 2, unit: "kPa", parse: b => word(b) * 10, encode: v => wordEnc(Math.round(v / 10)) },
+  { pid: "24", name: "o2_b1s1_lambda", desc: "Wide-range O2 sensor bank 1 sensor 1 measured air-fuel equivalence ratio (lambda), from PID 24", bytes: 4, unit: "lambda", parse: lambda, encode: v => lambdaEnc(v, [0x30, 0x00]) },
   { pid: "2C", name: "commanded_egr", desc: "Commanded EGR", bytes: 1, unit: "%", parse: b => pct(b[0]), encode: pctEnc },
   { pid: "2D", name: "egr_error", desc: "EGR error (difference between commanded and actual EGR)", bytes: 1, unit: "%", parse: b => trim(b[0]), encode: trimEnc },
   { pid: "2E", name: "evap_purge", desc: "Commanded evaporative purge", bytes: 1, unit: "%", parse: b => pct(b[0]), encode: pctEnc },
@@ -46,6 +50,7 @@ export const PIDS: PidDef[] = [
   { pid: "30", name: "warmups_since_clear", desc: "Warm-ups since codes cleared", bytes: 1, unit: "count", parse: b => b[0], encode: v => [Math.round(v)] },
   { pid: "31", name: "distance_since_clear", desc: "Distance travelled since codes cleared", bytes: 2, unit: "km", parse: word, encode: v => wordEnc(Math.round(v)) },
   { pid: "33", name: "baro", desc: "Barometric pressure", bytes: 1, unit: "kPa", parse: b => b[0], encode: v => [Math.round(v)] },
+  { pid: "34", name: "o2_b1s1_lambda_pid34", desc: "Wide-range O2 sensor bank 1 sensor 1 measured air-fuel equivalence ratio (lambda), from PID 34 (cars that report sensor current instead of voltage)", bytes: 4, unit: "lambda", parse: lambda, encode: v => lambdaEnc(v, [0x80, 0x00]) },
   { pid: "3C", name: "catalyst_temp_b1s1", desc: "Catalyst temperature bank 1 sensor 1", bytes: 2, unit: "degC", parse: b => word(b) / 10 - 40, encode: v => wordEnc(Math.round((v + 40) * 10)) },
   { pid: "42", name: "module_voltage", desc: "Control module voltage", bytes: 2, unit: "V", parse: b => word(b) / 1000, encode: v => wordEnc(Math.round(v * 1000)) },
   { pid: "43", name: "absolute_load", desc: "Absolute load value", bytes: 2, unit: "%", parse: b => (word(b) * 100) / 255, encode: v => wordEnc(Math.round((v * 255) / 100)) },
@@ -125,6 +130,7 @@ const ALIASES: Record<string, string> = {
   hybrid_battery: "hybrid_battery_remaining", hv_battery: "hybrid_battery_remaining", soc: "hybrid_battery_remaining",
   rail_pressure: "fuel_rail_pressure", cat_temp: "catalyst_temp_b1s1", catalyst_temp: "catalyst_temp_b1s1",
   o2: "o2_b1s1_voltage", o2_voltage: "o2_b1s1_voltage", o2_sensor: "o2_b1s1_voltage",
+  o2_lambda: "o2_b1s1_lambda", measured_lambda: "o2_b1s1_lambda", wideband: "o2_b1s1_lambda", wideband_o2: "o2_b1s1_lambda",
   timing: "timing_advance", ignition_timing: "timing_advance", mileage: "odometer", odo: "odometer", 走行距離: "odometer", オドメーター: "odometer",
   ethanol: "ethanol_percent", ethanol_content: "ethanol_percent", torque: "actual_torque", engine_torque: "actual_torque",
   barometric_pressure: "baro", baro_pressure: "baro", runtime: "run_time", engine_run_time: "run_time",

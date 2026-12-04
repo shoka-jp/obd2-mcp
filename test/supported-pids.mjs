@@ -41,9 +41,10 @@ test('mock discovery advertises implemented sensors using only support queries',
   assert.equal(data.pid_range, '01-C0');
   assert(Number.isFinite(Date.parse(data.collected_at)));
   // The catalyst car is a port-injected petrol car without EGR or a hybrid battery, and it does not
-  // report a second throttle sensor, ethanol content, rail pressure, injection timing or torque.
+  // report a second throttle sensor, ethanol content, rail pressure, injection timing or torque. Its
+  // upstream oxygen sensor is a switching one (PID 14), so the wide-range PIDs 24 and 34 are absent.
   const absent = [
-    'fuel_pressure', 'fuel_rail_pressure', 'commanded_egr', 'egr_error', 'throttle_b', 'ethanol_percent', 'fuel_rail_abs_pressure',
+    'fuel_pressure', 'fuel_rail_pressure', 'o2_b1s1_lambda', 'commanded_egr', 'egr_error', 'o2_b1s1_lambda_pid34', 'throttle_b', 'ethanol_percent', 'fuel_rail_abs_pressure',
     'relative_accelerator_pedal', 'hybrid_battery_remaining', 'injection_timing', 'driver_demand_torque', 'actual_torque', 'reference_torque',
   ];
   assert.deepEqual(data.supported_sensor_names, mockPidNames().filter(name => !absent.includes(name)));
@@ -151,6 +152,23 @@ test('the odometer is read as four bytes in tenths of a kilometre', async t => {
   assert.deepEqual(data.names_used, { 走行距離: 'odometer' });
   assert.equal(data.live_data.odometer.value, 84210.8);
   assert.equal(data.live_data.odometer.unit, 'km');
+});
+
+test('a wide-range oxygen sensor is read as lambda from the first two of four bytes', async t => {
+  const { client } = await session(t, { '0124': '41 24 87 AE 30 00', '0134': '41 34 7A E1 80 00' });
+  const result = await client.callTool({ name: 'read_live_data', arguments: { pids: ['wideband', 'o2_b1s1_lambda_pid34'] } });
+  const data = JSON.parse(result.content[0].text);
+  assert.deepEqual(data.names_used, { wideband: 'o2_b1s1_lambda' });
+  assert(Math.abs(data.live_data.o2_b1s1_lambda.value - 1.06) < 0.001);
+  assert.equal(data.live_data.o2_b1s1_lambda.unit, 'lambda');
+  assert(Math.abs(data.live_data.o2_b1s1_lambda_pid34.value - 0.96) < 0.001);
+});
+
+test('the simulated car has a switching oxygen sensor, so the wide-range lambda is unavailable, not zero', async t => {
+  const { client } = await session(t);
+  const result = await client.callTool({ name: 'read_live_data', arguments: { pids: ['o2_b1s1_lambda'] } });
+  const data = JSON.parse(result.content[0].text);
+  assert(!Number.isFinite(data.live_data.o2_b1s1_lambda?.value));
 });
 
 test('later calls rediscover support instead of retaining a stale bitmap', async t => {
