@@ -150,6 +150,10 @@ function scenarioState(scenario: MockScenario): MockState {
     state.live.ltft_b1 = 15;
     state.freeze.stft_b1 = 19;
     state.freeze.ltft_b1 = 16;
+    // This car has a wide-range upstream sensor: it answers PID 24 (measured lambda) instead of
+    // PID 14. The high trims are holding the mixture near stoichiometric, so lambda reads close to 1.
+    delete state.live.o2_b1s1_voltage;
+    state.live.o2_b1s1_lambda = 1;
     state.monitorTests[0x21] = [[0x80, 0x06, 689, 0, 2131]];
     state.monitorTests[0x81] = [[0x80, 0x83, 3300, -2500, 2500]]; // above the lean limit
   } else if (scenario === "cleared") {
@@ -420,6 +424,7 @@ export class MockTransport implements Transport {
     if (name === "rpm") return base + Math.round(Math.random() * 24 - 12);
     if (name.startsWith("stft")) return base + (Math.random() * 1.6 - 0.8);
     if (name === "o2_b1s1_voltage") return 0.1 + Math.random() * 0.7; // switching sensor
+    if (name === "o2_b1s1_lambda") return base + (Math.random() * 0.04 - 0.02); // wide-range sensor near stoichiometric
     if (name === "maf") return base + (Math.random() * 0.3 - 0.15);
     return base;
   }
