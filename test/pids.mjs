@@ -34,6 +34,20 @@ test('parse converts explicit Mode 01 byte fixtures accurately', () => {
     ['4E', 'time_since_clear', '04 9C', 1180],
     ['5B', 'hybrid_battery_remaining', 'FF', 100],
     ['5E', 'fuel_rate', '00 0F', 0.75],
+    ['2D', 'egr_error', '80', 0],
+    ['2D', 'egr_error', '00', -100],
+    ['47', 'throttle_b', 'FF', 100],
+    ['4A', 'accelerator_pedal_e', '00', 0],
+    ['4C', 'commanded_throttle', 'FF', 100],
+    ['52', 'ethanol_percent', 'FF', 100],
+    ['59', 'fuel_rail_abs_pressure', '01 F4', 5000],
+    ['5A', 'relative_accelerator_pedal', '00', 0],
+    ['5D', 'injection_timing', '69 00', 0],
+    ['5D', 'injection_timing', '00 00', -210],
+    ['61', 'driver_demand_torque', '7D', 0],
+    ['62', 'actual_torque', 'FF', 130],
+    ['62', 'actual_torque', '00', -125],
+    ['63', 'reference_torque', '01 90', 400],
   ];
 
   for (const [code, name, bytesHex, expected] of cases) {
@@ -87,6 +101,17 @@ test('every PID encode stays in 0-255 and round-trips within one resolution step
     '4E': { step: 1, values: [0, 1180, 65535] },
     '5B': { step: 100 / 255, values: [0, 57, 100] },
     '5E': { step: 0.05, values: [0, 0.75, 3276.75] },
+    '2D': { step: 100 / 128, values: [-100, 0, 4.7, 99.2] },
+    '47': { step: 100 / 255, values: [0, 14.9, 100] },
+    '4A': { step: 100 / 255, values: [0, 9, 100] },
+    '4C': { step: 100 / 255, values: [0, 3.1, 100] },
+    '52': { step: 100 / 255, values: [0, 10, 85, 100] },
+    '59': { step: 10, values: [0, 5000, 655350] },
+    '5A': { step: 100 / 255, values: [0, 18, 100] },
+    '5D': { step: 1 / 128, values: [-210, 0, 4.5, 301.99] },
+    '61': { step: 1, values: [-125, 0, 42, 130] },
+    '62': { step: 1, values: [-125, 0, 38, 130] },
+    '63': { step: 1, values: [0, 400, 65535] },
     'A6': { step: 0.1, values: [0, 84213.6, 429496729.5] },
   };
 
@@ -117,6 +142,7 @@ test('sensor names: common other names, PID codes and suggestions', async () => 
     ['rpm', 'rpm'], [' RPM ', 'rpm'], ['speed', 'vehicle_speed'], ['Vehicle Speed', 'vehicle_speed'], ['coolant', 'coolant_temp'],
     ['water-temp', 'coolant_temp'], ['battery', 'module_voltage'], ['水温', 'coolant_temp'], ['回転数', 'rpm'], ['010C', 'rpm'],
     ['0D', 'vehicle_speed'], ['01 05', 'coolant_temp'], ['soc', 'hybrid_battery_remaining'], ['lambda', 'commanded_lambda'],
+    ['ethanol', 'ethanol_percent'], ['torque', 'actual_torque'], ['015D', 'injection_timing'], ['4a', 'accelerator_pedal_e'],
   ]) {
     assert.deepEqual(resolvePidName(input), { name }, input);
   }
