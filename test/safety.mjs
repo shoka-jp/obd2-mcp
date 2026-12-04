@@ -278,6 +278,33 @@ test('readiness adds the current drive cycle from PID 41 when the car answers it
   } finally { await client.close(); await server.close(); }
 });
 
+test('readiness adds the fuel system status the vehicle reports, without guessing', async () => {
+  const read = async responses => {
+    const { client, server } = await clientFor({ '0101': '41 01 00 07 E5 04', '0141': 'NO DATA', '011C': 'NO DATA', '0151': 'NO DATA', ...responses });
+    try {
+      const result = await client.callTool({ name: 'read_readiness', arguments: {} });
+      assert.notEqual(result.isError, true);
+      return JSON.parse(result.content[0].text);
+    } finally { await client.close(); await server.close(); }
+  };
+  // One fuel system in closed loop; the second byte 00 means there is no second system.
+  assert.deepEqual((await read({ '0103': '41 03 02 00' })).fuel_system_status, {
+    system_1: { code: 2, name: 'Closed loop: using oxygen sensor feedback' },
+    system_2: null,
+  });
+  // Two systems; 0x03 has two bits set, which is not in the table, so it keeps its number without a name.
+  assert.deepEqual((await read({ '0103': '41 03 01 03' })).fuel_system_status, {
+    system_1: { code: 1, name: 'Open loop: engine not warm enough yet' },
+    system_2: { code: 3, name: null },
+  });
+  // No answer, or an answer of the wrong length: unknown, and the rest of the result is still returned.
+  for (const answer of ['NO DATA', '41 03 02', '41 03 02 00 00']) {
+    const data = await read({ '0103': answer });
+    assert.equal(data.fuel_system_status, null);
+    assert.equal(data.supported_count, 8);
+  }
+});
+
 test('readiness adds the OBD standard and fuel type the vehicle reports, with unknown codes kept as numbers', async () => {
   const known = await clientFor({ '0101': '41 01 00 07 E5 04', '0141': 'NO DATA', '011C': '41 1C 0A', '0151': '41 51 11' });
   try {

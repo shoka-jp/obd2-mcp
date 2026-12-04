@@ -1,6 +1,7 @@
 /**
- * Two standard Mode 01 PIDs whose value is a code from a table, not a number:
- * 1C (OBD standard the vehicle complies with) and 51 (fuel type).
+ * Three standard Mode 01 PIDs whose value is a code from a table, not a number:
+ * 03 (fuel system status), 1C (OBD standard the vehicle complies with) and
+ * 51 (fuel type).
  * The names follow the widely published SAE J1979 tables; they have not been
  * checked against the text of the standard. A code outside the tables keeps
  * its number and gets name null instead of a guess.
@@ -62,10 +63,29 @@ const FUEL_TYPES: Record<number, string> = {
   23: "Bifuel running diesel",
 };
 
+/** PID 03: exactly one bit is set per fuel system. Any other value is not in the table. */
+const FUEL_SYSTEM_STATES: Record<number, string> = {
+  1: "Open loop: engine not warm enough yet",
+  2: "Closed loop: using oxygen sensor feedback",
+  4: "Open loop: engine load or deceleration fuel cut",
+  8: "Open loop: system failure",
+  16: "Closed loop: using at least one oxygen sensor, with a fault in the feedback system",
+};
+
 export type CodedValue = { code: number; name: string | null };
+export type FuelSystemStatus = { system_1: CodedValue | null; system_2: CodedValue | null };
 
 /** PID 1C byte A. */
 export const decodeObdStandard = (code: number): CodedValue => ({ code, name: OBD_STANDARDS[code] ?? null });
+
+/**
+ * PID 03 bytes A and B: fuel system 1 and 2. 0 means the vehicle reports no
+ * such fuel system (most cars have only system 1), which is null here.
+ */
+export const decodeFuelSystemStatus = (a: number, b: number): FuelSystemStatus => {
+  const one = (code: number): CodedValue | null => (code === 0 ? null : { code, name: FUEL_SYSTEM_STATES[code] ?? null });
+  return { system_1: one(a), system_2: one(b) };
+};
 
 /** PID 51 byte A. 0 means the vehicle reports "not available", which is no fuel type. */
 export const decodeFuelType = (code: number): CodedValue | null => (code === 0 ? null : { code, name: FUEL_TYPES[code] ?? null });
