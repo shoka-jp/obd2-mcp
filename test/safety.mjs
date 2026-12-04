@@ -278,6 +278,31 @@ test('readiness adds the current drive cycle from PID 41 when the car answers it
   } finally { await client.close(); await server.close(); }
 });
 
+test('readiness adds the OBD standard and fuel type the vehicle reports, with unknown codes kept as numbers', async () => {
+  const known = await clientFor({ '0101': '41 01 00 07 E5 04', '0141': 'NO DATA', '011C': '41 1C 0A', '0151': '41 51 11' });
+  try {
+    const data = JSON.parse((await known.client.callTool({ name: 'read_readiness', arguments: {} })).content[0].text);
+    assert.deepEqual(data.obd_standard, { code: 10, name: 'JOBD (Japan)' });
+    assert.deepEqual(data.fuel_type, { code: 17, name: 'Hybrid gasoline' });
+  } finally { await known.client.close(); await known.server.close(); }
+  // 0xFA is in neither table; fuel type 00 means "not available"; a two-byte answer is not trusted.
+  const odd = await clientFor({ '0101': '41 01 00 07 E5 04', '0141': 'NO DATA', '011C': '41 1C FA', '0151': '41 51 00' });
+  try {
+    const data = JSON.parse((await odd.client.callTool({ name: 'read_readiness', arguments: {} })).content[0].text);
+    assert.deepEqual(data.obd_standard, { code: 250, name: null });
+    assert.equal(data.fuel_type, null);
+  } finally { await odd.client.close(); await odd.server.close(); }
+  const silent = await clientFor({ '0101': '41 01 00 07 E5 04', '0141': 'NO DATA', '011C': 'NO DATA', '0151': '41 51 01 02' });
+  try {
+    const result = await silent.client.callTool({ name: 'read_readiness', arguments: {} });
+    assert.notEqual(result.isError, true);
+    const data = JSON.parse(result.content[0].text);
+    assert.equal(data.obd_standard, null);
+    assert.equal(data.fuel_type, null);
+    assert.equal(data.supported_count, 8);
+  } finally { await silent.client.close(); await silent.server.close(); }
+});
+
 test('a car without PID 41 still returns readiness, with the drive cycle unavailable', async () => {
   const { client, server } = await clientFor({ '0101': '41 01 00 07 E5 04', '0141': 'NO DATA' });
   try {

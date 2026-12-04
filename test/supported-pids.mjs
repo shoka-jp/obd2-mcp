@@ -51,7 +51,7 @@ test('mock discovery advertises implemented sensors using only support queries',
   assert.deepEqual(data.unknown_sensor_names, []);
   // The odometer (A6) lies beyond 0140, so the car advertises 0160, 0180 and 01A0 and nothing later.
   assert.deepEqual(commands.filter(command => !command.startsWith('AT')), ['0100', '0120', '0140', '0160', '0180', '01A0']);
-  assert.deepEqual(data.blocks[2].supported_pids, ['41', '42', '43', '44', '45', '46', '49', '4A', '4C', '4D', '4E', '5C', '5E', '60']);
+  assert.deepEqual(data.blocks[2].supported_pids, ['41', '42', '43', '44', '45', '46', '49', '4A', '4C', '4D', '4E', '51', '5C', '5E', '60']);
   assert.deepEqual(data.blocks[3].supported_pids, ['80']);
   assert.deepEqual(data.blocks[5].supported_pids, ['A6']);
   assert(data.supported_sensor_names.includes('odometer'));
