@@ -8,6 +8,13 @@ export interface PidDef {
   parse: (b: number[]) => number;
   /** Inverse of parse — used by the mock vehicle. */
   encode: (v: number) => number[];
+  /**
+   * Set when the PID is this oxygen sensor location only on vehicles that
+   * report their locations with this PID ("13": two banks of four sensors,
+   * "1D": four banks of two). On the other layout the same PID is a different
+   * sensor, so it is read only after the layout has been confirmed.
+   */
+  layout?: "13" | "1D";
 }
 
 const pct = (a: number) => (a * 100) / 255;
@@ -39,10 +46,14 @@ export const PIDS: PidDef[] = [
   { pid: "11", name: "throttle", desc: "Throttle position", bytes: 1, unit: "%", parse: b => pct(b[0]), encode: pctEnc },
   { pid: "14", name: "o2_b1s1_voltage", desc: "O2 sensor bank 1 sensor 1 voltage", bytes: 2, unit: "V", parse: b => b[0] / 200, encode: v => [Math.round(v * 200), 0xff] },
   { pid: "15", name: "o2_b1s2_voltage", desc: "O2 sensor bank 1 sensor 2 voltage", bytes: 2, unit: "V", parse: b => b[0] / 200, encode: v => [Math.round(v * 200), 0xff] },
+  { pid: "16", name: "o2_b2s1_voltage_pid16", desc: "O2 sensor bank 2 sensor 1 voltage, from PID 16 (only on vehicles that list their oxygen sensors with PID 1D)", bytes: 2, unit: "V", parse: b => b[0] / 200, encode: v => [Math.round(v * 200), 0xff], layout: "1D" },
+  { pid: "18", name: "o2_b2s1_voltage", desc: "O2 sensor bank 2 sensor 1 voltage, from PID 18 (only on vehicles that list their oxygen sensors with PID 13)", bytes: 2, unit: "V", parse: b => b[0] / 200, encode: v => [Math.round(v * 200), 0xff], layout: "13" },
   { pid: "1F", name: "run_time", desc: "Run time since engine start", bytes: 2, unit: "s", parse: word, encode: v => wordEnc(Math.round(v)) },
   { pid: "21", name: "distance_with_mil", desc: "Distance travelled with MIL on", bytes: 2, unit: "km", parse: word, encode: v => wordEnc(Math.round(v)) },
   { pid: "23", name: "fuel_rail_pressure", desc: "Fuel rail pressure (gauge)", bytes: 2, unit: "kPa", parse: b => word(b) * 10, encode: v => wordEnc(Math.round(v / 10)) },
   { pid: "24", name: "o2_b1s1_lambda", desc: "Wide-range O2 sensor bank 1 sensor 1 measured air-fuel equivalence ratio (lambda), from PID 24", bytes: 4, unit: "lambda", parse: lambda, encode: v => lambdaEnc(v, [0x30, 0x00]) },
+  { pid: "26", name: "o2_b2s1_lambda_pid26", desc: "Wide-range O2 sensor bank 2 sensor 1 measured air-fuel equivalence ratio (lambda), from PID 26 (only on vehicles that list their oxygen sensors with PID 1D)", bytes: 4, unit: "lambda", parse: lambda, encode: v => lambdaEnc(v, [0x30, 0x00]), layout: "1D" },
+  { pid: "28", name: "o2_b2s1_lambda", desc: "Wide-range O2 sensor bank 2 sensor 1 measured air-fuel equivalence ratio (lambda), from PID 28 (only on vehicles that list their oxygen sensors with PID 13)", bytes: 4, unit: "lambda", parse: lambda, encode: v => lambdaEnc(v, [0x30, 0x00]), layout: "13" },
   { pid: "2C", name: "commanded_egr", desc: "Commanded EGR", bytes: 1, unit: "%", parse: b => pct(b[0]), encode: pctEnc },
   { pid: "2D", name: "egr_error", desc: "EGR error (difference between commanded and actual EGR)", bytes: 1, unit: "%", parse: b => trim(b[0]), encode: trimEnc },
   { pid: "2E", name: "evap_purge", desc: "Commanded evaporative purge", bytes: 1, unit: "%", parse: b => pct(b[0]), encode: pctEnc },
@@ -90,6 +101,21 @@ export const PIDS: PidDef[] = [
 export const PID_BY_NAME = new Map(PIDS.map(p => [p.name, p]));
 export const PID_BY_CODE = new Map(PIDS.map(p => [p.pid, p]));
 
+/**
+ * Why a layout-dependent oxygen sensor must not be read on this vehicle, or
+ * null when it may be read. "answered" is the PID (13 or 1D) the vehicle used
+ * to list its oxygen sensor locations, or null when it answered neither.
+ */
+export function oxygenLayoutError(def: PidDef, answered: "13" | "1D" | null): string | null {
+  if (!def.layout || def.layout === answered) return null;
+  if (answered === null) {
+    return `Not read: PID ${def.pid} is a different oxygen sensor depending on how the vehicle numbers its sensors, and the vehicle did not answer PID 13 or 1D to say which numbering it uses.`;
+  }
+  const base = def.name.replace(/_pid[0-9a-f]{2}$/i, "");
+  const twin = PIDS.find(p => p.layout === answered && p.name.replace(/_pid[0-9a-f]{2}$/i, "") === base);
+  return `Not read: this vehicle lists its oxygen sensors with PID ${answered}, where PID ${def.pid} is a different sensor.${twin ? ` Use ${twin.name} for this location.` : ""}`;
+}
+
 /** Sensible default set for a first look at a running engine. */
 export const DEFAULT_PIDS = [
   "rpm",
@@ -130,6 +156,7 @@ const ALIASES: Record<string, string> = {
   hybrid_battery: "hybrid_battery_remaining", hv_battery: "hybrid_battery_remaining", soc: "hybrid_battery_remaining",
   rail_pressure: "fuel_rail_pressure", cat_temp: "catalyst_temp_b1s1", catalyst_temp: "catalyst_temp_b1s1",
   o2: "o2_b1s1_voltage", o2_voltage: "o2_b1s1_voltage", o2_sensor: "o2_b1s1_voltage",
+  o2_bank2: "o2_b2s1_voltage", o2_b2: "o2_b2s1_voltage", o2_bank_2: "o2_b2s1_voltage",
   o2_lambda: "o2_b1s1_lambda", measured_lambda: "o2_b1s1_lambda", wideband: "o2_b1s1_lambda", wideband_o2: "o2_b1s1_lambda",
   timing: "timing_advance", ignition_timing: "timing_advance", mileage: "odometer", odo: "odometer", 走行距離: "odometer", オドメーター: "odometer",
   ethanol: "ethanol_percent", ethanol_content: "ethanol_percent", torque: "actual_torque", engine_torque: "actual_torque",

@@ -52,6 +52,10 @@ test('parse converts explicit Mode 01 byte fixtures accurately', () => {
     ['24', 'o2_b1s1_lambda', 'C0 00 FF FF', 1.5],
     ['34', 'o2_b1s1_lambda_pid34', '80 00 80 00', 1],
     ['34', 'o2_b1s1_lambda_pid34', '00 00 00 00', 0],
+    ['18', 'o2_b2s1_voltage', '5A FF', 0.45],
+    ['16', 'o2_b2s1_voltage_pid16', 'C8 80', 1],
+    ['28', 'o2_b2s1_lambda', '80 00 30 00', 1],
+    ['26', 'o2_b2s1_lambda_pid26', 'C0 00 FF FF', 1.5],
   ];
 
   for (const [code, name, bytesHex, expected] of cases) {
@@ -118,6 +122,10 @@ test('every PID encode stays in 0-255 and round-trips within one resolution step
     '63': { step: 1, values: [0, 400, 65535] },
     '24': { step: 2 / 65536, values: [0, 0.8, 1, 1.06, 1.999] },
     '34': { step: 2 / 65536, values: [0, 0.8, 1, 1.06, 1.999] },
+    '16': { step: 0.005, values: [0, 0.45, 1.275] },
+    '18': { step: 0.005, values: [0, 0.45, 1.275] },
+    '26': { step: 2 / 65536, values: [0, 0.8, 1, 1.06, 1.999] },
+    '28': { step: 2 / 65536, values: [0, 0.8, 1, 1.06, 1.999] },
     'A6': { step: 0.1, values: [0, 84213.6, 429496729.5] },
   };
 
@@ -149,7 +157,7 @@ test('sensor names: common other names, PID codes and suggestions', async () => 
     ['water-temp', 'coolant_temp'], ['battery', 'module_voltage'], ['水温', 'coolant_temp'], ['回転数', 'rpm'], ['010C', 'rpm'],
     ['0D', 'vehicle_speed'], ['01 05', 'coolant_temp'], ['soc', 'hybrid_battery_remaining'], ['lambda', 'commanded_lambda'],
     ['ethanol', 'ethanol_percent'], ['torque', 'actual_torque'], ['015D', 'injection_timing'], ['4a', 'accelerator_pedal_e'],
-    ['wideband', 'o2_b1s1_lambda'], ['measured lambda', 'o2_b1s1_lambda'], ['0124', 'o2_b1s1_lambda'], ['34', 'o2_b1s1_lambda_pid34'],
+    ['wideband', 'o2_b1s1_lambda'], ['measured lambda', 'o2_b1s1_lambda'], ['0124', 'o2_b1s1_lambda'], ['34', 'o2_b1s1_lambda_pid34'], ['o2 bank2', 'o2_b2s1_voltage'], ['0118', 'o2_b2s1_voltage'], ['16', 'o2_b2s1_voltage_pid16'], ['28', 'o2_b2s1_lambda'],
   ]) {
     assert.deepEqual(resolvePidName(input), { name }, input);
   }

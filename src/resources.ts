@@ -74,6 +74,7 @@ function sensorInfo(name: string) {
     unit: def.unit,
     in_default_set: DEFAULT_PIDS.includes(def.name),
     in_freeze_frame: FREEZE_PIDS.includes(def.name),
+    ...(def.layout ? { only_when_oxygen_sensors_pid: def.layout } : {}),
   };
 }
 

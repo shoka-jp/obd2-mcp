@@ -52,7 +52,9 @@ export async function discoverSupportedPids(elm: Pick<Elm327, "obd">) {
     }
   }
   const state = (pid: string) => support.get(parseInt(pid, 16)) ?? "unknown";
-  const names = (wanted: string) => PIDS.filter(p => state(p.pid) === wanted).map(p => p.name);
+  // An advertised PID 16, 18, 26 or 28 does not say which oxygen sensor it is, so those names are listed apart.
+  const names = (wanted: string) => PIDS.filter(p => state(p.pid) === wanted && !(p.layout && wanted === "supported")).map(p => p.name);
+  const layoutDependent = PIDS.filter(p => p.layout && state(p.pid) === "supported").map(p => p.name);
   return {
     mode: "01",
     pid_range: PID_RANGE,
@@ -61,6 +63,12 @@ export async function discoverSupportedPids(elm: Pick<Elm327, "obd">) {
     supported_sensor_names: names("supported"),
     not_advertised_sensor_names: names("not_advertised"),
     unknown_sensor_names: names("unknown"),
+    ...(layoutDependent.length
+      ? {
+          oxygen_layout_dependent_sensor_names: layoutDependent,
+          oxygen_layout_note: "These PIDs are advertised, but which oxygen sensor each one is depends on the vehicle's numbering (oxygen_sensors.pid in read_readiness). read_live_data checks that before reading and refuses the name that does not match.",
+        }
+      : {}),
     blocks,
     note: "Support flags describe what the responding vehicle advertises, not a successful sensor reading. Only the range used by this server is covered, and later ranges only when the car advertises them. Unknown support must not be treated as unsupported. An empty pids array in a live read or diagnostic report still selects the defaults.",
   };
