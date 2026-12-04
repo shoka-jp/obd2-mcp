@@ -31,6 +31,7 @@ import { findAdapters, type FindAdapterResult } from "./discover.js";
 import { parseConnection, sessionConnectionError } from "./connection.js";
 import type { Transport } from "./transport.js";
 import { decodeVin } from "./vin.js";
+import { decodeFuelType, decodeObdStandard } from "./vehicle-info.js";
 
 const MONITORS_B = ["misfire", "fuel_system", "components"] as const;
 const MONITORS_CD = [
@@ -575,9 +576,23 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
           ? "Not available: this vehicle did not answer the drive-cycle monitor status (PID 41)."
           : String(err instanceof Error ? err.message : err);
       }
+      // PID 1C (OBD standard) and PID 51 (fuel type): optional, and a code from a table rather than a number.
+      const coded = async <T>(pid: string, decode: (code: number) => T): Promise<T | null> => {
+        try {
+          const bytes = await session.elm.obd(`01${pid}`, `41${pid}`);
+          requireBytes(bytes, 1, `01${pid}`);
+          return decode(bytes[0]);
+        } catch {
+          return null; // Not answered or not readable: unknown, never guessed.
+        }
+      };
+      const obdStandard = await coded("1C", decodeObdStandard);
+      const fuelType = await coded("51", decodeFuelType);
       return wrap({
         mil_on: (b[0] & 0x80) !== 0,
         engine_type: diesel ? "compression_ignition" : "spark_ignition",
+        obd_standard: obdStandard,
+        fuel_type: fuelType,
         readiness_monitors: monitors,
         supported_count: supported.length,
         complete_count: supported.filter(([, state]) => state === "complete").length,
@@ -594,7 +609,7 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
     "read_readiness",
     {
       title: "Read readiness monitors",
-      description: "Read readiness monitors (emissions self-tests): which monitors this vehicle supports and whether each has completed, with supported_count, complete_count and the incomplete_monitors list. Monitors reported as not_supported do not apply to the vehicle. Diesel (compression-ignition) engines report their own set: NMHC catalyst, NOx/SCR, boost pressure, exhaust gas sensor, PM filter and EGR/VVT, with engine_type compression_ignition. Clearing codes or disconnecting the battery resets monitors; they complete again after enough driving, and some vehicles normally leave one (often EVAP) incomplete. Useful when preparing for an emissions inspection or checking a used car; this result alone does not determine whether the vehicle will pass. this_drive_cycle (PID 41, when the vehicle answers) shows the same monitors for the current drive only: enabled, complete or not_enabled (conditions not met yet). It helps when driving to complete monitors after a repair; it is null with this_drive_cycle_error when unavailable.",
+      description: "Read readiness monitors (emissions self-tests): which monitors this vehicle supports and whether each has completed, with supported_count, complete_count and the incomplete_monitors list. Monitors reported as not_supported do not apply to the vehicle. Diesel (compression-ignition) engines report their own set: NMHC catalyst, NOx/SCR, boost pressure, exhaust gas sensor, PM filter and EGR/VVT, with engine_type compression_ignition. Clearing codes or disconnecting the battery resets monitors; they complete again after enough driving, and some vehicles normally leave one (often EVAP) incomplete. Useful when preparing for an emissions inspection or checking a used car; this result alone does not determine whether the vehicle will pass. this_drive_cycle (PID 41, when the vehicle answers) shows the same monitors for the current drive only: enabled, complete or not_enabled (conditions not met yet). It helps when driving to complete monitors after a repair; it is null with this_drive_cycle_error when unavailable. obd_standard (PID 1C) is the OBD standard the vehicle says it complies with and fuel_type (PID 51) the fuel it reports, each as the reported code plus its name; either is null when the vehicle does not answer, and name is null for a code outside the published table. They are what the vehicle reports about itself, not a check of which rules apply to it.",
       inputSchema: {},
       annotations: READ_ONLY,
     },
