@@ -324,7 +324,7 @@ export class MockTransport implements Transport {
     if (/^01(00|20|40|60|80|A0)$/.test(cmd)) {
       const base = parseInt(cmd.slice(2), 16);
       const bytes = [0, 0, 0, 0];
-      const implemented = [0x01, 0x1c, 0x41, 0x51, ...[...PID_BY_CODE.values()].filter(def => def.name in this.state.live).map(def => parseInt(def.pid, 16))];
+      const implemented = [0x01, 0x03, 0x1c, 0x41, 0x51, ...[...PID_BY_CODE.values()].filter(def => def.name in this.state.live).map(def => parseInt(def.pid, 16))];
       const highest = Math.max(...implemented);
       // Each range advertises the next support query only if something lies beyond it.
       const continuation = [0x20, 0x40, 0x60, 0x80, 0xa0, 0xc0].filter(pid => pid < highest);
@@ -344,6 +344,8 @@ export class MockTransport implements Transport {
       const d = this.state.readinessIncomplete;
       return `41 01 ${join([a, b, c, d])}\r`;
     }
+    // Mode 01 PID 03: fuel system status (system 1 closed loop on oxygen sensor feedback, no system 2).
+    if (cmd === "0103") return "41 03 02 00\r";
     // Mode 01 PID 1C: OBD standard (01 = OBD-II as defined by CARB). PID 51: fuel type (01 gasoline, 04 diesel).
     if (cmd === "011C") return "41 1C 01\r";
     if (cmd === "0151") return `41 51 ${this.state.diesel ? "04" : "01"}\r`;
