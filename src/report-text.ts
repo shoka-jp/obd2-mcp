@@ -51,6 +51,8 @@ const SENSORS_JA: Record<string, string> = {
   throttle: "スロットル開度",
   o2_b1s1_voltage: "O2センサー電圧（バンク1 センサー1）",
   o2_b1s2_voltage: "O2センサー電圧（バンク1 センサー2）",
+  o2_b1s1_lambda: "広域O2センサーの実測空燃比（λ、バンク1 センサー1、PID 24）",
+  o2_b1s1_lambda_pid34: "広域O2センサーの実測空燃比（λ、バンク1 センサー1、PID 34）",
   run_time: "エンジン始動からの時間",
   distance_with_mil: "警告灯点灯中の走行距離",
   fuel_level: "燃料残量",
