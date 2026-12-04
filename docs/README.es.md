@@ -15,6 +15,10 @@ La documentación completa está en [inglés](../README.md) y [japonés](../READ
 
 Para saber cómo razonar a partir de un código o un síntoma (qué comprobar antes de comprar piezas y cuándo acudir a un profesional), consulta [automotive-ai-skills en español](https://github.com/shoka-jp/automotive-ai-skills/blob/main/docs/README.es.md), la colección de guías para asistentes de IA que acompaña a este servidor.
 
+## ¿Lo has probado con un coche real?
+
+La lista de [configuraciones comunicadas por usuarios](./compatibility.md) (en inglés y japonés) todavía está vacía: el proyecto no ha verificado ninguna combinación de adaptador y vehículo, y las pruebas con el vehículo simulado no demuestran que un adaptador o un coche real funcionen. Si lo pruebas, envía un [informe de configuración real](https://github.com/shoka-jp/obd2-mcp/issues/new?template=hardware-report.yml); puedes escribirlo en español, y un resultado parcial o un fallo es tan útil como un éxito. Haz la prueba con el vehículo aparcado en un lugar seguro, usa solo herramientas de lectura (no borres códigos para el informe) y elimina el VIN, la matrícula y los datos personales antes de publicarlo.
+
 ## Antes de usarlo
 
 - Las traducciones no han sido revisadas por un hablante nativo; si algo no está claro, la versión en inglés es la referencia.
