@@ -36,6 +36,13 @@ for (const [scenario, code] of [['catalyst', 'P0420'], ['misfire', 'P0301'], ['l
       if (scenario === 'lean') {
         const live = await call(client, 'read_live_data', { pids: ['ltft_b1'] });
         assert.ok(live.live_data.ltft_b1.value > 10);
+        // This scenario has a wide-range upstream sensor: measured lambda near 1, and no switching-sensor voltage.
+        const o2 = await call(client, 'read_live_data', { pids: ['o2_b1s1_lambda', 'o2_b1s1_voltage'] });
+        assert.equal(o2.live_data.o2_b1s1_lambda.unit, 'lambda');
+        assert.ok(Math.abs(o2.live_data.o2_b1s1_lambda.value - 1) <= 0.021);
+        assert.ok(!Number.isFinite(o2.live_data.o2_b1s1_voltage?.value));
+        const supported = await call(client, 'read_supported_pids');
+        assert.ok(JSON.stringify(supported).includes('o2_b1s1_lambda'));
       }
     } finally { await client.close(); await server.close(); }
   });

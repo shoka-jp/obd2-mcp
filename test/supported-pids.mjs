@@ -164,7 +164,7 @@ test('a wide-range oxygen sensor is read as lambda from the first two of four by
   assert(Math.abs(data.live_data.o2_b1s1_lambda_pid34.value - 0.96) < 0.001);
 });
 
-test('the simulated car has a switching oxygen sensor, so the wide-range lambda is unavailable, not zero', async t => {
+test('the default simulated car has a switching oxygen sensor, so the wide-range lambda is unavailable, not zero', async t => {
   const { client } = await session(t);
   const result = await client.callTool({ name: 'read_live_data', arguments: { pids: ['o2_b1s1_lambda'] } });
   const data = JSON.parse(result.content[0].text);
