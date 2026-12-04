@@ -52,6 +52,11 @@ A third kind sits between the two: the adapter is paired with a phone app, and t
 
 Compared with obd2-mcp, this shape can use a Bluetooth LE adapter and keeps the phone as the device next to the car. In exchange you depend on that app: its price, the phones it runs on, what it was tested with and what it does with your data.
 
+Two more projects put the pieces together differently. They are described as their own READMEs put it on 2026-12-04; this project has not run either of them.
+
+- [ObdScanner](https://github.com/ogarciabrena/ObdScanner) (MIT, README in Spanish) is an Android app that records trips from a Bluetooth ELM327 adapter and uploads them to a Supabase project you create yourself. It has no MCP server of its own: the README points the assistant at Supabase's MCP server, in read-only mode, so the assistant queries recorded trips in that database and does not talk to the car. The README lists reading and clearing trouble codes as a feature of the app itself.
+- [Vehicle Diagnostic Assistant](https://huggingface.co/spaces/MCP-1st-Birthday/Vehicle-Diagnostic-Assistant) (MIT, a hackathon entry on Hugging Face Spaces) describes an MCP server that runs on the OBD-II device itself, with tools for system status, sending ELM327 and OBD-II requests and reading back the history of collected PIDs, next to an agent that decodes the answers. The README says the hosted demo connects to a simulator, and it does not say whether the requests an assistant can send are limited.
+
 ### A Claude Code plugin instead of an MCP server
 
 Not everything that lets an assistant read a car is an MCP server. [danielrosehill/Claude-OBD-Diagnostics-Plugin](https://github.com/danielrosehill/Claude-OBD-Diagnostics-Plugin) (`obd-diagnostics`, MIT) is a plugin for Claude Code: skills, two slash commands and a Python script (python-OBD) that capture a reading from an ELM327-class adapter into JSON files, kept in a repository you own for each vehicle, and then decode codes, diagnose from symptoms and plan maintenance from those files. As its README puts it on 2026-12-03, it is a work in progress at v0.1.0, its capture script has never been run against a vehicle (only its dry run), and it deliberately does not clear codes. This project has not run it.
@@ -137,6 +142,11 @@ Is something here wrong or out of date? Please [open an issue](https://github.co
 - [vehicleai-mcp](https://pypi.org/project/vehicleai-mcp/)（Python 3.10 以上、`pip install vehicleai-mcp`）は、VehicleAI という iOS アプリ用です。PyPI のページによると、アプリ内のブリッジにローカルネットワークまたは Tailscale 経由でトークンを使って接続し、ライブの読み取り、コード、フリーズフレーム、VIN を扱います。スマホに届かないときは、アプリが書き出したファイルから走行履歴や車ごとの基準値を読みます。クラウドサービスもアカウントも無いと書かれています。
 
 obd2-mcp と比べると、この方式は Bluetooth LE のアダプタを使え、車のそばに置く機器はスマホで済みます。その代わり、料金、対応するスマホ、確認済みの車種・アダプタ、データの扱いは、そのアプリ次第です。
+
+部品の組み合わせ方が異なるプロジェクトも 2 つあります。以下は 2026-12-04 時点の各 README の説明によるもので、このプロジェクトではどちらも動かして確認していません。
+
+- [ObdScanner](https://github.com/ogarciabrena/ObdScanner)（MIT、README はスペイン語）は、Bluetooth の ELM327 アダプタから走行を記録し、自分で作成した Supabase のプロジェクトに送る Android アプリです。専用の MCP サーバーはありません。README では Supabase の MCP サーバーを読み取り専用で使う設定が案内されており、AI アシスタントはそのデータベースにある走行記録を調べるだけで、車とは通信しません。故障コードの読み取りと消去は、アプリ自体の機能として挙げられています。
+- [Vehicle Diagnostic Assistant](https://huggingface.co/spaces/MCP-1st-Birthday/Vehicle-Diagnostic-Assistant)（MIT、Hugging Face Spaces 上のハッカソン応募作）は、OBD-II 機器そのものの上で動く MCP サーバーと説明されています。ツールは、システムの状態、ELM327 と OBD-II の要求の送信、収集した PID の履歴の取得で、応答を解読するエージェントが組み合わされています。README によると、公開されているデモの接続先はシミュレーターです。AI アシスタントが送れる要求に制限があるかどうかは書かれていません。
 
 ### MCP サーバーではなく Claude Code のプラグイン
 
