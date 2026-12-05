@@ -175,6 +175,20 @@ test('sensors added because of a thermostat code are explained without a verdict
   assert.match(ja, /- あわせて要求しましたが、車から応答がありませんでした（多くの車は報告しません）：外気温。/);
 });
 
+test('sensors added because of a mass air flow sensor code are explained without a verdict on the sensor', async t => {
+  const { report } = await session(t, 'healthy');
+  const data = await report();
+  const live = data.sections.read_live_data.data;
+  live.live_data.baro = { value: 100, unit: 'kPa' };
+  live.added_for_codes = { codes: ['P0101'], sensors: ['baro'], not_answered: ['intake_map'], note: 'x' };
+  const en = renderReport(data, 'en');
+  assert.match(en, /- Read in addition to the usual sensors because of P0101: Barometric pressure\. Set these beside the mass air flow reading; one reading does not show whether the air flow sensor is faulty\.\n- Also asked for, but the car did not answer \(many cars do not report it\): Intake manifold absolute pressure\.\n/);
+  assert.doesNotMatch(en, /leak\.|misfires|catalyst is good|thermostat/);
+  const ja = renderReport(data, 'ja');
+  assert.match(ja, /- P0101 があるため、通常の項目に加えて読み取りました：大気圧。吸入空気量と見比べるための値です。1回の値だけではエアフローセンサーの良否は判断できません。/);
+  assert.match(ja, /- あわせて要求しましたが、車から応答がありませんでした（多くの車は報告しません）：吸気管圧力。/);
+});
+
 test('language names map to en or ja', () => {
   for (const value of ['ja', 'JA', 'Japanese', '日本語']) assert.equal(reportLanguage(value), 'ja');
   for (const value of [undefined, '', 'English', 'Español', '中文']) assert.equal(reportLanguage(value), 'en');
