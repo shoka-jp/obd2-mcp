@@ -44,7 +44,7 @@ test('mock discovery advertises implemented sensors using only support queries',
   // report a second throttle sensor, ethanol content, rail pressure, injection timing or torque. Its
   // upstream oxygen sensor is a switching one (PID 14), so the wide-range PIDs 24 and 34 are absent.
   const absent = [
-    'fuel_pressure', 'o2_b2s1_voltage_pid16', 'o2_b2s1_voltage', 'fuel_rail_pressure', 'o2_b1s1_lambda', 'o2_b2s1_lambda_pid26', 'o2_b2s1_lambda', 'commanded_egr', 'egr_error', 'o2_b1s1_lambda_pid34', 'throttle_b', 'ethanol_percent', 'fuel_rail_abs_pressure',
+    'fuel_pressure', 'o2_b2s1_voltage_pid16', 'o2_b2s2_voltage_pid17', 'o2_b2s1_voltage', 'o2_b2s2_voltage', 'fuel_rail_pressure', 'o2_b1s1_lambda', 'o2_b2s1_lambda_pid26', 'o2_b2s1_lambda', 'commanded_egr', 'egr_error', 'o2_b1s1_lambda_pid34', 'throttle_b', 'ethanol_percent', 'fuel_rail_abs_pressure',
     'relative_accelerator_pedal', 'hybrid_battery_remaining', 'injection_timing', 'driver_demand_torque', 'actual_torque', 'reference_torque',
   ];
   assert.deepEqual(data.supported_sensor_names, mockPidNames().filter(name => !absent.includes(name)));
@@ -230,6 +230,38 @@ test('bank 2 upstream oxygen sensors are read only under the numbering the vehic
     const { client, commands } = await session(t2);
     await client.callTool({ name: 'read_live_data', arguments: {} });
     assert(!commands.includes('0113') && !commands.includes('011D'));
+  });
+});
+
+// Bank 2 sensor 2 (downstream) is PID 19 under PID 13 numbering and PID 17 under PID 1D numbering.
+// Under the other numbering PID 19 is bank 3 sensor 2 and PID 17 is bank 1 sensor 4.
+test('bank 2 downstream oxygen sensors are read only under the numbering the vehicle reports', async t => {
+  const answers = { '0117': '41 17 5A FF', '0119': '41 19 8C FF' };
+  const names = ['o2_b2s2_voltage', 'o2_b2s2_voltage_pid17'];
+  const read = async (t2, layout) => {
+    const { client, commands } = await session(t2, { ...answers, ...layout });
+    const result = await client.callTool({ name: 'read_live_data', arguments: { pids: names } });
+    return { live: JSON.parse(result.content[0].text).live_data, commands: commands.filter(c => !/^AT/i.test(c)) };
+  };
+
+  await t.test('PID 13 numbering: PID 19 is read, PID 17 is not sent', async t2 => {
+    const { live, commands } = await read(t2, { '0113': '41 13 33', '011D': 'NO DATA' });
+    assert.deepEqual(live.o2_b2s2_voltage, { value: 0.7, unit: 'V' });
+    assert.match(live.o2_b2s2_voltage_pid17.error, /PID 13, where PID 17 is a different sensor\. Use o2_b2s2_voltage /);
+    assert.deepEqual(commands, ['0113', '0119']);
+  });
+
+  await t.test('PID 1D numbering: PID 17 is read, PID 19 is not sent', async t2 => {
+    const { live, commands } = await read(t2, { '0113': 'NO DATA', '011D': '41 1D 0F' });
+    assert.deepEqual(live.o2_b2s2_voltage_pid17, { value: 0.45, unit: 'V' });
+    assert.match(live.o2_b2s2_voltage.error, /PID 1D, where PID 19 is a different sensor\. Use o2_b2s2_voltage_pid17 /);
+    assert.deepEqual(commands, ['0113', '011D', '0117']);
+  });
+
+  await t.test('numbering unknown: nothing is read and nothing is guessed', async t2 => {
+    const { live, commands } = await read(t2, { '0113': 'NO DATA', '011D': 'NO DATA' });
+    for (const name of names) assert.match(live[name].error, /did not answer PID 13 or 1D/);
+    assert.deepEqual(commands, ['0113', '011D']);
   });
 });
 
