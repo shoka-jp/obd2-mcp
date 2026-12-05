@@ -91,7 +91,8 @@ function defaultConnect(connection: string, baud?: number) {
 
 /**
  * Sensors the default report reads in addition when a related code is present. The code ranges
- * come from widely published code lists: evaporative system P0440-P0459, misfire P0300-P0312.
+ * come from widely published code lists: evaporative system P0440-P0459, misfire P0300-P0312, mixture too lean or too rich P0171, P0172,
+ * P0174 and P0175. Two entries may name the same sensors; each sensor is read once.
  */
 const REPORT_ADDITIONS = [
   {
@@ -105,6 +106,12 @@ const REPORT_ADDITIONS = [
     pids: ["stft_b2", "ltft_b2"],
     because: "a misfire code",
     caution: "Fuel trims do not show which cylinder misfires, and only engines with two cylinder banks report bank 2.",
+  },
+  {
+    codes: /^P017[1245]$/,
+    pids: ["stft_b2", "ltft_b2"],
+    because: "a lean or rich mixture code",
+    caution: "Bank 2 fuel trims are read to compare with bank 1; the comparison does not identify the cause, and engines with one cylinder bank do not report bank 2.",
   },
 ] as const;
 
@@ -682,7 +689,7 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
     "read_diagnostic_report",
     {
       title: "Collect diagnostic evidence report",
-      description: `Collect stored/pending/permanent codes, freeze frame, live data and readiness into one timestamped evidence record for a workshop discussion. Optionally select live sensor names with pids (the names of read_live_data); omit or pass an empty list for the defaults. With the defaults, when an evaporative system code (P0440-P0459) is stored, pending or permanent, evap_purge and evap_vapor_pressure are also read and kept if the car answers them (see added_for_codes; one reading does not confirm or rule out a leak). In the same way, when a misfire code (P0300-P0312) is present, the bank 2 fuel trims stft_b2 and ltft_b2 are also read and kept if the car answers them (engines with one cylinder bank do not; fuel trims do not show which cylinder misfires). Readings are collected sequentially. Preserve each section's errors and unknown values when summarizing. VIN is not requested and codes are not cleared. The result contains observations, not a diagnosis. Each report gets a session_report_number; collect another later (for example after a test drive or a repair) and call compare_diagnostic_reports to see what changed. If the user set a report history folder, reports from a real vehicle are also saved there and the latest come back after a restart (marked loaded_from), so reports from earlier days can be compared.`,
+      description: `Collect stored/pending/permanent codes, freeze frame, live data and readiness into one timestamped evidence record for a workshop discussion. Optionally select live sensor names with pids (the names of read_live_data); omit or pass an empty list for the defaults. With the defaults, when an evaporative system code (P0440-P0459) is stored, pending or permanent, evap_purge and evap_vapor_pressure are also read and kept if the car answers them (see added_for_codes; one reading does not confirm or rule out a leak). In the same way, when a misfire code (P0300-P0312) is present, the bank 2 fuel trims stft_b2 and ltft_b2 are also read and kept if the car answers them (engines with one cylinder bank do not; fuel trims do not show which cylinder misfires). A lean or rich mixture code (P0171, P0172, P0174, P0175) adds the same two bank 2 fuel trims, to compare with bank 1; the comparison does not identify the cause. Readings are collected sequentially. Preserve each section's errors and unknown values when summarizing. VIN is not requested and codes are not cleared. The result contains observations, not a diagnosis. Each report gets a session_report_number; collect another later (for example after a test drive or a repair) and call compare_diagnostic_reports to see what changed. If the user set a report history folder, reports from a real vehicle are also saved there and the latest come back after a restart (marked loaded_from), so reports from earlier days can be compared.`,
       inputSchema: { pids: z.array(z.string()).optional().describe("Live PID names to read; omit or pass an empty list for the default set") },
       annotations: READ_ONLY,
     },
@@ -694,12 +701,12 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
         data: Record<string, unknown>;
       }> = {};
       // With the default sensors only: when a code listed in REPORT_ADDITIONS is present (evaporative
-      // system, misfire), also read its sensors, and keep them only if the car answers.
+      // system, misfire, lean or rich mixture), also read its sensors, and keep them only if the car answers.
       const usesDefaults = !pids || pids.length === 0;
       const addedCodes: string[] = [];
       const matched = new Set<(typeof REPORT_ADDITIONS)[number]>();
       const additions = () => REPORT_ADDITIONS.filter(a => matched.has(a));
-      const addedPids = () => additions().flatMap(a => [...a.pids]);
+      const addedPids = () => [...new Set(additions().flatMap(a => [...a.pids]))];
       const readers = [
         ["read_dtcs", readDtcs],
         ["read_permanent_dtcs", readPermanentDtcs],

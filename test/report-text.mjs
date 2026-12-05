@@ -175,6 +175,15 @@ test('readable resources for the latest report', async t => {
   assert.match((await read('obd2://report/latest.ja.md')).text, /^# 車両診断レポート/);
 });
 
+test('bank 2 fuel trims added because of a lean code are explained as a comparison, not a misfire', async t => {
+  const { report } = await session(t, 'lean');
+  const data = await report();
+  const en = renderReport(data, 'en');
+  assert.match(en, /- Read in addition to the usual sensors because of P0171: Short term fuel trim, bank 2, Long term fuel trim, bank 2\. Compare the bank 2 fuel trims with bank 1; the comparison does not identify the cause\.\n/);
+  assert.doesNotMatch(en, /leak\.|which cylinder misfires/);
+  assert.match(renderReport(data, 'ja'), /- P0171 があるため、通常の項目に加えて読み取りました：短期燃料補正（バンク2）、長期燃料補正（バンク2）。バンク2の燃料補正はバンク1と見比べるためのもので、比べても原因は特定できません。/);
+});
+
 test('bank 2 fuel trims added because of a misfire code are explained without the leak sentence', async t => {
   const { report } = await session(t, 'misfire');
   const data = await report();
