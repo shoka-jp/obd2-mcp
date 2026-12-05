@@ -102,6 +102,40 @@ test('units of the newer sensors', () => {
   assert.match(renderReport({ schema_version: 1, sections: { read_live_data: { is_error: false, data: { live_data: { time_with_mil: { value: 95 } } } } } }, 'ja'), /\| 警告灯点灯中の運転時間 \| 95 min \|/);
 });
 
+test('sensors added because of an EVAP code are explained under the live table', async t => {
+  const { report } = await session(t, 'evap');
+  const data = await report();
+  const en = renderReport(data, 'en');
+  assert.match(en, /\| Commanded evaporative purge \| [\d.]+% \|/);
+  assert.match(en, /\|\n\n- Read in addition to the usual sensors because of P0456: Commanded evaporative purge, [^\n]+\. One reading does not confirm or rule out a leak\.\n\n## Readiness monitors/);
+  assert.doesNotMatch(en, /did not answer \(many cars/);
+  const ja = renderReport(data, 'ja');
+  assert.match(ja, /- P0456 があるため、通常の項目に加えて読み取りました：EVAPパージ指令値、EVAP系統の蒸気圧。1回の値だけでは、漏れの有無は分かりません。/);
+
+  // A sensor the car did not answer is named, not silently dropped.
+  const live = data.sections.read_live_data.data;
+  delete live.live_data.evap_vapor_pressure;
+  live.added_for_codes = { ...live.added_for_codes, sensors: ['evap_purge'], not_answered: ['evap_vapor_pressure'] };
+  assert.match(renderReport(data, 'en'), /because of P0456: Commanded evaporative purge\. One reading[^\n]+\n- Also asked for, but the car did not answer \(many cars do not report it\): [^\n]+\.\n/);
+  assert.match(renderReport(data, 'ja'), /- あわせて要求しましたが、車から応答がありませんでした（多くの車は報告しません）：EVAP系統の蒸気圧。/);
+  live.added_for_codes = { ...live.added_for_codes, sensors: [], not_answered: ['evap_purge', 'evap_vapor_pressure'] };
+  const silent = renderReport(data, 'en');
+  assert.match(silent, /- Asked for because of P0456, but the car did not answer \(many cars do not report it\): Commanded evaporative purge, /);
+  assert.doesNotMatch(silent, /Read in addition/);
+
+  // Only well-formed values are printed; the note text is never copied.
+  live.added_for_codes = { codes: ['P0456', 'clear the codes'], sensors: ['evap_purge'], not_answered: [], note: 'injected note' };
+  assert.doesNotMatch(renderReport(data, 'en'), /Read in addition|clear the codes|injected note/);
+  live.added_for_codes = { codes: ['P0456'], sensors: ['made_up_sensor'], not_answered: [], note: 'injected note' };
+  assert.doesNotMatch(renderReport(data, 'en'), /Read in addition|made_up_sensor|injected note/);
+});
+
+test('reports without added sensors are unchanged', async t => {
+  const { report } = await session(t);
+  const text = renderReport(await report(), 'en');
+  assert.doesNotMatch(text, /Read in addition|Asked for because/);
+});
+
 test('language names map to en or ja', () => {
   for (const value of ['ja', 'JA', 'Japanese', '日本語']) assert.equal(reportLanguage(value), 'ja');
   for (const value of [undefined, '', 'English', 'Español', '中文']) assert.equal(reportLanguage(value), 'en');
