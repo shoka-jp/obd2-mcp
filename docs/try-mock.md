@@ -81,7 +81,7 @@ Each scenario is built to show one situation. These questions are starting point
 | Scenario | Try asking | What the simulated data contains |
 | --- | --- | --- |
 | `healthy` | "Is this car ready for an emissions inspection?" | No codes, the warning light off and every readiness monitor complete |
-| `misfire` | "Which cylinder is misfiring, and what do you base that on?" | P0301 and misfire counts for cylinder 1 in the self-test results (`read_monitor_tests`). This simulated car has two cylinder banks: `read_readiness` lists `B2S1` under `oxygen_sensors`, and the bank 2 upstream oxygen sensor can be read by name as `o2_b2s1_voltage` |
+| `misfire` | "Which cylinder is misfiring, and what do you base that on?" | P0301 and misfire counts for cylinder 1 in the self-test results (`read_monitor_tests`). This simulated car has two cylinder banks: `read_readiness` lists `B2S1` and `B2S2` under `oxygen_sensors`, and the bank 2 oxygen sensors can be read by name as `o2_b2s1_voltage` (upstream, switching) and `o2_b2s2_voltage` (downstream, steady) |
 | `lean` | "Do the fuel trims agree with the stored code?" | P0171 with bank 1 short- and long-term fuel trims well above zero, live and in the freeze frame. This simulated car has a wide-range upstream oxygen sensor: `o2_b1s1_lambda` reads close to 1 while the trims are high, and `o2_b1s1_voltage` is unavailable |
 | `evap` | "Which self-test failed, and what is inexpensive to check first?" | P0456 and a failed very-small-leak test in the self-test results |
 | `cleared` | "I am thinking of buying this car. Were its codes cleared recently?" | Nothing stored and the light off, but a permanent P0420, three incomplete monitors and little driving since the codes were cleared |
@@ -172,7 +172,7 @@ claude mcp add obd2 --env OBD2MCP_CONNECTION=mock -- node "/absolute/path/to/obd
 | シナリオ | 聞いてみる質問 | 模擬データの内容 |
 | --- | --- | --- |
 | `healthy` | 「この車は排ガス検査を受けられる状態？」 | コードなし・警告灯消灯・レディネスモニターはすべて完了 |
-| `misfire` | 「どの気筒が失火している？ 根拠も教えて」 | P0301と、自己診断結果（`read_monitor_tests`）の1番気筒の失火回数。この模擬車両はバンクが2つあるエンジンで、`read_readiness` の `oxygen_sensors` に `B2S1` が含まれ、バンク2上流のO2センサーを `o2_b2s1_voltage` という名前で読めます |
+| `misfire` | 「どの気筒が失火している？ 根拠も教えて」 | P0301と、自己診断結果（`read_monitor_tests`）の1番気筒の失火回数。この模擬車両はバンクが2つあるエンジンで、`read_readiness` の `oxygen_sensors` に `B2S1` と `B2S2` が含まれ、バンク2のO2センサーを `o2_b2s1_voltage`（上流、上下に振れる）と `o2_b2s2_voltage`（下流、ほぼ一定）という名前で読めます |
 | `lean` | 「燃料補正の値は記録されたコードと合っている？」 | P0171と、ライブデータ・フリーズフレームの両方で大きくプラスのバンク1燃料補正（短期・長期）。この模擬車両は上流に広域O2センサーを持ち、燃料補正が大きい一方で `o2_b1s1_lambda` は1付近を示し、`o2_b1s1_voltage` は読めません |
 | `evap` | 「どの自己診断が不合格？ お金をかけずに先に確認できることは？」 | P0456と、自己診断結果の微小リークテスト不合格 |
 | `cleared` | 「この車の購入を考えています。最近コードが消去されていない？」 | 記録済みコードなし・警告灯消灯だが、消去しても残るP0420、未完了のモニター3つ、消去後の走行がわずか |

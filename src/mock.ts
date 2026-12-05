@@ -141,9 +141,10 @@ function scenarioState(scenario: MockScenario): MockState {
     state.monitorTests[0x21] = [[0x80, 0x06, 689, 0, 2131]];
     state.monitorTests[0xa2] = [[0x0b, 0x24, 46, 0, 0], [0x0c, 0x24, 38, 0, 0]];
     state.live.rpm = 690;
-    // This car has two cylinder banks: PID 13 also lists bank 2 sensor 1 and PID 18 answers with a
-    // switching upstream sensor. No bank 2 downstream sensor is simulated.
+    // This car has two cylinder banks: PID 13 also lists bank 2 sensors 1 and 2. PID 18 answers with a
+    // switching upstream sensor and PID 19 with a steady downstream sensor, like bank 1.
     state.live.o2_b2s1_voltage = 0.45;
+    state.live.o2_b2s2_voltage = 0.68;
     state.freeze.rpm = 1850;
   } else if (scenario === "lean") {
     state.storedDtcs = ["P0171"];
@@ -400,10 +401,10 @@ export class MockTransport implements Transport {
     return "?\r";
   }
 
-  /** PID 13 byte A for the oxygen sensors this scenario simulates: bit 0 is bank 1 sensor 1, bit 1 is bank 1 sensor 2, bit 4 is bank 2 sensor 1. */
+  /** PID 13 byte A for the oxygen sensors this scenario simulates: bit 0 is bank 1 sensor 1, bit 1 is bank 1 sensor 2, bit 4 is bank 2 sensor 1, bit 5 is bank 2 sensor 2. */
   private oxygenSensorBits(): number {
     const live = this.state.live;
-    return ("o2_b1s1_voltage" in live || "o2_b1s1_lambda" in live ? 0x01 : 0) | ("o2_b1s2_voltage" in live ? 0x02 : 0) | ("o2_b2s1_voltage" in live ? 0x10 : 0);
+    return ("o2_b1s1_voltage" in live || "o2_b1s1_lambda" in live ? 0x01 : 0) | ("o2_b1s2_voltage" in live ? 0x02 : 0) | ("o2_b2s1_voltage" in live ? 0x10 : 0) | ("o2_b2s2_voltage" in live ? 0x20 : 0);
   }
 
   private monitorTestAnswer(mid: number): string {
