@@ -13,6 +13,9 @@ import { displayValue, type UnitSystem } from "./units.js";
 export type ReportLanguage = "en" | "ja";
 
 const CODE = /^[PCBU][0-3][0-9A-F]{3}$/;
+/** Sensors a report may add because of a code (added_for_codes), by the caution printed with them. */
+const ADDED_LEAK = ["evap_purge", "evap_vapor_pressure"];
+const ADDED_MISFIRE = ["stft_b2", "ltft_b2"];
 const ISO_TIME = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})(?::\d{2}(?:\.\d+)?)?Z$/;
 
 const MONITORS: Record<string, { en: string; ja: string }> = {
@@ -125,7 +128,9 @@ const T = {
     liveHeading: "Live data (read now, one sensor at a time)",
     sensor: "Reading",
     value: "Value",
-    addedRead: (codes: string, sensors: string) => `- Read in addition to the usual sensors because of ${codes}: ${sensors}. One reading does not confirm or rule out a leak.`,
+    addedRead: (codes: string, sensors: string, cautions: string) => `- Read in addition to the usual sensors because of ${codes}: ${sensors}.${cautions}`,
+    cautionLeak: " One reading does not confirm or rule out a leak.",
+    cautionMisfire: " Fuel trims do not show which cylinder misfires.",
     addedSilent: (codes: string, sensors: string, some: boolean) =>
       some
         ? `- Also asked for, but the car did not answer (many cars do not report it): ${sensors}.`
@@ -162,7 +167,9 @@ const T = {
     liveHeading: "ライブデータ（読み取り時点、1項目ずつ順に取得）",
     sensor: "項目",
     value: "値",
-    addedRead: (codes: string, sensors: string) => `- ${codes} があるため、通常の項目に加えて読み取りました：${sensors}。1回の値だけでは、漏れの有無は分かりません。`,
+    addedRead: (codes: string, sensors: string, cautions: string) => `- ${codes} があるため、通常の項目に加えて読み取りました：${sensors}。${cautions}`,
+    cautionLeak: "1回の値だけでは、漏れの有無は分かりません。",
+    cautionMisfire: "燃料補正の値から、失火している気筒は分かりません。",
     addedSilent: (codes: string, sensors: string, some: boolean) =>
       some
         ? `- あわせて要求しましたが、車から応答がありませんでした（多くの車は報告しません）：${sensors}。`
@@ -321,10 +328,14 @@ function addedForCodes(added: unknown, lang: ReportLanguage): string[] {
       .filter((name): name is string => typeof name === "string" && PID_BY_NAME.has(name))
       .map(name => (lang === "ja" ? SENSORS_JA[name] : undefined) ?? PID_BY_NAME.get(name)!.desc);
   const read = labels(added.sensors);
+  const names = Array.isArray(added.sensors) ? added.sensors : [];
+  const cautions =
+    (names.some(name => ADDED_LEAK.includes(name)) ? t.cautionLeak : "") +
+    (names.some(name => ADDED_MISFIRE.includes(name)) ? t.cautionMisfire : "");
   const silent = labels(added.not_answered);
   if (read.length === 0 && silent.length === 0) return [];
   const out = [""];
-  if (read.length > 0) out.push(t.addedRead(added.codes.join(comma), read.join(comma)));
+  if (read.length > 0) out.push(t.addedRead(added.codes.join(comma), read.join(comma), cautions));
   if (silent.length > 0) out.push(t.addedSilent(added.codes.join(comma), silent.join(comma), read.length > 0));
   return out;
 }
