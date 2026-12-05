@@ -189,6 +189,20 @@ test('sensors added because of a mass air flow sensor code are explained without
   assert.match(ja, /- あわせて要求しましたが、車から応答がありませんでした（多くの車は報告しません）：吸気管圧力。/);
 });
 
+test('a sensor added because of an oxygen sensor code is explained without a verdict on the sensor', async t => {
+  const { report } = await session(t, 'healthy');
+  const data = await report();
+  const live = data.sections.read_live_data.data;
+  live.live_data.o2_b1s2_voltage = { value: 0.66, unit: 'V' };
+  live.added_for_codes = { codes: ['P0141'], sensors: ['o2_b1s2_voltage'], not_answered: [], note: 'x' };
+  const en = renderReport(data, 'en');
+  assert.match(en, /- Read in addition to the usual sensors because of P0141: O2 sensor bank 1 sensor 2 voltage\. One reading of an oxygen sensor does not show whether the sensor is faulty, and a heater circuit code cannot be judged from the voltage\.\n/);
+  assert.doesNotMatch(en, /leak\.|misfires|catalyst is good|thermostat|air flow sensor/);
+  const ja = renderReport(data, 'ja');
+  assert.match(ja, /- P0141 があるため、通常の項目に加えて読み取りました：O2センサー電圧（バンク1 センサー2）。O2センサーの1回の値だけでは、センサーの良否は判断できません。ヒーター回路のコードは電圧からは分かりません。/);
+  assert.doesNotMatch(ja, /触媒の良否/);
+});
+
 test('language names map to en or ja', () => {
   for (const value of ['ja', 'JA', 'Japanese', '日本語']) assert.equal(reportLanguage(value), 'ja');
   for (const value of [undefined, '', 'English', 'Español', '中文']) assert.equal(reportLanguage(value), 'en');
