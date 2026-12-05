@@ -174,3 +174,22 @@ test('readable resources for the latest report', async t => {
   assert.match((await read('obd2://report/latest.md')).text, /^# Vehicle diagnostic report/);
   assert.match((await read('obd2://report/latest.ja.md')).text, /^# 車両診断レポート/);
 });
+
+test('bank 2 fuel trims added because of a misfire code are explained without the leak sentence', async t => {
+  const { report } = await session(t, 'misfire');
+  const data = await report();
+  const en = renderReport(data, 'en');
+  assert.match(en, /\| Short term fuel trim, bank 2 \| [-\d.]+% \|/);
+  assert.match(en, /- Read in addition to the usual sensors because of P0301: Short term fuel trim, bank 2, Long term fuel trim, bank 2\. Fuel trims do not show which cylinder misfires\.\n/);
+  assert.doesNotMatch(en, /leak\./);
+  assert.match(renderReport(data, 'ja'), /- P0301 があるため、通常の項目に加えて読み取りました：短期燃料補正（バンク2）、長期燃料補正（バンク2）。燃料補正の値から、失火している気筒は分かりません。/);
+
+  // One bank: both are named as not answered, and no caution is printed for values that were not read.
+  const live = data.sections.read_live_data.data;
+  delete live.live_data.stft_b2;
+  delete live.live_data.ltft_b2;
+  live.added_for_codes = { ...live.added_for_codes, sensors: [], not_answered: ['stft_b2', 'ltft_b2'] };
+  const silent = renderReport(data, 'en');
+  assert.match(silent, /- Asked for because of P0301, but the car did not answer \(many cars do not report it\): Short term fuel trim, bank 2, Long term fuel trim, bank 2\./);
+  assert.doesNotMatch(silent, /Read in addition|which cylinder misfires/);
+});
