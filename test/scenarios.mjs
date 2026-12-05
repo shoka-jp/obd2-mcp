@@ -380,7 +380,7 @@ test('report adds the bank 1 oxygen sensor voltages when a bank 1 catalyst code 
   } finally { await client.close(); await server.close(); }
 });
 
-test('a wide-range upstream sensor is left out, and a bank 2 catalyst code adds nothing', async () => {
+test('a wide-range upstream sensor is left out, and a bank 2 catalyst code on a one-bank engine lists its sensors as not answered', async () => {
   for (const [scenario, patch, check] of [
     // The upstream sensor does not answer PID 14 (a wide-range sensor reports lambda instead).
     ['catalyst', command => (command === '0114' ? 'NO DATA\r' : undefined), live => {
@@ -389,10 +389,14 @@ test('a wide-range upstream sensor is left out, and a bank 2 catalyst code adds 
       assert.deepEqual(live.added_for_codes.sensors, ['o2_b1s2_voltage']);
       assert.deepEqual(live.added_for_codes.not_answered, ['o2_b1s1_voltage']);
     }],
-    // Pending codes (mode 07): P0430, the bank 2 catalyst. Its sensors depend on the oxygen sensor numbering and are not added.
+    // Pending codes (mode 07): P0430, the bank 2 catalyst. This simulated car lists bank 1 sensors only (PID 13), so the two bank 2 names for that layout are asked for and not answered.
     ['healthy', command => (command === '07' ? '47 01 04 30\r' : undefined), live => {
-      assert.equal('added_for_codes' in live, false);
+      assert.deepEqual(live.added_for_codes.codes, ['P0430']);
+      assert.deepEqual(live.added_for_codes.sensors, []);
+      assert.deepEqual(live.added_for_codes.not_answered, ['o2_b2s1_voltage', 'o2_b2s2_voltage']);
+      assert.equal('o2_b2s1_voltage' in live.live_data, false);
       assert.equal('o2_b1s2_voltage' in live.live_data, false);
+      assert.doesNotMatch(live.added_for_codes.note, /did not answer how it numbers/);
     }],
   ]) {
     const mock = new MockTransport(scenario);
@@ -411,6 +415,56 @@ test('a wide-range upstream sensor is left out, and a bank 2 catalyst code adds 
       if (scenario === 'healthy') assert.deepEqual(report.sections.read_dtcs.data.pending_dtcs, ['P0430']);
       assert.equal(report.sections.read_live_data.is_error, false);
       check(report.sections.read_live_data.data);
+    } finally { await client.close(); await server.close(); }
+  }
+});
+
+test('a bank 2 catalyst code adds the bank 2 oxygen sensor voltages named for the oxygen sensor layout', async () => {
+  for (const [label, patch, check] of [
+    // The simulated two-bank engine lists its oxygen sensors with PID 13.
+    ['PID 13', () => undefined, (added, live, sent) => {
+      assert.deepEqual(added.codes, ['P0301', 'P0430']);
+      assert.deepEqual(added.sensors, ['stft_b2', 'ltft_b2', 'o2_b2s1_voltage', 'o2_b2s2_voltage']);
+      assert.deepEqual(added.not_answered, []);
+      assert.equal(live.o2_b2s1_voltage.unit, 'V');
+      assert.deepEqual(live.o2_b2s2_voltage, { value: 0.68, unit: 'V' });
+      assert.equal(sent.includes('0116') || sent.includes('0117'), false, 'the PID 1D names are not asked for');
+      assert.match(added.note, /because a misfire code and a bank 2 catalyst efficiency code is present\. .*does not show whether the catalyst is good or bad/);
+    }],
+    // A car that lists its oxygen sensors with PID 1D: bank 2 is PID 16 and 17 there.
+    ['PID 1D', command => ({ '0113': 'NO DATA\r', '011D': '41 1D 0F\r', '0116': '41 16 5A FF\r', '0117': '41 17 88 FF\r' })[command], (added, live, sent) => {
+      assert.deepEqual(added.sensors, ['stft_b2', 'ltft_b2', 'o2_b2s1_voltage_pid16', 'o2_b2s2_voltage_pid17']);
+      assert.deepEqual(added.not_answered, []);
+      assert.deepEqual(live.o2_b2s1_voltage_pid16, { value: 0.45, unit: 'V' });
+      assert.deepEqual(live.o2_b2s2_voltage_pid17, { value: 0.68, unit: 'V' });
+      assert.equal(sent.includes('0118') || sent.includes('0119'), false, 'the PID 13 names are not asked for');
+    }],
+    // Neither layout PID answers: no bank 2 oxygen sensor is asked for, and the note says why.
+    ['unknown', command => ({ '0113': 'NO DATA\r', '011D': 'NO DATA\r' })[command], (added, live, sent) => {
+      assert.deepEqual(added.sensors, ['stft_b2', 'ltft_b2']);
+      assert.deepEqual(added.not_answered, []);
+      assert.equal(['0116', '0117', '0118', '0119'].some(command => sent.includes(command)), false);
+      assert.match(added.note, /did not answer how it numbers its oxygen sensors \(PID 13 or 1D\), so the bank 2 oxygen sensor voltages were not asked for\.$/);
+    }],
+  ]) {
+    const mock = new MockTransport('misfire');
+    const sent = [];
+    const transport = {
+      describe: () => mock.describe(),
+      open: () => mock.open(),
+      close: () => mock.close(),
+      // Pending codes (mode 07): P0430, the bank 2 catalyst.
+      sendRaw: async command => { sent.push(command); return command === '07' ? '47 01 04 30\r' : patch(command) ?? mock.sendRaw(command); },
+    };
+    const server = buildServer(new Elm327(transport), true);
+    const client = new Client({ name: 'scenario-test', version: '1' });
+    const [a, b] = InMemoryTransport.createLinkedPair();
+    await Promise.all([server.connect(b), client.connect(a)]);
+    try {
+      const report = await call(client, 'read_diagnostic_report');
+      assert.deepEqual(report.sections.read_dtcs.data.pending_dtcs, ['P0430'], label);
+      assert.equal(report.sections.read_live_data.is_error, false, label);
+      check(report.sections.read_live_data.data.added_for_codes, report.sections.read_live_data.data.live_data, sent);
     } finally { await client.close(); await server.close(); }
   }
 });
