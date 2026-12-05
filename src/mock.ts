@@ -217,6 +217,9 @@ function scenarioState(scenario: MockScenario): MockState {
     state.freezeDtc = "P0456";
     state.monitorTests[0x21] = [[0x80, 0x06, 689, 0, 2131]];
     state.monitorTests[0x3c] = [[0x80, 0x01, 96, 0, 80]]; // very small leak test failed
+    // This car reports the tank vapor pressure (PID 32). At idle with the purge valve open it sits a
+    // little below the outside air; one reading like this says nothing about the leak either way.
+    state.live.evap_vapor_pressure = -180;
   }
   return state;
 }

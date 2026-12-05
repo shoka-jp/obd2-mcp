@@ -227,3 +227,23 @@ test('diesel: diesel readiness monitors, a particulate filter code, and readable
     assert.match(text, /- 未完了：粒子状物質フィルター（DPF、ディーゼル）/);
   } finally { await client.close(); await server.close(); }
 });
+
+test('evap: the simulated car reports its evaporative system vapor pressure', async () => {
+  const { client, server } = await createClient('evap');
+  try {
+    const live = (await call(client, 'read_live_data', { pids: ['evap_vapor_pressure', 'evap_purge'] })).live_data;
+    // A slight vacuum while the purge valve is open; not a leak result.
+    assert.deepEqual(live.evap_vapor_pressure, { value: -180, unit: 'Pa' });
+    assert.equal(live.evap_purge.unit, '%');
+    const supported = await call(client, 'read_supported_pids');
+    assert.ok(supported.supported_sensor_names.includes('evap_vapor_pressure'));
+  } finally { await client.close(); await server.close(); }
+  // The other scenarios do not answer PID 32.
+  for (const scenario of ['catalyst', 'healthy', 'diesel']) {
+    const other = await createClient(scenario);
+    try {
+      const live = (await call(other.client, 'read_live_data', { pids: ['evap_vapor_pressure'] })).live_data;
+      assert.match(live.evap_vapor_pressure.error, /^No data/, scenario);
+    } finally { await other.client.close(); await other.server.close(); }
+  }
+});
