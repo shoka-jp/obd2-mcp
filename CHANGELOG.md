@@ -63,6 +63,8 @@
 
 ### Documentation
 
+- README (English and Japanese): the description of the sensors that `read_diagnostic_report` adds for certain codes (`added_for_codes`) is now a table (code present, sensors added, what to keep in mind) instead of one long paragraph. The content is the same: the same code ranges, sensors and cautions, and the note that sensors chosen with `pids` are read exactly as asked. The tool description and the behaviour are unchanged.
+
 - [Try vehicle diagnostics without a car](./docs/try-mock.md) (EN/JA): the `evap` row of the per-scenario table now says that, because of the EVAP code, the diagnostic report with the default sensors also reads `evap_purge` and `evap_vapor_pressure` and lists them under `added_for_codes`. Wording only; checked against the mock vehicle and the existing scenario test, not with an MCP client or a real car. The Spanish quick start has no per-scenario table and is unchanged.
 - Spanish index (`docs/README.es.md`): add a short section that links to the [reported setups](./docs/compatibility.md) page (EN/JA, still empty) and the real setup report form, and says that no adapter and vehicle combination has been verified, that reports can be written in Spanish, and to test safely parked with read-only tools and remove the VIN and personal details. The reported setups page itself is not translated. The Spanish was not reviewed by a native speaker.
 - Spanish index (`docs/README.es.md`): add one paragraph that links to the Spanish documentation index of automotive-ai-skills, the companion skill collection. The Spanish was not reviewed by a native speaker.
