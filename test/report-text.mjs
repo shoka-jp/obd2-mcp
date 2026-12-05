@@ -153,6 +153,14 @@ test('oxygen sensors added because of a catalyst code are explained without a ve
   const silent = renderReport(data, 'en');
   assert.match(silent, /- Asked for because of P0420, but the car did not answer \(many cars do not report it\): O2 sensor bank 1 sensor 1 voltage, O2 sensor bank 1 sensor 2 voltage\./);
   assert.doesNotMatch(silent, /Read in addition|good or bad/);
+
+  // A bank 2 catalyst code with the bank 2 sensors (PID 1D names here): the same caution, printed once.
+  live.live_data.o2_b2s1_voltage_pid16 = { value: 0.45, unit: 'V' };
+  live.added_for_codes = { codes: ['P0430'], sensors: ['o2_b2s1_voltage_pid16'], not_answered: ['o2_b2s2_voltage_pid17'], note: 'x' };
+  const bank2 = renderReport(data, 'en');
+  assert.match(bank2, /- Read in addition to the usual sensors because of P0430: O2 sensor bank 2 sensor 1 voltage, from PID 16[^\n]*\. One reading of the oxygen sensors does not show whether the catalyst is good or bad\.\n/);
+  assert.equal(bank2.match(/good or bad/g).length, 1);
+  assert.match(renderReport(data, 'ja'), /- P0430 があるため、通常の項目に加えて読み取りました：O2センサー電圧（バンク2 センサー1、PID 16）。O2センサーの1回の値だけでは、触媒の良否は判断できません。/);
 });
 
 test('sensors added because of a thermostat code are explained without a verdict on the thermostat', async t => {

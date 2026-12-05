@@ -22,6 +22,9 @@ const MIXTURE_CODE = /^P017[1245]$/;
 /** The bank 1 catalyst efficiency codes add the bank 1 oxygen sensor voltages. */
 const ADDED_BANK1_O2 = ["o2_b1s1_voltage", "o2_b1s2_voltage"];
 const CATALYST_CODE = /^P042[0-4]$/;
+/** The bank 2 catalyst efficiency codes add the bank 2 oxygen sensor voltages (the names depend on the oxygen sensor layout). */
+const ADDED_BANK2_O2 = ["o2_b2s1_voltage", "o2_b2s2_voltage", "o2_b2s1_voltage_pid16", "o2_b2s2_voltage_pid17"];
+const CATALYST_BANK2_CODE = /^P043[0-4]$/;
 /** The coolant warm-up and thermostat codes add the run time and the outside air temperature. */
 const ADDED_WARMUP = ["run_time", "ambient_temp"];
 const WARMUP_CODE = /^P012[568]$/;
@@ -350,7 +353,10 @@ function addedForCodes(added: unknown, lang: ReportLanguage): string[] {
     (names.some(name => ADDED_LEAK.includes(name)) ? t.cautionLeak : "") +
     (bank2Trims && codes.some(code => MISFIRE_CODE.test(code)) ? t.cautionMisfire : "") +
     (bank2Trims && codes.some(code => MIXTURE_CODE.test(code)) ? t.cautionMixture : "") +
-    (names.some(name => ADDED_BANK1_O2.includes(name)) && codes.some(code => CATALYST_CODE.test(code)) ? t.cautionCatalyst : "") +
+    ((names.some(name => ADDED_BANK1_O2.includes(name)) && codes.some(code => CATALYST_CODE.test(code))) ||
+    (names.some(name => ADDED_BANK2_O2.includes(name)) && codes.some(code => CATALYST_BANK2_CODE.test(code)))
+      ? t.cautionCatalyst
+      : "") +
     (names.some(name => ADDED_WARMUP.includes(name)) && codes.some(code => WARMUP_CODE.test(code)) ? t.cautionWarmup : "");
   const silent = labels(added.not_answered);
   if (read.length === 0 && silent.length === 0) return [];
