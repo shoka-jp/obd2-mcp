@@ -419,6 +419,48 @@ test('a wide-range upstream sensor is left out, and a bank 2 catalyst code on a 
   }
 });
 
+test('report adds the voltage of a bank 1 oxygen sensor when a code for that sensor is present', async () => {
+  for (const [patch, code, sensors, notAnswered] of [
+    // Pending codes (mode 07): P0131, sensor 1.
+    [command => (command === '07' ? '47 01 01 31\r' : undefined), 'P0131', ['o2_b1s1_voltage'], []],
+    // P0141, the heater circuit of sensor 2.
+    [command => (command === '07' ? '47 01 01 41\r' : undefined), 'P0141', ['o2_b1s2_voltage'], []],
+    // A car whose upstream sensor is a wide-range one (PID 14 does not answer).
+    [command => (command === '07' ? '47 01 01 31\r' : command === '0114' ? 'NO DATA\r' : undefined), 'P0131', [], ['o2_b1s1_voltage']],
+  ]) {
+    const mock = new MockTransport('healthy');
+    const transport = {
+      describe: () => mock.describe(),
+      open: () => mock.open(),
+      close: () => mock.close(),
+      sendRaw: async command => patch(command) ?? mock.sendRaw(command),
+    };
+    const server = buildServer(new Elm327(transport), true);
+    const client = new Client({ name: 'scenario-test', version: '1' });
+    const [a, b] = InMemoryTransport.createLinkedPair();
+    await Promise.all([server.connect(b), client.connect(a)]);
+    try {
+      const report = await call(client, 'read_diagnostic_report');
+      assert.deepEqual(report.sections.read_dtcs.data.pending_dtcs, [code]);
+      const section = report.sections.read_live_data;
+      assert.equal(section.is_error, false);
+      const live = section.data;
+      assert.deepEqual(live.added_for_codes.codes, [code]);
+      assert.deepEqual(live.added_for_codes.sensors, sensors);
+      assert.deepEqual(live.added_for_codes.not_answered, notAnswered);
+      for (const name of ['o2_b1s1_voltage', 'o2_b1s2_voltage']) assert.equal(name in live.live_data, sensors.includes(name), name);
+      for (const name of sensors) assert.equal(live.live_data[name].unit, 'V');
+      assert.equal(live.live_data.rpm.unit, 'rpm', 'the default sensors are still read');
+      assert.match(live.added_for_codes.note, /because a bank 1 sensor [12] oxygen sensor code is present\. .*does not show whether the sensor is faulty, .*heater circuit code \(P01(?:35|41)\) cannot be judged from the voltage/);
+      assert.doesNotMatch(live.added_for_codes.note, /leak|misfire|fuel trims|catalyst is good|thermostat|air flow/);
+      // Sensors chosen by the caller are read exactly as asked.
+      const chosen = (await call(client, 'read_diagnostic_report', { pids: ['rpm'] })).sections.read_live_data.data;
+      assert.deepEqual(Object.keys(chosen.live_data), ['rpm']);
+      assert.equal('added_for_codes' in chosen, false);
+    } finally { await client.close(); await server.close(); }
+  }
+});
+
 test('report adds the manifold and barometric pressure when a mass air flow sensor code is present', async () => {
   for (const [patch, sensors, notAnswered] of [
     // Pending codes (mode 07): P0101.
