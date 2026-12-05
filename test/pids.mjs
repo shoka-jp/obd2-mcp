@@ -54,6 +54,8 @@ test('parse converts explicit Mode 01 byte fixtures accurately', () => {
     ['34', 'o2_b1s1_lambda_pid34', '00 00 00 00', 0],
     ['18', 'o2_b2s1_voltage', '5A FF', 0.45],
     ['16', 'o2_b2s1_voltage_pid16', 'C8 80', 1],
+    ['19', 'o2_b2s2_voltage', '8C FF', 0.7],
+    ['17', 'o2_b2s2_voltage_pid17', '00 FF', 0],
     ['28', 'o2_b2s1_lambda', '80 00 30 00', 1],
     ['26', 'o2_b2s1_lambda_pid26', 'C0 00 FF FF', 1.5],
   ];
@@ -124,6 +126,8 @@ test('every PID encode stays in 0-255 and round-trips within one resolution step
     '34': { step: 2 / 65536, values: [0, 0.8, 1, 1.06, 1.999] },
     '16': { step: 0.005, values: [0, 0.45, 1.275] },
     '18': { step: 0.005, values: [0, 0.45, 1.275] },
+    '17': { step: 0.005, values: [0, 0.7, 1.275] },
+    '19': { step: 0.005, values: [0, 0.7, 1.275] },
     '26': { step: 2 / 65536, values: [0, 0.8, 1, 1.06, 1.999] },
     '28': { step: 2 / 65536, values: [0, 0.8, 1, 1.06, 1.999] },
     'A6': { step: 0.1, values: [0, 84213.6, 429496729.5] },
