@@ -316,13 +316,57 @@ test('report adds the bank 2 fuel trims when a misfire code is present', async (
     assert.deepEqual(Object.keys(chosen.live_data), ['rpm']);
     assert.equal('added_for_codes' in chosen, false);
   } finally { await client.close(); await server.close(); }
-  // A lean code is not a misfire code: the report stays as it was.
-  const lean = await createClient('lean');
+  // A catalyst code adds nothing: the report stays as it was.
+  const catalyst = await createClient('catalyst');
   try {
-    const live = (await call(lean.client, 'read_diagnostic_report')).sections.read_live_data.data;
+    const live = (await call(catalyst.client, 'read_diagnostic_report')).sections.read_live_data.data;
     assert.equal('added_for_codes' in live, false);
     assert.equal('stft_b2' in live.live_data, false);
-  } finally { await lean.client.close(); await lean.server.close(); }
+  } finally { await catalyst.client.close(); await catalyst.server.close(); }
+});
+
+test('report adds the bank 2 fuel trims when a lean or rich mixture code is present', async () => {
+  const { client, server } = await createClient('lean');
+  try {
+    const live = (await call(client, 'read_diagnostic_report')).sections.read_live_data.data;
+    assert.equal(live.live_data.stft_b2.unit, '%');
+    assert.equal(live.live_data.ltft_b2.unit, '%');
+    assert.equal(live.live_data.stft_b1.unit, '%', 'the default sensors are still read');
+    assert.deepEqual(live.added_for_codes.codes, ['P0171']);
+    assert.deepEqual(live.added_for_codes.sensors, ['stft_b2', 'ltft_b2']);
+    assert.deepEqual(live.added_for_codes.not_answered, []);
+    assert.match(live.added_for_codes.note, /because a lean or rich mixture code is present\. Bank 2 fuel trims are read to compare with bank 1; the comparison does not identify the cause/);
+    assert.doesNotMatch(live.added_for_codes.note, /leak|misfire/);
+    const chosen = (await call(client, 'read_diagnostic_report', { pids: ['rpm'] })).sections.read_live_data.data;
+    assert.deepEqual(Object.keys(chosen.live_data), ['rpm']);
+    assert.equal('added_for_codes' in chosen, false);
+  } finally { await client.close(); await server.close(); }
+});
+
+test('a misfire code and a rich mixture code together read the bank 2 fuel trims once', async () => {
+  const mock = new MockTransport('misfire');
+  const sent = [];
+  const transport = {
+    describe: () => mock.describe(),
+    open: () => mock.open(),
+    close: () => mock.close(),
+    // Pending codes (mode 07): one rich mixture code, P0175.
+    sendRaw: async command => { sent.push(command); return command === '07' ? '47 01 01 75\r' : mock.sendRaw(command); },
+  };
+  const server = buildServer(new Elm327(transport), true);
+  const client = new Client({ name: 'scenario-test', version: '1' });
+  const [a, b] = InMemoryTransport.createLinkedPair();
+  await Promise.all([server.connect(b), client.connect(a)]);
+  try {
+    const report = await call(client, 'read_diagnostic_report');
+    assert.deepEqual(report.sections.read_dtcs.data.pending_dtcs, ['P0175']);
+    const added = report.sections.read_live_data.data.added_for_codes;
+    assert.deepEqual(added.codes, ['P0301', 'P0175']);
+    assert.deepEqual(added.sensors, ['stft_b2', 'ltft_b2']);
+    assert.deepEqual(added.not_answered, []);
+    assert.match(added.note, /because a misfire code and a lean or rich mixture code is present\./);
+    assert.equal(sent.filter(command => command === '0108').length, 1, 'bank 2 short term trim is asked for once');
+  } finally { await client.close(); await server.close(); }
 });
 
 test('report leaves out the bank 2 fuel trims on an engine with one bank', async () => {

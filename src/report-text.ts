@@ -15,7 +15,10 @@ export type ReportLanguage = "en" | "ja";
 const CODE = /^[PCBU][0-3][0-9A-F]{3}$/;
 /** Sensors a report may add because of a code (added_for_codes), by the caution printed with them. */
 const ADDED_LEAK = ["evap_purge", "evap_vapor_pressure"];
-const ADDED_MISFIRE = ["stft_b2", "ltft_b2"];
+const ADDED_BANK2_TRIMS = ["stft_b2", "ltft_b2"];
+/** The codes that add the bank 2 fuel trims: the caution depends on which kind is present. */
+const MISFIRE_CODE = /^P03(?:0[0-9]|1[0-2])$/;
+const MIXTURE_CODE = /^P017[1245]$/;
 const ISO_TIME = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})(?::\d{2}(?:\.\d+)?)?Z$/;
 
 const MONITORS: Record<string, { en: string; ja: string }> = {
@@ -131,6 +134,7 @@ const T = {
     addedRead: (codes: string, sensors: string, cautions: string) => `- Read in addition to the usual sensors because of ${codes}: ${sensors}.${cautions}`,
     cautionLeak: " One reading does not confirm or rule out a leak.",
     cautionMisfire: " Fuel trims do not show which cylinder misfires.",
+    cautionMixture: " Compare the bank 2 fuel trims with bank 1; the comparison does not identify the cause.",
     addedSilent: (codes: string, sensors: string, some: boolean) =>
       some
         ? `- Also asked for, but the car did not answer (many cars do not report it): ${sensors}.`
@@ -170,6 +174,7 @@ const T = {
     addedRead: (codes: string, sensors: string, cautions: string) => `- ${codes} があるため、通常の項目に加えて読み取りました：${sensors}。${cautions}`,
     cautionLeak: "1回の値だけでは、漏れの有無は分かりません。",
     cautionMisfire: "燃料補正の値から、失火している気筒は分かりません。",
+    cautionMixture: "バンク2の燃料補正はバンク1と見比べるためのもので、比べても原因は特定できません。",
     addedSilent: (codes: string, sensors: string, some: boolean) =>
       some
         ? `- あわせて要求しましたが、車から応答がありませんでした（多くの車は報告しません）：${sensors}。`
@@ -329,9 +334,12 @@ function addedForCodes(added: unknown, lang: ReportLanguage): string[] {
       .map(name => (lang === "ja" ? SENSORS_JA[name] : undefined) ?? PID_BY_NAME.get(name)!.desc);
   const read = labels(added.sensors);
   const names = Array.isArray(added.sensors) ? added.sensors : [];
+  const codes = added.codes as string[];
+  const bank2Trims = names.some(name => ADDED_BANK2_TRIMS.includes(name));
   const cautions =
     (names.some(name => ADDED_LEAK.includes(name)) ? t.cautionLeak : "") +
-    (names.some(name => ADDED_MISFIRE.includes(name)) ? t.cautionMisfire : "");
+    (bank2Trims && codes.some(code => MISFIRE_CODE.test(code)) ? t.cautionMisfire : "") +
+    (bank2Trims && codes.some(code => MIXTURE_CODE.test(code)) ? t.cautionMixture : "");
   const silent = labels(added.not_answered);
   if (read.length === 0 && silent.length === 0) return [];
   const out = [""];
