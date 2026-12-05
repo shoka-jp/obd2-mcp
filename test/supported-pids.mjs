@@ -43,9 +43,10 @@ test('mock discovery advertises implemented sensors using only support queries',
   // The catalyst car is a port-injected petrol car without EGR or a hybrid battery, and it does not
   // report a second throttle sensor, ethanol content, rail pressure, injection timing or torque. Its
   // upstream oxygen sensor is a switching one (PID 14), so the wide-range PIDs 24 and 34 are absent.
-  // It answers one catalyst temperature (PID 3C); the other three locations (3D, 3E, 3F) are absent.
+  // It answers one catalyst temperature (PID 3C); the other three locations (3D, 3E, 3F) are absent,
+  // and so is the evaporative system vapor pressure (PID 32).
   const absent = [
-    'fuel_pressure', 'o2_b2s1_voltage_pid16', 'o2_b2s2_voltage_pid17', 'o2_b2s1_voltage', 'o2_b2s2_voltage', 'fuel_rail_pressure', 'o2_b1s1_lambda', 'o2_b2s1_lambda_pid26', 'o2_b2s1_lambda', 'commanded_egr', 'egr_error', 'o2_b1s1_lambda_pid34', 'o2_b2s1_lambda_pid36', 'o2_b2s1_lambda_pid38', 'catalyst_temp_b2s1', 'catalyst_temp_b1s2', 'catalyst_temp_b2s2', 'throttle_b', 'ethanol_percent', 'fuel_rail_abs_pressure',
+    'fuel_pressure', 'o2_b2s1_voltage_pid16', 'o2_b2s2_voltage_pid17', 'o2_b2s1_voltage', 'o2_b2s2_voltage', 'fuel_rail_pressure', 'o2_b1s1_lambda', 'o2_b2s1_lambda_pid26', 'o2_b2s1_lambda', 'commanded_egr', 'egr_error', 'evap_vapor_pressure', 'o2_b1s1_lambda_pid34', 'o2_b2s1_lambda_pid36', 'o2_b2s1_lambda_pid38', 'catalyst_temp_b2s1', 'catalyst_temp_b1s2', 'catalyst_temp_b2s2', 'throttle_b', 'ethanol_percent', 'fuel_rail_abs_pressure',
     'relative_accelerator_pedal', 'hybrid_battery_remaining', 'injection_timing', 'driver_demand_torque', 'actual_torque', 'reference_torque',
   ];
   assert.deepEqual(data.supported_sensor_names, mockPidNames().filter(name => !absent.includes(name)));

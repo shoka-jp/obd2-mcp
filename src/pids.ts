@@ -62,6 +62,8 @@ export const PIDS: PidDef[] = [
   { pid: "2F", name: "fuel_level", desc: "Fuel tank level", bytes: 1, unit: "%", parse: b => pct(b[0]), encode: pctEnc },
   { pid: "30", name: "warmups_since_clear", desc: "Warm-ups since codes cleared", bytes: 1, unit: "count", parse: b => b[0], encode: v => [Math.round(v)] },
   { pid: "31", name: "distance_since_clear", desc: "Distance travelled since codes cleared", bytes: 2, unit: "km", parse: word, encode: v => wordEnc(Math.round(v)) },
+  // Signed 16-bit value, 0.25 Pa per bit: negative while the tank is under vacuum (for example during a leak test).
+  { pid: "32", name: "evap_vapor_pressure", desc: "Evaporative system vapor pressure (gauge; negative means vacuum)", bytes: 2, unit: "Pa", parse: b => (word(b) > 0x7fff ? word(b) - 0x10000 : word(b)) / 4, encode: v => wordEnc(Math.max(-0x8000, Math.min(0x7fff, Math.round(v * 4))) & 0xffff) },
   { pid: "33", name: "baro", desc: "Barometric pressure", bytes: 1, unit: "kPa", parse: b => b[0], encode: v => [Math.round(v)] },
   { pid: "34", name: "o2_b1s1_lambda_pid34", desc: "Wide-range O2 sensor bank 1 sensor 1 measured air-fuel equivalence ratio (lambda), from PID 34 (cars that report sensor current instead of voltage)", bytes: 4, unit: "lambda", parse: lambda, encode: v => lambdaEnc(v, [0x80, 0x00]) },
   { pid: "36", name: "o2_b2s1_lambda_pid36", desc: "Wide-range O2 sensor bank 2 sensor 1 measured air-fuel equivalence ratio (lambda), from PID 36 (cars that report sensor current instead of voltage; only on vehicles that list their oxygen sensors with PID 1D)", bytes: 4, unit: "lambda", parse: lambda, encode: v => lambdaEnc(v, [0x80, 0x00]), layout: "1D" },

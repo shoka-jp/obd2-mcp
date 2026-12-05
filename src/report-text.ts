@@ -79,6 +79,7 @@ const SENSORS_JA: Record<string, string> = {
   commanded_egr: "EGR指令値",
   egr_error: "EGR誤差（指令値と実際の差）",
   evap_purge: "EVAPパージ指令値",
+  evap_vapor_pressure: "EVAP系統の蒸気圧",
   absolute_load: "絶対負荷",
   commanded_lambda: "目標空燃比（λ）",
   relative_throttle: "相対スロットル開度",
