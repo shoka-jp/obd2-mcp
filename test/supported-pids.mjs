@@ -44,7 +44,7 @@ test('mock discovery advertises implemented sensors using only support queries',
   // report a second throttle sensor, ethanol content, rail pressure, injection timing or torque. Its
   // upstream oxygen sensor is a switching one (PID 14), so the wide-range PIDs 24 and 34 are absent.
   const absent = [
-    'fuel_pressure', 'o2_b2s1_voltage_pid16', 'o2_b2s2_voltage_pid17', 'o2_b2s1_voltage', 'o2_b2s2_voltage', 'fuel_rail_pressure', 'o2_b1s1_lambda', 'o2_b2s1_lambda_pid26', 'o2_b2s1_lambda', 'commanded_egr', 'egr_error', 'o2_b1s1_lambda_pid34', 'throttle_b', 'ethanol_percent', 'fuel_rail_abs_pressure',
+    'fuel_pressure', 'o2_b2s1_voltage_pid16', 'o2_b2s2_voltage_pid17', 'o2_b2s1_voltage', 'o2_b2s2_voltage', 'fuel_rail_pressure', 'o2_b1s1_lambda', 'o2_b2s1_lambda_pid26', 'o2_b2s1_lambda', 'commanded_egr', 'egr_error', 'o2_b1s1_lambda_pid34', 'o2_b2s1_lambda_pid36', 'o2_b2s1_lambda_pid38', 'throttle_b', 'ethanol_percent', 'fuel_rail_abs_pressure',
     'relative_accelerator_pedal', 'hybrid_battery_remaining', 'injection_timing', 'driver_demand_torque', 'actual_torque', 'reference_torque',
   ];
   assert.deepEqual(data.supported_sensor_names, mockPidNames().filter(name => !absent.includes(name)));
@@ -262,6 +262,46 @@ test('bank 2 downstream oxygen sensors are read only under the numbering the veh
     const { live, commands } = await read(t2, { '0113': 'NO DATA', '011D': 'NO DATA' });
     for (const name of names) assert.match(live[name].error, /did not answer PID 13 or 1D/);
     assert.deepEqual(commands, ['0113', '011D']);
+  });
+});
+
+// Cars whose wide-range sensors report current instead of voltage use PID 34-3B. Bank 2 sensor 1 is
+// PID 38 under PID 13 numbering and PID 36 under PID 1D numbering (where PID 38 is bank 3 sensor 1).
+test('bank 2 upstream lambda from the current-type PIDs is read only under the numbering the vehicle reports', async t => {
+  const answers = { '0126': '41 26 80 00 30 00', '0128': '41 28 80 00 30 00', '0136': '41 36 7A E1 80 00', '0138': '41 38 87 AE 80 00' };
+  const names = ['o2_b2s1_lambda_pid38', 'o2_b2s1_lambda_pid36'];
+  const read = async (t2, layout) => {
+    const { client, commands } = await session(t2, { ...answers, ...layout });
+    const result = await client.callTool({ name: 'read_live_data', arguments: { pids: names } });
+    return { live: JSON.parse(result.content[0].text).live_data, commands: commands.filter(c => !/^AT/i.test(c)) };
+  };
+
+  await t.test('PID 13 numbering: PID 38 is read, PID 36 is not sent', async t2 => {
+    const { live, commands } = await read(t2, { '0113': '41 13 33', '011D': 'NO DATA' });
+    assert.equal(live.o2_b2s1_lambda_pid38.unit, 'lambda');
+    assert(Math.abs(live.o2_b2s1_lambda_pid38.value - 1.06) < 0.001);
+    // The suggestion is the current-type name for this location, not the voltage-type PID 28 name.
+    assert.match(live.o2_b2s1_lambda_pid36.error, /PID 13, where PID 36 is a different sensor\. Use o2_b2s1_lambda_pid38 /);
+    assert.deepEqual(commands, ['0113', '0138']);
+  });
+
+  await t.test('PID 1D numbering: PID 36 is read, PID 38 is not sent', async t2 => {
+    const { live, commands } = await read(t2, { '0113': 'NO DATA', '011D': '41 1D 0F' });
+    assert(Math.abs(live.o2_b2s1_lambda_pid36.value - 0.96) < 0.001);
+    assert.match(live.o2_b2s1_lambda_pid38.error, /PID 1D, where PID 38 is a different sensor\. Use o2_b2s1_lambda_pid36 /);
+    assert.deepEqual(commands, ['0113', '011D', '0136']);
+  });
+
+  await t.test('numbering unknown: nothing is read and nothing is guessed', async t2 => {
+    const { live, commands } = await read(t2, { '0113': 'NO DATA', '011D': 'NO DATA' });
+    for (const name of names) assert.match(live[name].error, /did not answer PID 13 or 1D/);
+    assert.deepEqual(commands, ['0113', '011D']);
+  });
+
+  await t.test('the simulated cars do not answer these PIDs', async t2 => {
+    const { client } = await session(t2);
+    const result = await client.callTool({ name: 'read_live_data', arguments: { pids: ['o2_b2s1_lambda_pid38'] } });
+    assert.match(JSON.parse(result.content[0].text).live_data.o2_b2s1_lambda_pid38.error, /^No data/);
   });
 });
 

@@ -64,6 +64,8 @@ export const PIDS: PidDef[] = [
   { pid: "31", name: "distance_since_clear", desc: "Distance travelled since codes cleared", bytes: 2, unit: "km", parse: word, encode: v => wordEnc(Math.round(v)) },
   { pid: "33", name: "baro", desc: "Barometric pressure", bytes: 1, unit: "kPa", parse: b => b[0], encode: v => [Math.round(v)] },
   { pid: "34", name: "o2_b1s1_lambda_pid34", desc: "Wide-range O2 sensor bank 1 sensor 1 measured air-fuel equivalence ratio (lambda), from PID 34 (cars that report sensor current instead of voltage)", bytes: 4, unit: "lambda", parse: lambda, encode: v => lambdaEnc(v, [0x80, 0x00]) },
+  { pid: "36", name: "o2_b2s1_lambda_pid36", desc: "Wide-range O2 sensor bank 2 sensor 1 measured air-fuel equivalence ratio (lambda), from PID 36 (cars that report sensor current instead of voltage; only on vehicles that list their oxygen sensors with PID 1D)", bytes: 4, unit: "lambda", parse: lambda, encode: v => lambdaEnc(v, [0x80, 0x00]), layout: "1D" },
+  { pid: "38", name: "o2_b2s1_lambda_pid38", desc: "Wide-range O2 sensor bank 2 sensor 1 measured air-fuel equivalence ratio (lambda), from PID 38 (cars that report sensor current instead of voltage; only on vehicles that list their oxygen sensors with PID 13)", bytes: 4, unit: "lambda", parse: lambda, encode: v => lambdaEnc(v, [0x80, 0x00]), layout: "13" },
   { pid: "3C", name: "catalyst_temp_b1s1", desc: "Catalyst temperature bank 1 sensor 1", bytes: 2, unit: "degC", parse: b => word(b) / 10 - 40, encode: v => wordEnc(Math.round((v + 40) * 10)) },
   { pid: "42", name: "module_voltage", desc: "Control module voltage", bytes: 2, unit: "V", parse: b => word(b) / 1000, encode: v => wordEnc(Math.round(v * 1000)) },
   { pid: "43", name: "absolute_load", desc: "Absolute load value", bytes: 2, unit: "%", parse: b => (word(b) * 100) / 255, encode: v => wordEnc(Math.round((v * 255) / 100)) },
@@ -114,7 +116,8 @@ export function oxygenLayoutError(def: PidDef, answered: "13" | "1D" | null): st
     return `Not read: PID ${def.pid} is a different oxygen sensor depending on how the vehicle numbers its sensors, and the vehicle did not answer PID 13 or 1D to say which numbering it uses.`;
   }
   const base = def.name.replace(/_pid[0-9a-f]{2}$/i, "");
-  const twin = PIDS.find(p => p.layout === answered && p.name.replace(/_pid[0-9a-f]{2}$/i, "") === base);
+  // The twin is the same kind of PID (1x voltage, 2x lambda with voltage, 3x lambda with current) under the other numbering.
+  const twin = PIDS.find(p => p.layout === answered && p.pid[0] === def.pid[0] && p.name.replace(/_pid[0-9a-f]{2}$/i, "") === base);
   return `Not read: this vehicle lists its oxygen sensors with PID ${answered}, where PID ${def.pid} is a different sensor.${twin ? ` Use ${twin.name} for this location.` : ""}`;
 }
 
