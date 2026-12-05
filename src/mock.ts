@@ -60,6 +60,10 @@ function defaultState(): MockState {
       engine_load: 23.5,
       stft_b1: 1.6,
       ltft_b1: 3.1,
+      // Bank 2 fuel trims (PIDs 08 and 09) answer even though PID 13 lists only bank 1 oxygen sensors in
+      // most scenarios. That is deliberate: some single-bank cars answer these PIDs too, usually with values
+      // near zero, so tools and reports must not treat an answer as proof of a second bank. The `partial`
+      // and `diesel` scenarios remove them, which covers the case where the car does not answer.
       stft_b2: 0.8,
       ltft_b2: 2.3,
       intake_air_temp: 31,
