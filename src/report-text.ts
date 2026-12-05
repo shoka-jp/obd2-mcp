@@ -59,6 +59,8 @@ const SENSORS_JA: Record<string, string> = {
   o2_b2s2_voltage_pid17: "O2センサー電圧（バンク2 センサー2、PID 17）",
   o2_b2s1_lambda: "広域O2センサーの実測空燃比（λ、バンク2 センサー1、PID 28）",
   o2_b2s1_lambda_pid26: "広域O2センサーの実測空燃比（λ、バンク2 センサー1、PID 26）",
+  o2_b2s1_lambda_pid38: "広域O2センサーの実測空燃比（λ、バンク2 センサー1、PID 38）",
+  o2_b2s1_lambda_pid36: "広域O2センサーの実測空燃比（λ、バンク2 センサー1、PID 36）",
   run_time: "エンジン始動からの時間",
   distance_with_mil: "警告灯点灯中の走行距離",
   fuel_level: "燃料残量",
