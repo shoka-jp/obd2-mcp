@@ -125,6 +125,11 @@ const T = {
     liveHeading: "Live data (read now, one sensor at a time)",
     sensor: "Reading",
     value: "Value",
+    addedRead: (codes: string, sensors: string) => `- Read in addition to the usual sensors because of ${codes}: ${sensors}. One reading does not confirm or rule out a leak.`,
+    addedSilent: (codes: string, sensors: string, some: boolean) =>
+      some
+        ? `- Also asked for, but the car did not answer (many cars do not report it): ${sensors}.`
+        : `- Asked for because of ${codes}, but the car did not answer (many cars do not report it): ${sensors}.`,
     readinessHeading: "Readiness monitors",
     complete: "Complete",
     incomplete: "Incomplete",
@@ -157,6 +162,11 @@ const T = {
     liveHeading: "ライブデータ（読み取り時点、1項目ずつ順に取得）",
     sensor: "項目",
     value: "値",
+    addedRead: (codes: string, sensors: string) => `- ${codes} があるため、通常の項目に加えて読み取りました：${sensors}。1回の値だけでは、漏れの有無は分かりません。`,
+    addedSilent: (codes: string, sensors: string, some: boolean) =>
+      some
+        ? `- あわせて要求しましたが、車から応答がありませんでした（多くの車は報告しません）：${sensors}。`
+        : `- ${codes} があるため要求しましたが、車から応答がありませんでした（多くの車は報告しません）：${sensors}。`,
     readinessHeading: "レディネスモニター",
     complete: "完了",
     incomplete: "未完了",
@@ -255,7 +265,10 @@ export function renderReport(report: Record<string, unknown>, lang: ReportLangua
   lines.push(`## ${t.liveHeading}`, "");
   const live = section(report, "read_live_data");
   if (!live.ok) lines.push(failure(live));
-  else lines.push(...table(isObject(live.data.live_data) ? live.data.live_data : {}, lang, system));
+  else {
+    lines.push(...table(isObject(live.data.live_data) ? live.data.live_data : {}, lang, system));
+    lines.push(...addedForCodes(live.data.added_for_codes, lang));
+  }
   lines.push("");
 
   // Readiness
@@ -291,6 +304,29 @@ function table(readings: Record<string, unknown>, lang: ReportLanguage, system: 
     rows.push(`| ${label} | ${shown} |`);
   }
   return rows.length > 2 ? rows : [t.none];
+}
+
+/**
+ * The sensors a report read in addition to the defaults because of the codes
+ * present (added_for_codes), as one or two lines under the live table. Printed
+ * only when the codes are well-formed; unknown sensor names are skipped.
+ */
+function addedForCodes(added: unknown, lang: ReportLanguage): string[] {
+  if (!isObject(added) || !Array.isArray(added.codes) || added.codes.length === 0) return [];
+  if (!added.codes.every((c): c is string => typeof c === "string" && CODE.test(c))) return [];
+  const t = T[lang];
+  const comma = lang === "ja" ? "、" : ", ";
+  const labels = (list: unknown) =>
+    (Array.isArray(list) ? list : [])
+      .filter((name): name is string => typeof name === "string" && PID_BY_NAME.has(name))
+      .map(name => (lang === "ja" ? SENSORS_JA[name] : undefined) ?? PID_BY_NAME.get(name)!.desc);
+  const read = labels(added.sensors);
+  const silent = labels(added.not_answered);
+  if (read.length === 0 && silent.length === 0) return [];
+  const out = [""];
+  if (read.length > 0) out.push(t.addedRead(added.codes.join(comma), read.join(comma)));
+  if (silent.length > 0) out.push(t.addedSilent(added.codes.join(comma), silent.join(comma), read.length > 0));
+  return out;
 }
 
 /** "日本語", "Japanese", "ja" and similar → ja; anything else → en. */
