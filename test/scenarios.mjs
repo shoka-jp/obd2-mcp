@@ -264,12 +264,12 @@ test('report adds the EVAP sensors only when an evaporative system code is prese
     assert.deepEqual(Object.keys(chosen.live_data), ['rpm']);
     assert.equal('added_for_codes' in chosen, false);
   } finally { await evap.client.close(); await evap.server.close(); }
-  // Codes from other systems leave the report as it was.
+  // Without such a code the report is as it was (partial stores P0128, which adds other sensors).
   for (const scenario of ['partial', 'healthy']) {
     const other = await createClient(scenario);
     try {
       const live = (await call(other.client, 'read_diagnostic_report')).sections.read_live_data.data;
-      assert.equal('added_for_codes' in live, false, scenario);
+      if (scenario === 'healthy') assert.equal('added_for_codes' in live, false, scenario);
       assert.equal('evap_purge' in live.live_data, false, scenario);
       assert.equal('evap_vapor_pressure' in live.live_data, false, scenario);
     } finally { await other.client.close(); await other.server.close(); }
@@ -323,6 +323,43 @@ test('report adds the bank 2 fuel trims when a misfire code is present', async (
     assert.equal(live.added_for_codes.sensors.includes('stft_b2'), false);
     assert.equal('stft_b2' in live.live_data, false);
   } finally { await catalyst.client.close(); await catalyst.server.close(); }
+});
+
+test('report adds the run time and the outside temperature when a thermostat code is present', async () => {
+  // partial stores P0128 and does not answer ambient_temp.
+  const { client, server } = await createClient('partial');
+  try {
+    const live = (await call(client, 'read_diagnostic_report')).sections.read_live_data.data;
+    assert.deepEqual(live.live_data.run_time, { value: 640, unit: 's' });
+    assert.equal('ambient_temp' in live.live_data, false);
+    assert.deepEqual(live.live_data.coolant_temp, { value: 72, unit: 'degC' }, 'the default sensors are still read');
+    assert.deepEqual(live.added_for_codes.codes, ['P0128']);
+    assert.deepEqual(live.added_for_codes.sensors, ['run_time']);
+    assert.deepEqual(live.added_for_codes.not_answered, ['ambient_temp']);
+    assert.match(live.added_for_codes.note, /because a coolant warm-up or thermostat code is present\. .*does not show whether the thermostat is faulty/);
+    assert.doesNotMatch(live.added_for_codes.note, /leak|misfire|fuel trims|catalyst/);
+    const chosen = (await call(client, 'read_diagnostic_report', { pids: ['rpm'] })).sections.read_live_data.data;
+    assert.deepEqual(Object.keys(chosen.live_data), ['rpm']);
+    assert.equal('added_for_codes' in chosen, false);
+  } finally { await client.close(); await server.close(); }
+  // Other coolant codes (a sensor circuit code, for example) add nothing.
+  const mock = new MockTransport('healthy');
+  const transport = {
+    describe: () => mock.describe(),
+    open: () => mock.open(),
+    close: () => mock.close(),
+    sendRaw: async command => (command === '03' ? '43 01 01 17\r' : mock.sendRaw(command)),
+  };
+  const other = buildServer(new Elm327(transport), true);
+  const otherClient = new Client({ name: 'scenario-test', version: '1' });
+  const [a, b] = InMemoryTransport.createLinkedPair();
+  await Promise.all([other.connect(b), otherClient.connect(a)]);
+  try {
+    const report = await call(otherClient, 'read_diagnostic_report');
+    assert.deepEqual(report.sections.read_dtcs.data.stored_dtcs, ['P0117']);
+    assert.equal('added_for_codes' in report.sections.read_live_data.data, false);
+    assert.equal('run_time' in report.sections.read_live_data.data.live_data, false);
+  } finally { await otherClient.close(); await other.close(); }
 });
 
 test('report adds the bank 1 oxygen sensor voltages when a bank 1 catalyst code is present', async () => {

@@ -155,6 +155,18 @@ test('oxygen sensors added because of a catalyst code are explained without a ve
   assert.doesNotMatch(silent, /Read in addition|good or bad/);
 });
 
+test('sensors added because of a thermostat code are explained without a verdict on the thermostat', async t => {
+  const { report } = await session(t, 'partial');
+  const data = await report();
+  const en = renderReport(data, 'en');
+  assert.match(en, /\| Run time since engine start \| 640 s \|/);
+  assert.match(en, /- Read in addition to the usual sensors because of P0128: Run time since engine start\. Set these beside the coolant temperature: a low value is expected shortly after a cold start, and one reading does not show whether the thermostat is faulty\.\n- Also asked for, but the car did not answer \(many cars do not report it\): Ambient air temperature\.\n/);
+  assert.doesNotMatch(en, /leak\.|misfires|catalyst is good/);
+  const ja = renderReport(data, 'ja');
+  assert.match(ja, /- P0128 があるため、通常の項目に加えて読み取りました：エンジン始動からの時間。水温と見比べるための値です。冷えた状態で始動した直後は水温が低くて正常で、1回の値だけではサーモスタットの良否は判断できません。/);
+  assert.match(ja, /- あわせて要求しましたが、車から応答がありませんでした（多くの車は報告しません）：外気温。/);
+});
+
 test('language names map to en or ja', () => {
   for (const value of ['ja', 'JA', 'Japanese', '日本語']) assert.equal(reportLanguage(value), 'ja');
   for (const value of [undefined, '', 'English', 'Español', '中文']) assert.equal(reportLanguage(value), 'en');
