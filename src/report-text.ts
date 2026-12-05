@@ -31,8 +31,9 @@ const WARMUP_CODE = /^P012[568]$/;
 /** The mass air flow sensor circuit codes add the intake manifold pressure and the barometric pressure. */
 const ADDED_AIRFLOW = ["intake_map", "baro"];
 const AIRFLOW_CODE = /^P010[0-4]$/;
-/** The bank 1 oxygen sensor circuit and heater codes add the voltage of that sensor (one of ADDED_BANK1_O2). */
+/** The oxygen sensor circuit and heater codes of bank 1 (P0130-P0141) and bank 2 (P0150-P0161) add the voltage of that sensor (one of ADDED_BANK1_O2 or ADDED_BANK2_O2). */
 const O2_SENSOR_CODE = /^P01(?:3[0-9]|4[01])$/;
+const O2_SENSOR_BANK2_CODE = /^P01(?:5[0-9]|6[01])$/;
 const ISO_TIME = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})(?::\d{2}(?:\.\d+)?)?Z$/;
 
 const MONITORS: Record<string, { en: string; ja: string }> = {
@@ -368,7 +369,10 @@ function addedForCodes(added: unknown, lang: ReportLanguage): string[] {
       : "") +
     (names.some(name => ADDED_WARMUP.includes(name)) && codes.some(code => WARMUP_CODE.test(code)) ? t.cautionWarmup : "") +
     (names.some(name => ADDED_AIRFLOW.includes(name)) && codes.some(code => AIRFLOW_CODE.test(code)) ? t.cautionAirflow : "") +
-    (names.some(name => ADDED_BANK1_O2.includes(name)) && codes.some(code => O2_SENSOR_CODE.test(code)) ? t.cautionO2Sensor : "");
+    ((names.some(name => ADDED_BANK1_O2.includes(name)) && codes.some(code => O2_SENSOR_CODE.test(code))) ||
+    (names.some(name => ADDED_BANK2_O2.includes(name)) && codes.some(code => O2_SENSOR_BANK2_CODE.test(code)))
+      ? t.cautionO2Sensor
+      : "");
   const silent = labels(added.not_answered);
   if (read.length === 0 && silent.length === 0) return [];
   const out = [""];
