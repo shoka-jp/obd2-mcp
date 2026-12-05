@@ -131,9 +131,28 @@ test('sensors added because of an EVAP code are explained under the live table',
 });
 
 test('reports without added sensors are unchanged', async t => {
-  const { report } = await session(t);
+  const { report } = await session(t, 'healthy');
   const text = renderReport(await report(), 'en');
   assert.doesNotMatch(text, /Read in addition|Asked for because/);
+});
+
+test('oxygen sensors added because of a catalyst code are explained without a verdict on the catalyst', async t => {
+  const { report } = await session(t);
+  const data = await report();
+  const en = renderReport(data, 'en');
+  assert.match(en, /\| O2 sensor bank 1 sensor 2 voltage \| [\d.]+ V \|/);
+  assert.match(en, /- Read in addition to the usual sensors because of P0420: O2 sensor bank 1 sensor 1 voltage, O2 sensor bank 1 sensor 2 voltage\. One reading of the oxygen sensors does not show whether the catalyst is good or bad\.\n/);
+  assert.doesNotMatch(en, /leak\.|misfires|bank 2/);
+  assert.match(renderReport(data, 'ja'), /- P0420 があるため、通常の項目に加えて読み取りました：O2センサー電圧（バンク1 センサー1）、O2センサー電圧（バンク1 センサー2）。O2センサーの1回の値だけでは、触媒の良否は判断できません。/);
+
+  // Nothing answered: the sensors are named as not answered and no caution is printed.
+  const live = data.sections.read_live_data.data;
+  delete live.live_data.o2_b1s1_voltage;
+  delete live.live_data.o2_b1s2_voltage;
+  live.added_for_codes = { ...live.added_for_codes, sensors: [], not_answered: ['o2_b1s1_voltage', 'o2_b1s2_voltage'] };
+  const silent = renderReport(data, 'en');
+  assert.match(silent, /- Asked for because of P0420, but the car did not answer \(many cars do not report it\): O2 sensor bank 1 sensor 1 voltage, O2 sensor bank 1 sensor 2 voltage\./);
+  assert.doesNotMatch(silent, /Read in addition|good or bad/);
 });
 
 test('language names map to en or ja', () => {

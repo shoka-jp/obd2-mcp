@@ -265,7 +265,7 @@ test('report adds the EVAP sensors only when an evaporative system code is prese
     assert.equal('added_for_codes' in chosen, false);
   } finally { await evap.client.close(); await evap.server.close(); }
   // Codes from other systems leave the report as it was.
-  for (const scenario of ['catalyst', 'healthy']) {
+  for (const scenario of ['partial', 'healthy']) {
     const other = await createClient(scenario);
     try {
       const live = (await call(other.client, 'read_diagnostic_report')).sections.read_live_data.data;
@@ -316,13 +316,66 @@ test('report adds the bank 2 fuel trims when a misfire code is present', async (
     assert.deepEqual(Object.keys(chosen.live_data), ['rpm']);
     assert.equal('added_for_codes' in chosen, false);
   } finally { await client.close(); await server.close(); }
-  // A catalyst code adds nothing: the report stays as it was.
+  // A catalyst code adds other sensors, not the bank 2 fuel trims.
   const catalyst = await createClient('catalyst');
   try {
     const live = (await call(catalyst.client, 'read_diagnostic_report')).sections.read_live_data.data;
-    assert.equal('added_for_codes' in live, false);
+    assert.equal(live.added_for_codes.sensors.includes('stft_b2'), false);
     assert.equal('stft_b2' in live.live_data, false);
   } finally { await catalyst.client.close(); await catalyst.server.close(); }
+});
+
+test('report adds the bank 1 oxygen sensor voltages when a bank 1 catalyst code is present', async () => {
+  const { client, server } = await createClient('catalyst');
+  try {
+    const live = (await call(client, 'read_diagnostic_report')).sections.read_live_data.data;
+    assert.equal(live.live_data.o2_b1s1_voltage.unit, 'V');
+    assert.deepEqual(live.live_data.o2_b1s2_voltage, { value: 0.66, unit: 'V' });
+    assert.equal(live.live_data.rpm.unit, 'rpm', 'the default sensors are still read');
+    assert.deepEqual(live.added_for_codes.codes, ['P0420']);
+    assert.deepEqual(live.added_for_codes.sensors, ['o2_b1s1_voltage', 'o2_b1s2_voltage']);
+    assert.deepEqual(live.added_for_codes.not_answered, []);
+    assert.match(live.added_for_codes.note, /because a bank 1 catalyst efficiency code is present\. .*does not show whether the catalyst is good or bad/);
+    assert.doesNotMatch(live.added_for_codes.note, /leak|misfire|fuel trims/);
+    const chosen = (await call(client, 'read_diagnostic_report', { pids: ['rpm'] })).sections.read_live_data.data;
+    assert.deepEqual(Object.keys(chosen.live_data), ['rpm']);
+    assert.equal('added_for_codes' in chosen, false);
+  } finally { await client.close(); await server.close(); }
+});
+
+test('a wide-range upstream sensor is left out, and a bank 2 catalyst code adds nothing', async () => {
+  for (const [scenario, patch, check] of [
+    // The upstream sensor does not answer PID 14 (a wide-range sensor reports lambda instead).
+    ['catalyst', command => (command === '0114' ? 'NO DATA\r' : undefined), live => {
+      assert.equal('o2_b1s1_voltage' in live.live_data, false);
+      assert.equal(live.live_data.o2_b1s2_voltage.unit, 'V');
+      assert.deepEqual(live.added_for_codes.sensors, ['o2_b1s2_voltage']);
+      assert.deepEqual(live.added_for_codes.not_answered, ['o2_b1s1_voltage']);
+    }],
+    // Pending codes (mode 07): P0430, the bank 2 catalyst. Its sensors depend on the oxygen sensor numbering and are not added.
+    ['healthy', command => (command === '07' ? '47 01 04 30\r' : undefined), live => {
+      assert.equal('added_for_codes' in live, false);
+      assert.equal('o2_b1s2_voltage' in live.live_data, false);
+    }],
+  ]) {
+    const mock = new MockTransport(scenario);
+    const transport = {
+      describe: () => mock.describe(),
+      open: () => mock.open(),
+      close: () => mock.close(),
+      sendRaw: async command => patch(command) ?? mock.sendRaw(command),
+    };
+    const server = buildServer(new Elm327(transport), true);
+    const client = new Client({ name: 'scenario-test', version: '1' });
+    const [a, b] = InMemoryTransport.createLinkedPair();
+    await Promise.all([server.connect(b), client.connect(a)]);
+    try {
+      const report = await call(client, 'read_diagnostic_report');
+      if (scenario === 'healthy') assert.deepEqual(report.sections.read_dtcs.data.pending_dtcs, ['P0430']);
+      assert.equal(report.sections.read_live_data.is_error, false);
+      check(report.sections.read_live_data.data);
+    } finally { await client.close(); await server.close(); }
+  }
 });
 
 test('report adds the bank 2 fuel trims when a lean or rich mixture code is present', async () => {

@@ -19,6 +19,9 @@ const ADDED_BANK2_TRIMS = ["stft_b2", "ltft_b2"];
 /** The codes that add the bank 2 fuel trims: the caution depends on which kind is present. */
 const MISFIRE_CODE = /^P03(?:0[0-9]|1[0-2])$/;
 const MIXTURE_CODE = /^P017[1245]$/;
+/** The bank 1 catalyst efficiency codes add the bank 1 oxygen sensor voltages. */
+const ADDED_BANK1_O2 = ["o2_b1s1_voltage", "o2_b1s2_voltage"];
+const CATALYST_CODE = /^P042[0-4]$/;
 const ISO_TIME = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})(?::\d{2}(?:\.\d+)?)?Z$/;
 
 const MONITORS: Record<string, { en: string; ja: string }> = {
@@ -135,6 +138,7 @@ const T = {
     cautionLeak: " One reading does not confirm or rule out a leak.",
     cautionMisfire: " Fuel trims do not show which cylinder misfires.",
     cautionMixture: " Compare the bank 2 fuel trims with bank 1; the comparison does not identify the cause.",
+    cautionCatalyst: " One reading of the oxygen sensors does not show whether the catalyst is good or bad.",
     addedSilent: (codes: string, sensors: string, some: boolean) =>
       some
         ? `- Also asked for, but the car did not answer (many cars do not report it): ${sensors}.`
@@ -175,6 +179,7 @@ const T = {
     cautionLeak: "1回の値だけでは、漏れの有無は分かりません。",
     cautionMisfire: "燃料補正の値から、失火している気筒は分かりません。",
     cautionMixture: "バンク2の燃料補正はバンク1と見比べるためのもので、比べても原因は特定できません。",
+    cautionCatalyst: "O2センサーの1回の値だけでは、触媒の良否は判断できません。",
     addedSilent: (codes: string, sensors: string, some: boolean) =>
       some
         ? `- あわせて要求しましたが、車から応答がありませんでした（多くの車は報告しません）：${sensors}。`
@@ -339,7 +344,8 @@ function addedForCodes(added: unknown, lang: ReportLanguage): string[] {
   const cautions =
     (names.some(name => ADDED_LEAK.includes(name)) ? t.cautionLeak : "") +
     (bank2Trims && codes.some(code => MISFIRE_CODE.test(code)) ? t.cautionMisfire : "") +
-    (bank2Trims && codes.some(code => MIXTURE_CODE.test(code)) ? t.cautionMixture : "");
+    (bank2Trims && codes.some(code => MIXTURE_CODE.test(code)) ? t.cautionMixture : "") +
+    (names.some(name => ADDED_BANK1_O2.includes(name)) && codes.some(code => CATALYST_CODE.test(code)) ? t.cautionCatalyst : "");
   const silent = labels(added.not_answered);
   if (read.length === 0 && silent.length === 0) return [];
   const out = [""];
