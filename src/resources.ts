@@ -52,7 +52,7 @@ const SCENARIOS: Record<string, string> = {
   healthy: "No codes, warning light off, all monitors complete.",
   misfire: "P0301 (cylinder 1 misfire) with the warning light on, on a two-bank engine whose bank 2 oxygen sensors (upstream o2_b2s1_voltage, downstream o2_b2s2_voltage) can be read.",
   lean: "P0171 (system too lean, bank 1) with high fuel trims and a wide-range upstream oxygen sensor reading lambda near 1.",
-  evap: "P0456 (small EVAP leak).",
+  evap: "P0456 (small EVAP leak) with a failed very-small-leak self-test, on a car that reports evap_vapor_pressure (a slight vacuum while purging; one reading does not confirm or rule out a leak).",
   cleared: "Codes cleared recently: no stored codes and the light off, but a permanent P0420 and incomplete monitors.",
   partial: "P0128 with coolant at 72 °C, five unsupported sensors and no freeze frame.",
   diesel: "A diesel with P2463 (particulate filter soot accumulation), the PM filter monitor incomplete, and diesel readiness monitors.",
