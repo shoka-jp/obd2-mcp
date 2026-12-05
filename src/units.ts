@@ -17,6 +17,8 @@ const IMPERIAL: Record<string, { unit: string; convert: (v: number) => number }>
   "km/h": { unit: "mph", convert: v => v / 1.609344 },
   km: { unit: "mi", convert: v => v / 1.609344 },
   kPa: { unit: "psi", convert: v => v * 0.1450377 },
+  // Small gauge pressures (EVAP vapor pressure): conventional inch of water, 249.08891 Pa.
+  Pa: { unit: "inH2O", convert: v => v / 249.08891 },
   "L/h": { unit: "gal/h", convert: v => v / 3.785411784 },
 };
 
@@ -29,4 +31,4 @@ export function displayValue(value: number, unit: string, system: UnitSystem): {
 
 /** One sentence for the server instructions when the user prefers US units. */
 export const IMPERIAL_INSTRUCTION =
-  "- The user prefers US units. Tool results are metric; when you answer, give temperatures in °F, speeds in mph, distances in miles, pressures in psi and fuel rate in gallons per hour (you can show the metric value in brackets). format_diagnostic_report already uses US units.";
+  "- The user prefers US units. Tool results are metric; when you answer, give temperatures in °F, speeds in mph, distances in miles, pressures in psi (small pressures reported in Pa, such as EVAP vapor pressure, in inches of water) and fuel rate in gallons per hour (you can show the metric value in brackets). format_diagnostic_report already uses US units.";
