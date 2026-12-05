@@ -22,6 +22,9 @@ const MIXTURE_CODE = /^P017[1245]$/;
 /** The bank 1 catalyst efficiency codes add the bank 1 oxygen sensor voltages. */
 const ADDED_BANK1_O2 = ["o2_b1s1_voltage", "o2_b1s2_voltage"];
 const CATALYST_CODE = /^P042[0-4]$/;
+/** The coolant warm-up and thermostat codes add the run time and the outside air temperature. */
+const ADDED_WARMUP = ["run_time", "ambient_temp"];
+const WARMUP_CODE = /^P012[568]$/;
 const ISO_TIME = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})(?::\d{2}(?:\.\d+)?)?Z$/;
 
 const MONITORS: Record<string, { en: string; ja: string }> = {
@@ -139,6 +142,7 @@ const T = {
     cautionMisfire: " Fuel trims do not show which cylinder misfires.",
     cautionMixture: " Compare the bank 2 fuel trims with bank 1; the comparison does not identify the cause.",
     cautionCatalyst: " One reading of the oxygen sensors does not show whether the catalyst is good or bad.",
+    cautionWarmup: " Set these beside the coolant temperature: a low value is expected shortly after a cold start, and one reading does not show whether the thermostat is faulty.",
     addedSilent: (codes: string, sensors: string, some: boolean) =>
       some
         ? `- Also asked for, but the car did not answer (many cars do not report it): ${sensors}.`
@@ -180,6 +184,7 @@ const T = {
     cautionMisfire: "燃料補正の値から、失火している気筒は分かりません。",
     cautionMixture: "バンク2の燃料補正はバンク1と見比べるためのもので、比べても原因は特定できません。",
     cautionCatalyst: "O2センサーの1回の値だけでは、触媒の良否は判断できません。",
+    cautionWarmup: "水温と見比べるための値です。冷えた状態で始動した直後は水温が低くて正常で、1回の値だけではサーモスタットの良否は判断できません。",
     addedSilent: (codes: string, sensors: string, some: boolean) =>
       some
         ? `- あわせて要求しましたが、車から応答がありませんでした（多くの車は報告しません）：${sensors}。`
@@ -345,7 +350,8 @@ function addedForCodes(added: unknown, lang: ReportLanguage): string[] {
     (names.some(name => ADDED_LEAK.includes(name)) ? t.cautionLeak : "") +
     (bank2Trims && codes.some(code => MISFIRE_CODE.test(code)) ? t.cautionMisfire : "") +
     (bank2Trims && codes.some(code => MIXTURE_CODE.test(code)) ? t.cautionMixture : "") +
-    (names.some(name => ADDED_BANK1_O2.includes(name)) && codes.some(code => CATALYST_CODE.test(code)) ? t.cautionCatalyst : "");
+    (names.some(name => ADDED_BANK1_O2.includes(name)) && codes.some(code => CATALYST_CODE.test(code)) ? t.cautionCatalyst : "") +
+    (names.some(name => ADDED_WARMUP.includes(name)) && codes.some(code => WARMUP_CODE.test(code)) ? t.cautionWarmup : "");
   const silent = labels(added.not_answered);
   if (read.length === 0 && silent.length === 0) return [];
   const out = [""];

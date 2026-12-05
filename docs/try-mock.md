@@ -85,7 +85,7 @@ Each scenario is built to show one situation. These questions are starting point
 | `lean` | "Do the fuel trims agree with the stored code?" | P0171 with bank 1 short- and long-term fuel trims well above zero, live and in the freeze frame. This simulated car has a wide-range upstream oxygen sensor: `o2_b1s1_lambda` reads close to 1 while the trims are high, and `o2_b1s1_voltage` is unavailable. Because of the lean code, the diagnostic report with the default sensors also reads the bank 2 fuel trims `stft_b2` and `ltft_b2` and lists them under `added_for_codes`; here they read near zero while bank 1 is high, and the comparison does not identify the cause |
 | `evap` | "Which self-test failed, and what is inexpensive to check first?" | P0456 and a failed very-small-leak test in the self-test results; `evap_vapor_pressure` reads a slight vacuum (−180 Pa), which alone does not confirm or rule out a leak. Because of the EVAP code, the diagnostic report (`read_diagnostic_report` with the default sensors) also reads `evap_purge` and `evap_vapor_pressure` and lists them under `added_for_codes` |
 | `cleared` | "I am thinking of buying this car. Were its codes cleared recently?" | Nothing stored and the light off, but a permanent P0420, three incomplete monitors and little driving since the codes were cleared |
-| `partial` | "What could you not read from this car, and what does that leave unknown?" | P0128 with coolant at 72 °C, several unsupported sensors, no freeze frame and no self-test results |
+| `partial` | "What could you not read from this car, and what does that leave unknown?" | P0128 with coolant at 72 °C, several unsupported sensors, no freeze frame and no self-test results. Because of the thermostat code, a diagnostic report with the default sensors also reads `run_time` and asks for `ambient_temp`, which this car does not answer (`added_for_codes` lists it under `not_answered`) |
 | `diesel` | "Which readiness monitors does this diesel have, and which one is incomplete?" | P2463, diesel readiness monitors and the particulate filter monitor incomplete |
 
 The answers describe simulated data. They do not show what a real car with the same code needs.
@@ -176,7 +176,7 @@ claude mcp add obd2 --env OBD2MCP_CONNECTION=mock -- node "/absolute/path/to/obd
 | `lean` | 「燃料補正の値は記録されたコードと合っている？」 | P0171と、ライブデータ・フリーズフレームの両方で大きくプラスのバンク1燃料補正（短期・長期）。この模擬車両は上流に広域O2センサーを持ち、燃料補正が大きい一方で `o2_b1s1_lambda` は1付近を示し、`o2_b1s1_voltage` は読めません。混合気が薄いことを示すコードがあるため、既定のセンサーでの診断レポートはバンク2の燃料補正 `stft_b2`・`ltft_b2` も読み、`added_for_codes` に記録します。この模擬車両ではバンク1が大きくプラスなのに対し、バンク2は0付近です（比べても原因は特定できません） |
 | `evap` | 「どの自己診断が不合格？ お金をかけずに先に確認できることは？」 | P0456と、自己診断結果の微小リークテスト不合格。`evap_vapor_pressure` はわずかな負圧（−180 Pa）で、この値だけではリークの有無は分かりません。EVAP系のコードがあるため、診断レポート（既定のセンサーでの `read_diagnostic_report`）は `evap_purge` と `evap_vapor_pressure` も読み、`added_for_codes` に記録します |
 | `cleared` | 「この車の購入を考えています。最近コードが消去されていない？」 | 記録済みコードなし・警告灯消灯だが、消去しても残るP0420、未完了のモニター3つ、消去後の走行がわずか |
-| `partial` | 「この車で読めなかった項目は？ そのせいで分からないことは？」 | P0128・水温72℃・一部センサー非対応・フリーズフレームなし・自己診断結果なし |
+| `partial` | 「この車で読めなかった項目は？ そのせいで分からないことは？」 | P0128・水温72℃・一部センサー非対応・フリーズフレームなし・自己診断結果なし。サーモスタットのコードがあるため、既定のセンサーでの診断レポートは `run_time` も読み取り、`ambient_temp` も問い合わせますが、この車は応答しません（`added_for_codes` の `not_answered` に入ります） |
 | `diesel` | 「このディーゼル車にはどのレディネスモニターがある？ 未完了はどれ？」 | P2463、ディーゼル用のレディネスモニター、粒子状物質フィルターのモニターが未完了 |
 
 回答は模擬データの説明です。同じコードが出た実車に何が必要かを示すものではありません。
