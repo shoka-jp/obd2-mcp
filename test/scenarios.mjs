@@ -419,6 +419,46 @@ test('a wide-range upstream sensor is left out, and a bank 2 catalyst code on a 
   }
 });
 
+test('report adds the manifold and barometric pressure when a mass air flow sensor code is present', async () => {
+  for (const [patch, sensors, notAnswered] of [
+    // Pending codes (mode 07): P0101.
+    [command => (command === '07' ? '47 01 01 01\r' : undefined), ['intake_map', 'baro'], []],
+    // The same car without a manifold pressure sensor (PID 0B does not answer).
+    [command => (command === '07' ? '47 01 01 01\r' : command === '010B' ? 'NO DATA\r' : undefined), ['baro'], ['intake_map']],
+  ]) {
+    const mock = new MockTransport('healthy');
+    const transport = {
+      describe: () => mock.describe(),
+      open: () => mock.open(),
+      close: () => mock.close(),
+      sendRaw: async command => patch(command) ?? mock.sendRaw(command),
+    };
+    const server = buildServer(new Elm327(transport), true);
+    const client = new Client({ name: 'scenario-test', version: '1' });
+    const [a, b] = InMemoryTransport.createLinkedPair();
+    await Promise.all([server.connect(b), client.connect(a)]);
+    try {
+      const report = await call(client, 'read_diagnostic_report');
+      assert.deepEqual(report.sections.read_dtcs.data.pending_dtcs, ['P0101']);
+      const section = report.sections.read_live_data;
+      assert.equal(section.is_error, false);
+      const live = section.data;
+      assert.deepEqual(live.added_for_codes.codes, ['P0101']);
+      assert.deepEqual(live.added_for_codes.sensors, sensors);
+      assert.deepEqual(live.added_for_codes.not_answered, notAnswered);
+      assert.equal(live.live_data.baro.unit, 'kPa');
+      assert.equal('intake_map' in live.live_data, sensors.includes('intake_map'));
+      assert.equal(live.live_data.maf.unit, 'g/s', 'the default sensors are still read');
+      assert.match(live.added_for_codes.note, /because a mass air flow sensor circuit code is present\. .*does not show whether the air flow sensor is faulty/);
+      assert.doesNotMatch(live.added_for_codes.note, /leak|misfire|fuel trims|catalyst|thermostat/);
+      // Sensors chosen by the caller are read exactly as asked.
+      const chosen = (await call(client, 'read_diagnostic_report', { pids: ['rpm'] })).sections.read_live_data.data;
+      assert.deepEqual(Object.keys(chosen.live_data), ['rpm']);
+      assert.equal('added_for_codes' in chosen, false);
+    } finally { await client.close(); await server.close(); }
+  }
+});
+
 test('a bank 2 catalyst code adds the bank 2 oxygen sensor voltages named for the oxygen sensor layout', async () => {
   for (const [label, patch, check] of [
     // The simulated two-bank engine lists its oxygen sensors with PID 13.

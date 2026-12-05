@@ -28,6 +28,9 @@ const CATALYST_BANK2_CODE = /^P043[0-4]$/;
 /** The coolant warm-up and thermostat codes add the run time and the outside air temperature. */
 const ADDED_WARMUP = ["run_time", "ambient_temp"];
 const WARMUP_CODE = /^P012[568]$/;
+/** The mass air flow sensor circuit codes add the intake manifold pressure and the barometric pressure. */
+const ADDED_AIRFLOW = ["intake_map", "baro"];
+const AIRFLOW_CODE = /^P010[0-4]$/;
 const ISO_TIME = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})(?::\d{2}(?:\.\d+)?)?Z$/;
 
 const MONITORS: Record<string, { en: string; ja: string }> = {
@@ -146,6 +149,7 @@ const T = {
     cautionMixture: " Compare the bank 2 fuel trims with bank 1; the comparison does not identify the cause.",
     cautionCatalyst: " One reading of the oxygen sensors does not show whether the catalyst is good or bad.",
     cautionWarmup: " Set these beside the coolant temperature: a low value is expected shortly after a cold start, and one reading does not show whether the thermostat is faulty.",
+    cautionAirflow: " Set these beside the mass air flow reading; one reading does not show whether the air flow sensor is faulty.",
     addedSilent: (codes: string, sensors: string, some: boolean) =>
       some
         ? `- Also asked for, but the car did not answer (many cars do not report it): ${sensors}.`
@@ -188,6 +192,7 @@ const T = {
     cautionMixture: "バンク2の燃料補正はバンク1と見比べるためのもので、比べても原因は特定できません。",
     cautionCatalyst: "O2センサーの1回の値だけでは、触媒の良否は判断できません。",
     cautionWarmup: "水温と見比べるための値です。冷えた状態で始動した直後は水温が低くて正常で、1回の値だけではサーモスタットの良否は判断できません。",
+    cautionAirflow: "吸入空気量と見比べるための値です。1回の値だけではエアフローセンサーの良否は判断できません。",
     addedSilent: (codes: string, sensors: string, some: boolean) =>
       some
         ? `- あわせて要求しましたが、車から応答がありませんでした（多くの車は報告しません）：${sensors}。`
@@ -357,7 +362,8 @@ function addedForCodes(added: unknown, lang: ReportLanguage): string[] {
     (names.some(name => ADDED_BANK2_O2.includes(name)) && codes.some(code => CATALYST_BANK2_CODE.test(code)))
       ? t.cautionCatalyst
       : "") +
-    (names.some(name => ADDED_WARMUP.includes(name)) && codes.some(code => WARMUP_CODE.test(code)) ? t.cautionWarmup : "");
+    (names.some(name => ADDED_WARMUP.includes(name)) && codes.some(code => WARMUP_CODE.test(code)) ? t.cautionWarmup : "") +
+    (names.some(name => ADDED_AIRFLOW.includes(name)) && codes.some(code => AIRFLOW_CODE.test(code)) ? t.cautionAirflow : "");
   const silent = labels(added.not_answered);
   if (read.length === 0 && silent.length === 0) return [];
   const out = [""];
