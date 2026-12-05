@@ -227,6 +227,29 @@ test('mock: report, clear, report again, then compare in the session', async t =
   assert(data.readiness.became_incomplete.length > 0);
 });
 
+test('a sensor only one report read (added for a code that is gone later) is null on the other side, not a change', () => {
+  // The default report reads the EVAP sensors only while an evaporative system code is present.
+  const before = report({ mil: true, stored: ['P0456'], live: { rpm: 740, evap_purge: 12, evap_vapor_pressure: -180 } });
+  before.sections.read_live_data.data.added_for_codes = { codes: ['P0456'], sensors: ['evap_purge', 'evap_vapor_pressure'], not_answered: [], note: 'x' };
+  const after = report({ started: '2026-11-28T10:00:00.000Z', live: { rpm: 745 } });
+  for (const [a, b, side] of [[before, after, 'earlier'], [after, before, 'later']]) {
+    const result = compare(a, b);
+    const other = side === 'earlier' ? 'later' : 'earlier';
+    assert.equal(result.live_data.evap_purge[side], 12);
+    assert.equal(result.live_data.evap_purge[other], null);
+    assert.equal(result.live_data.evap_purge.change, null);
+    assert.equal(result.live_data.evap_vapor_pressure[side], -180);
+    assert.equal(result.live_data.evap_vapor_pressure[other], null);
+    assert.equal(result.live_data.evap_vapor_pressure.change, null);
+    assert.equal(result.live_data.evap_vapor_pressure.unit, 'Pa');
+    assert.equal(result.live_data.rpm.change, side === 'earlier' ? 5 : -5);
+    // The missing side is never described as a change, and added_for_codes text is not copied.
+    assert(!result.observations.some(o => /evap/.test(o)));
+    assert(!JSON.stringify(result).includes('added_for_codes":'));
+    assert(result.notes.some(n => /null means that read failed or that report did not read the sensor/.test(n)));
+  }
+});
+
 test('session numbers, a saved earlier report, and input errors', async t => {
   const { client, call } = await session(t, 'healthy');
   await call('read_diagnostic_report');

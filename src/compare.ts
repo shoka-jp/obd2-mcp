@@ -101,7 +101,7 @@ function monitors(report: Report, label: string): Known<Record<string, string>> 
   return Object.keys(out).length > 0 ? { known: true, value: out } : { known: false, reason: `the ${label} report has no readable readiness monitors` };
 }
 
-/** Live readings by sensor name: a number, or null when that read failed. Unknown names are dropped. */
+/** Live readings by sensor name: a number, or null when that read failed. Unknown names are dropped. A sensor one report did not read at all is filled in as null by compareReports. */
 function liveValues(report: Report): Record<string, number | null> | null {
   const sections = isObject(report.sections) ? report.sections : {};
   const raw = sections.read_live_data;
@@ -282,7 +282,7 @@ export function compareReports(earlierInput: CompareInput, laterInput: CompareIn
     live_data: liveData,
     notes: [
       "This compares observations from two reports; it is not a diagnosis. A section that failed or had no data is reported as unknown, never as a change.",
-      "Live values depend on engine conditions. Compare them only when both reports were read in similar conditions, for example both at warm idle; null means that read failed.",
+      "Live values depend on engine conditions. Compare them only when both reports were read in similar conditions, for example both at warm idle; null means that read failed or that report did not read the sensor (for example a sensor that is only added while a related code is present, see added_for_codes).",
       "Reports collected before permanent codes were part of the report (obd2-mcp 0.7.x) show permanent_dtcs as unknown.",
     ],
   };
