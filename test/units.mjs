@@ -21,6 +21,9 @@ test('conversions to US units', () => {
   assert.deepEqual(displayValue(100, 'km/h', 'imperial'), { value: 62.14, unit: 'mph' });
   assert.deepEqual(displayValue(350, 'km', 'imperial'), { value: 217.48, unit: 'mi' });
   assert.deepEqual(displayValue(100, 'kPa', 'imperial'), { value: 14.5, unit: 'psi' });
+  assert.deepEqual(displayValue(-180, 'Pa', 'imperial'), { value: -0.72, unit: 'inH2O' });
+  assert.deepEqual(displayValue(249.08891, 'Pa', 'imperial'), { value: 1, unit: 'inH2O' });
+  assert.deepEqual(displayValue(-180, 'Pa', 'metric'), { value: -180, unit: 'Pa' });
   assert.deepEqual(displayValue(3.79, 'L/h', 'imperial'), { value: 1, unit: 'gal/h' });
   assert.deepEqual(displayValue(748, 'rpm', 'imperial'), { value: 748, unit: 'rpm' });
   assert.deepEqual(displayValue(89, 'degC', 'metric'), { value: 89, unit: 'degC' });
@@ -38,6 +41,7 @@ async function session(t, units) {
 test('imperial: the readable report uses US units, tool data stays metric, and the assistant is told', async t => {
   const client = await session(t, 'imperial');
   assert.match(client.getInstructions(), /The user prefers US units/);
+  assert.match(client.getInstructions(), /inches of water/);
   const report = JSON.parse((await client.callTool({ name: 'read_diagnostic_report', arguments: {} })).content[0].text);
   assert.equal(report.sections.read_live_data.data.live_data.coolant_temp.unit, 'degC', 'results stay metric');
   const text = (await client.callTool({ name: 'format_diagnostic_report', arguments: {} })).content[0].text;
