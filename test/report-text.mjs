@@ -201,6 +201,15 @@ test('a sensor added because of an oxygen sensor code is explained without a ver
   const ja = renderReport(data, 'ja');
   assert.match(ja, /- P0141 があるため、通常の項目に加えて読み取りました：O2センサー電圧（バンク1 センサー2）。O2センサーの1回の値だけでは、センサーの良否は判断できません。ヒーター回路のコードは電圧からは分かりません。/);
   assert.doesNotMatch(ja, /触媒の良否/);
+
+  // A bank 2 sensor code with the bank 2 sensor (PID 1D name here): the same caution.
+  delete live.live_data.o2_b1s2_voltage;
+  live.live_data.o2_b2s1_voltage_pid16 = { value: 0.45, unit: 'V' };
+  live.added_for_codes = { codes: ['P0151'], sensors: ['o2_b2s1_voltage_pid16'], not_answered: [], note: 'x' };
+  const bank2 = renderReport(data, 'en');
+  assert.match(bank2, /- Read in addition to the usual sensors because of P0151: O2 sensor bank 2 sensor 1 voltage, from PID 16[^\n]*\. One reading of an oxygen sensor does not show whether the sensor is faulty, and a heater circuit code cannot be judged from the voltage\.\n/);
+  assert.doesNotMatch(bank2, /catalyst is good/);
+  assert.match(renderReport(data, 'ja'), /- P0151 があるため、通常の項目に加えて読み取りました：O2センサー電圧（バンク2 センサー1、PID 16）。O2センサーの1回の値だけでは、センサーの良否は判断できません。ヒーター回路のコードは電圧からは分かりません。/);
 });
 
 test('language names map to en or ja', () => {

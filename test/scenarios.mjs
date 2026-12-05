@@ -501,6 +501,56 @@ test('report adds the manifold and barometric pressure when a mass air flow sens
   }
 });
 
+test('a bank 2 oxygen sensor code adds the voltage of that sensor, named for the oxygen sensor layout', async () => {
+  for (const [label, pending, patch, sensors, notAnswered, check] of [
+    // P0151, sensor 1 of bank 2. The simulated two-bank engine lists its oxygen sensors with PID 13.
+    ['P0151 with PID 13', '47 01 01 51\r', () => undefined, ['o2_b2s1_voltage'], [], (added, live, sent) => {
+      assert.equal(live.o2_b2s1_voltage.unit, 'V');
+      assert.equal('o2_b2s2_voltage' in live, false);
+      assert.equal(['0116', '0117', '0119'].some(command => sent.includes(command)), false, 'only the sensor of the code is asked for');
+      assert.match(added.note, /because a misfire code and a bank 2 sensor 1 oxygen sensor code is present\..*does not show whether the sensor is faulty, a heater circuit code \(P0155\) cannot be judged from the voltage/);
+    }],
+    // P0161, the heater circuit of sensor 2, on a car that lists its oxygen sensors with PID 1D: bank 2 sensor 2 is PID 17 there.
+    ['P0161 with PID 1D', '47 01 01 61\r', command => ({ '0113': 'NO DATA\r', '011D': '41 1D 0F\r', '0117': '41 17 88 FF\r' })[command], ['o2_b2s2_voltage_pid17'], [], (added, live, sent) => {
+      assert.deepEqual(live.o2_b2s2_voltage_pid17, { value: 0.68, unit: 'V' });
+      assert.equal(['0116', '0118', '0119'].some(command => sent.includes(command)), false);
+      assert.match(added.note, /a heater circuit code \(P0161\) cannot be judged from the voltage/);
+    }],
+    // The sensor does not answer (for example a wide-range upstream sensor): listed, not shown as an error.
+    ['P0151 not answered', '47 01 01 51\r', command => (command === '0118' ? 'NO DATA\r' : undefined), [], ['o2_b2s1_voltage'], (added, live) => {
+      assert.equal('o2_b2s1_voltage' in live, false);
+    }],
+    // Neither layout PID answers: the sensor is not asked for, and the note says why.
+    ['P0151 with unknown layout', '47 01 01 51\r', command => ({ '0113': 'NO DATA\r', '011D': 'NO DATA\r' })[command], [], [], (added, live, sent) => {
+      assert.equal(['0116', '0117', '0118', '0119'].some(command => sent.includes(command)), false);
+      assert.match(added.note, /did not answer how it numbers its oxygen sensors \(PID 13 or 1D\), so the bank 2 oxygen sensor voltages were not asked for\.$/);
+    }],
+  ]) {
+    const mock = new MockTransport('misfire');
+    const sent = [];
+    const transport = {
+      describe: () => mock.describe(),
+      open: () => mock.open(),
+      close: () => mock.close(),
+      // The pending code (mode 07) is the one under test; the stored misfire code of this scenario stays and adds the bank 2 fuel trims as usual.
+      sendRaw: async command => { sent.push(command); return command === '07' ? pending : patch(command) ?? mock.sendRaw(command); },
+    };
+    const server = buildServer(new Elm327(transport), true);
+    const client = new Client({ name: 'scenario-test', version: '1' });
+    const [a, b] = InMemoryTransport.createLinkedPair();
+    await Promise.all([server.connect(b), client.connect(a)]);
+    try {
+      const report = await call(client, 'read_diagnostic_report');
+      assert.equal(report.sections.read_live_data.is_error, false, label);
+      const added = report.sections.read_live_data.data.added_for_codes;
+      assert.deepEqual(added.codes, ['P0301', label.slice(0, 5)], label);
+      assert.deepEqual(added.sensors, ['stft_b2', 'ltft_b2', ...sensors], label);
+      assert.deepEqual(added.not_answered, notAnswered, label);
+      check(added, report.sections.read_live_data.data.live_data, sent);
+    } finally { await client.close(); await server.close(); }
+  }
+});
+
 test('a bank 2 catalyst code adds the bank 2 oxygen sensor voltages named for the oxygen sensor layout', async () => {
   for (const [label, patch, check] of [
     // The simulated two-bank engine lists its oxygen sensors with PID 13.
