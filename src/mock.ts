@@ -141,6 +141,9 @@ function scenarioState(scenario: MockScenario): MockState {
     state.monitorTests[0x21] = [[0x80, 0x06, 689, 0, 2131]];
     state.monitorTests[0xa2] = [[0x0b, 0x24, 46, 0, 0], [0x0c, 0x24, 38, 0, 0]];
     state.live.rpm = 690;
+    // This car has two cylinder banks: PID 13 also lists bank 2 sensor 1 and PID 18 answers with a
+    // switching upstream sensor. No bank 2 downstream sensor is simulated.
+    state.live.o2_b2s1_voltage = 0.45;
     state.freeze.rpm = 1850;
   } else if (scenario === "lean") {
     state.storedDtcs = ["P0171"];
@@ -397,10 +400,10 @@ export class MockTransport implements Transport {
     return "?\r";
   }
 
-  /** PID 13 byte A for the oxygen sensors this scenario simulates: bit 0 is bank 1 sensor 1, bit 1 is bank 1 sensor 2. */
+  /** PID 13 byte A for the oxygen sensors this scenario simulates: bit 0 is bank 1 sensor 1, bit 1 is bank 1 sensor 2, bit 4 is bank 2 sensor 1. */
   private oxygenSensorBits(): number {
     const live = this.state.live;
-    return ("o2_b1s1_voltage" in live || "o2_b1s1_lambda" in live ? 0x01 : 0) | ("o2_b1s2_voltage" in live ? 0x02 : 0);
+    return ("o2_b1s1_voltage" in live || "o2_b1s1_lambda" in live ? 0x01 : 0) | ("o2_b1s2_voltage" in live ? 0x02 : 0) | ("o2_b2s1_voltage" in live ? 0x10 : 0);
   }
 
   private monitorTestAnswer(mid: number): string {
@@ -431,7 +434,7 @@ export class MockTransport implements Transport {
   private jitter(name: string, base: number): number {
     if (name === "rpm") return base + Math.round(Math.random() * 24 - 12);
     if (name.startsWith("stft")) return base + (Math.random() * 1.6 - 0.8);
-    if (name === "o2_b1s1_voltage") return 0.1 + Math.random() * 0.7; // switching sensor
+    if (name === "o2_b1s1_voltage" || name === "o2_b2s1_voltage") return 0.1 + Math.random() * 0.7; // switching sensor
     if (name === "o2_b1s1_lambda") return base + (Math.random() * 0.04 - 0.02); // wide-range sensor near stoichiometric
     if (name === "maf") return base + (Math.random() * 0.3 - 0.15);
     return base;

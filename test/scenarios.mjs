@@ -102,6 +102,7 @@ test('readiness reports the oxygen sensor locations each scenario simulates', as
   for (const [scenario, expected] of [
     ['catalyst', { pid: '13', present: ['B1S1', 'B1S2'] }],
     ['lean', { pid: '13', present: ['B1S1', 'B1S2'] }], // wide-range upstream sensor, same location
+    ['misfire', { pid: '13', present: ['B1S1', 'B1S2', 'B2S1'] }], // two-bank engine
     ['diesel', null], // no oxygen sensor PIDs in this scenario
   ]) {
     const { client, server } = await createClient(scenario);
@@ -160,6 +161,27 @@ test('unknown scenario is rejected before the mock server starts', () => {
   assert.equal(result.status, 1);
   assert.match(result.stderr, /Unknown mock scenario/);
   assert.doesNotMatch(result.stderr, /obd2-mcp ready/);
+});
+
+test('misfire: the bank 2 upstream oxygen sensor can be read on the simulated two-bank engine', async () => {
+  const { client, server } = await createClient('misfire');
+  try {
+    const live = (await call(client, 'read_live_data', { pids: ['o2_b2s1_voltage', 'o2_b2s1_voltage_pid16', 'o2_b2s1_lambda'] })).live_data;
+    assert.equal(live.o2_b2s1_voltage.unit, 'V');
+    assert.ok(live.o2_b2s1_voltage.value >= 0.1 && live.o2_b2s1_voltage.value <= 0.8, JSON.stringify(live.o2_b2s1_voltage));
+    // The car lists its sensors with PID 13, so the PID 1D name is refused without being read.
+    assert.match(live.o2_b2s1_voltage_pid16.error, /Use o2_b2s1_voltage /);
+    // A switching sensor: the wide-range PID does not answer.
+    assert.match(live.o2_b2s1_lambda.error, /^No data/);
+    const supported = await call(client, 'read_supported_pids');
+    assert.deepEqual(supported.oxygen_layout_dependent_sensor_names, ['o2_b2s1_voltage']);
+  } finally { await client.close(); await server.close(); }
+  // The other scenarios stay single-bank.
+  const other = await createClient('catalyst');
+  try {
+    const live = (await call(other.client, 'read_live_data', { pids: ['o2_b2s1_voltage'] })).live_data;
+    assert.match(live.o2_b2s1_voltage.error, /^No data/);
+  } finally { await other.client.close(); await other.server.close(); }
 });
 
 test('environment scenario is honored over a real stdio client', async () => {

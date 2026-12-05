@@ -50,7 +50,7 @@ const GUIDES = [
 const SCENARIOS: Record<string, string> = {
   catalyst: "P0420 (catalyst efficiency) with the warning light on. The default.",
   healthy: "No codes, warning light off, all monitors complete.",
-  misfire: "P0301 (cylinder 1 misfire) with the warning light on.",
+  misfire: "P0301 (cylinder 1 misfire) with the warning light on, on a two-bank engine whose bank 2 upstream oxygen sensor (o2_b2s1_voltage) can be read.",
   lean: "P0171 (system too lean, bank 1) with high fuel trims and a wide-range upstream oxygen sensor reading lambda near 1.",
   evap: "P0456 (small EVAP leak).",
   cleared: "Codes cleared recently: no stored codes and the light off, but a permanent P0420 and incomplete monitors.",
