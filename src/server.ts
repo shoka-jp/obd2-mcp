@@ -89,6 +89,11 @@ function defaultConnect(connection: string, baud?: number) {
   return parseConnection(["--connection", connection], env);
 }
 
+/** Evaporative emission system codes (P0440-P0459), from widely published code lists. */
+const EVAP_CODE = /^P04[45][0-9]$/;
+/** Read with the default report sensors when such a code is present. */
+const EVAP_REPORT_PIDS = ["evap_purge", "evap_vapor_pressure"];
+
 export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): McpServer {
   // The active connection. use_adapter can replace it during a session, so
   // every tool reads it here instead of capturing the original values.
@@ -663,7 +668,7 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
     "read_diagnostic_report",
     {
       title: "Collect diagnostic evidence report",
-      description: `Collect stored/pending/permanent codes, freeze frame, live data and readiness into one timestamped evidence record for a workshop discussion. Optionally select live sensor names with pids (the names of read_live_data); omit or pass an empty list for the defaults. Readings are collected sequentially. Preserve each section's errors and unknown values when summarizing. VIN is not requested and codes are not cleared. The result contains observations, not a diagnosis. Each report gets a session_report_number; collect another later (for example after a test drive or a repair) and call compare_diagnostic_reports to see what changed. If the user set a report history folder, reports from a real vehicle are also saved there and the latest come back after a restart (marked loaded_from), so reports from earlier days can be compared.`,
+      description: `Collect stored/pending/permanent codes, freeze frame, live data and readiness into one timestamped evidence record for a workshop discussion. Optionally select live sensor names with pids (the names of read_live_data); omit or pass an empty list for the defaults. With the defaults, when an evaporative system code (P0440-P0459) is stored, pending or permanent, evap_purge and evap_vapor_pressure are also read and kept if the car answers them (see added_for_codes; one reading does not confirm or rule out a leak). Readings are collected sequentially. Preserve each section's errors and unknown values when summarizing. VIN is not requested and codes are not cleared. The result contains observations, not a diagnosis. Each report gets a session_report_number; collect another later (for example after a test drive or a repair) and call compare_diagnostic_reports to see what changed. If the user set a report history folder, reports from a real vehicle are also saved there and the latest come back after a restart (marked loaded_from), so reports from earlier days can be compared.`,
       inputSchema: { pids: z.array(z.string()).optional().describe("Live PID names to read; omit or pass an empty list for the default set") },
       annotations: READ_ONLY,
     },
@@ -674,11 +679,15 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
         is_error: boolean;
         data: Record<string, unknown>;
       }> = {};
+      // With the default sensors only: when an evaporative system code (P0440-P0459) is present, also
+      // read the two EVAP sensors, and keep them only if the car answers.
+      const usesDefaults = !pids || pids.length === 0;
+      const evapCodes: string[] = [];
       const readers = [
         ["read_dtcs", readDtcs],
         ["read_permanent_dtcs", readPermanentDtcs],
         ["read_freeze_frame", readFreezeFrame],
-        ["read_live_data", () => readLiveData({ pids })],
+        ["read_live_data", () => readLiveData({ pids: evapCodes.length > 0 ? [...DEFAULT_PIDS, ...EVAP_REPORT_PIDS] : pids })],
         ["read_readiness", readReadiness],
       ] as const;
       for (const [name, read] of readers) {
@@ -690,6 +699,33 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
         // The report says once whether it is simulated; per-section copies only cost tokens.
         delete data.simulated;
         if (data.note === MOCK_NOTE) delete data.note;
+        if (usesDefaults && (name === "read_dtcs" || name === "read_permanent_dtcs")) {
+          for (const key of ["stored_dtcs", "pending_dtcs", "permanent_dtcs"]) {
+            const list = data[key];
+            if (!Array.isArray(list)) continue;
+            for (const code of list) {
+              if (typeof code === "string" && EVAP_CODE.test(code) && !evapCodes.includes(code)) evapCodes.push(code);
+            }
+          }
+        }
+        if (name === "read_live_data" && evapCodes.length > 0 && data.live_data && typeof data.live_data === "object") {
+          const live = data.live_data as Record<string, object>;
+          const answered: string[] = [];
+          const notAnswered: string[] = [];
+          for (const sensor of EVAP_REPORT_PIDS) {
+            if (live[sensor] && "value" in live[sensor]) answered.push(sensor);
+            else {
+              notAnswered.push(sensor);
+              delete live[sensor];
+            }
+          }
+          data.added_for_codes = {
+            codes: evapCodes,
+            sensors: answered,
+            not_answered: notAnswered,
+            note: "Read in addition to the default sensors because an evaporative system code is present. One reading does not confirm or rule out a leak. Sensors under not_answered were left out: many cars do not report them.",
+          };
+        }
         sections[name] = {
           collected_at: new Date().toISOString(),
           is_error: "isError" in result && result.isError === true,

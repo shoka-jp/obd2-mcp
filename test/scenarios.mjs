@@ -247,3 +247,53 @@ test('evap: the simulated car reports its evaporative system vapor pressure', as
     } finally { await other.client.close(); await other.server.close(); }
   }
 });
+
+test('report adds the EVAP sensors only when an evaporative system code is present', async () => {
+  const evap = await createClient('evap');
+  try {
+    const live = (await call(evap.client, 'read_diagnostic_report')).sections.read_live_data.data;
+    assert.deepEqual(live.live_data.evap_vapor_pressure, { value: -180, unit: 'Pa' });
+    assert.equal(live.live_data.evap_purge.unit, '%');
+    assert.equal(live.live_data.rpm.unit, 'rpm', 'the default sensors are still read');
+    assert.deepEqual(live.added_for_codes.codes, ['P0456']);
+    assert.deepEqual(live.added_for_codes.sensors, ['evap_purge', 'evap_vapor_pressure']);
+    assert.deepEqual(live.added_for_codes.not_answered, []);
+    assert.match(live.added_for_codes.note, /does not confirm or rule out a leak/);
+    // Sensors chosen by the caller are read exactly as asked.
+    const chosen = (await call(evap.client, 'read_diagnostic_report', { pids: ['rpm'] })).sections.read_live_data.data;
+    assert.deepEqual(Object.keys(chosen.live_data), ['rpm']);
+    assert.equal('added_for_codes' in chosen, false);
+  } finally { await evap.client.close(); await evap.server.close(); }
+  // Codes from other systems leave the report as it was.
+  for (const scenario of ['catalyst', 'healthy']) {
+    const other = await createClient(scenario);
+    try {
+      const live = (await call(other.client, 'read_diagnostic_report')).sections.read_live_data.data;
+      assert.equal('added_for_codes' in live, false, scenario);
+      assert.equal('evap_purge' in live.live_data, false, scenario);
+      assert.equal('evap_vapor_pressure' in live.live_data, false, scenario);
+    } finally { await other.client.close(); await other.server.close(); }
+  }
+});
+
+test('report leaves out an added EVAP sensor the car does not answer', async () => {
+  const mock = new MockTransport('evap');
+  const transport = {
+    describe: () => mock.describe(),
+    open: () => mock.open(),
+    close: () => mock.close(),
+    sendRaw: async command => (command === '0132' ? 'NO DATA\r' : mock.sendRaw(command)),
+  };
+  const server = buildServer(new Elm327(transport), true);
+  const client = new Client({ name: 'scenario-test', version: '1' });
+  const [a, b] = InMemoryTransport.createLinkedPair();
+  await Promise.all([server.connect(b), client.connect(a)]);
+  try {
+    const section = (await call(client, 'read_diagnostic_report')).sections.read_live_data;
+    assert.equal(section.is_error, false);
+    assert.equal('evap_vapor_pressure' in section.data.live_data, false);
+    assert.equal(section.data.live_data.evap_purge.unit, '%');
+    assert.deepEqual(section.data.added_for_codes.sensors, ['evap_purge']);
+    assert.deepEqual(section.data.added_for_codes.not_answered, ['evap_vapor_pressure']);
+  } finally { await client.close(); await server.close(); }
+});
