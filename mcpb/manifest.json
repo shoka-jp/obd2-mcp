@@ -95,7 +95,7 @@
     "units": {
       "type": "string",
       "title": "Units",
-      "description": "metric (default: °C, km/h, km, kPa) or imperial (US units: °F, mph, miles, psi) for answers and the readable report. Tool data stays metric.",
+      "description": "metric (default: °C, km/h, km, kPa) or imperial (US units: °F, mph, miles, psi, gal/h) for answers and the readable report. Tool data stays metric.",
       "default": "metric",
       "required": false
     }
