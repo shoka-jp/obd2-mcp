@@ -254,6 +254,26 @@ test('sensors added because of a throttle position sensor code are explained wit
   assert.match(ja, /- あわせて要求しましたが、車から応答がありませんでした（多くの車は報告しません）：スロットル開度（B）。/);
 });
 
+test('the outside temperature added because of an intake air temperature sensor code is explained without a verdict on the sensor', async t => {
+  const { report } = await session(t, 'healthy');
+  const data = await report();
+  const live = data.sections.read_live_data.data;
+  live.live_data.ambient_temp = { value: 26, unit: 'degC' };
+  live.added_for_codes = { codes: ['P0113'], sensors: ['ambient_temp'], not_answered: [], note: 'x' };
+  const en = renderReport(data, 'en');
+  assert.match(en, /- Read in addition to the usual sensors because of P0113: Ambient air temperature\. Set this beside the intake air temperature: with a cold engine that has not run for some hours the two are usually close, and the intake air reads higher once the engine bay is warm; one reading does not show whether the intake air temperature sensor or its wiring is faulty\.\n/);
+  assert.doesNotMatch(en, /leak\.|misfires|catalyst is good|thermostat|air flow sensor|oxygen sensor does not|EGR valve|Fuel lines|pedal/);
+  const ja = renderReport(data, 'ja');
+  assert.match(ja, /- P0113 があるため、通常の項目に加えて読み取りました：外気温。吸気温と見比べるための値です。数時間止めて冷えたエンジンでは両者が近いのが普通で、エンジンルームが温まると吸気温のほうが高くなります。1回の値だけでは吸気温センサーや配線の良否は判断できません。/);
+  assert.doesNotMatch(ja, /サーモスタット/);
+  // The car did not answer: no caution about a value that was not read.
+  delete live.live_data.ambient_temp;
+  live.added_for_codes = { codes: ['P0113'], sensors: [], not_answered: ['ambient_temp'], note: 'x' };
+  const silent = renderReport(data, 'en');
+  assert.match(silent, /Ambient air temperature/);
+  assert.doesNotMatch(silent, /thermostat/);
+});
+
 test('language names map to en or ja', () => {
   for (const value of ['ja', 'JA', 'Japanese', '日本語']) assert.equal(reportLanguage(value), 'ja');
   for (const value of [undefined, '', 'English', 'Español', '中文']) assert.equal(reportLanguage(value), 'en');

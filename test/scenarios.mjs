@@ -634,6 +634,55 @@ test('report adds the throttle and pedal position values the car answers when a 
   }
 });
 
+test('report adds the outside temperature when an intake air temperature sensor code is present', async () => {
+  for (const [pending, patch, sensors, notAnswered] of [
+    // Pending codes (mode 07): P0113. Canned answers so the test does not depend on what the mock car reports: PID 46 answers 26 degC.
+    ['P0113', command => ({ '07': '47 01 01 13\r', '0146': '41 46 42\r' })[command], ['ambient_temp'], []],
+    // P0110, the first code of the range, on a car that does not report the outside temperature.
+    ['P0110', command => ({ '07': '47 01 01 10\r', '0146': 'NO DATA\r' })[command], [], ['ambient_temp']],
+    // P0114, the last code of the range.
+    ['P0114', command => ({ '07': '47 01 01 14\r', '0146': '41 46 42\r' })[command], ['ambient_temp'], []],
+    // P0115, a coolant temperature sensor circuit code just outside the range, adds nothing.
+    ['P0115', command => ({ '07': '47 01 01 15\r', '0146': '41 46 42\r' })[command], null, null],
+  ]) {
+    const mock = new MockTransport('healthy');
+    const transport = {
+      describe: () => mock.describe(),
+      open: () => mock.open(),
+      close: () => mock.close(),
+      sendRaw: async command => patch(command) ?? mock.sendRaw(command),
+    };
+    const server = buildServer(new Elm327(transport), true);
+    const client = new Client({ name: 'scenario-test', version: '1' });
+    const [a, b] = InMemoryTransport.createLinkedPair();
+    await Promise.all([server.connect(b), client.connect(a)]);
+    try {
+      const report = await call(client, 'read_diagnostic_report');
+      assert.deepEqual(report.sections.read_dtcs.data.pending_dtcs, [pending]);
+      const section = report.sections.read_live_data;
+      assert.equal(section.is_error, false);
+      const live = section.data;
+      assert.equal(live.live_data.intake_air_temp.unit, 'degC', 'the default sensors are still read');
+      if (sensors === null) {
+        assert.equal('added_for_codes' in live, false, pending);
+        assert.equal('ambient_temp' in live.live_data, false, pending);
+        continue;
+      }
+      assert.deepEqual(live.added_for_codes.codes, [pending]);
+      assert.deepEqual(live.added_for_codes.sensors, sensors);
+      assert.deepEqual(live.added_for_codes.not_answered, notAnswered);
+      assert.equal('ambient_temp' in live.live_data, sensors.length === 1, pending);
+      if (sensors.length === 1) assert.deepEqual(live.live_data.ambient_temp, { value: 26, unit: 'degC' });
+      assert.match(live.added_for_codes.note, /because an intake air temperature sensor circuit code is present\. .*does not show whether the intake air temperature sensor or its wiring is faulty\./);
+      assert.doesNotMatch(live.added_for_codes.note, /leak|misfire|fuel trims|catalyst|thermostat|air flow|oxygen sensor|EGR|Fuel lines|pedal/);
+      // Sensors chosen by the caller are read exactly as asked.
+      const chosen = (await call(client, 'read_diagnostic_report', { pids: ['rpm'] })).sections.read_live_data.data;
+      assert.deepEqual(Object.keys(chosen.live_data), ['rpm']);
+      assert.equal('added_for_codes' in chosen, false);
+    } finally { await client.close(); await server.close(); }
+  }
+});
+
 test('a bank 2 oxygen sensor code adds the voltage of that sensor, named for the oxygen sensor layout', async () => {
   for (const [label, pending, patch, sensors, notAnswered, check] of [
     // P0151, sensor 1 of bank 2. The simulated two-bank engine lists its oxygen sensors with PID 13.
