@@ -141,18 +141,21 @@ test('oxygen sensors added because of a catalyst code are explained without a ve
   const data = await report();
   const en = renderReport(data, 'en');
   assert.match(en, /\| O2 sensor bank 1 sensor 2 voltage \| [\d.]+ V \|/);
-  assert.match(en, /- Read in addition to the usual sensors because of P0420: O2 sensor bank 1 sensor 1 voltage, O2 sensor bank 1 sensor 2 voltage\. One reading of the oxygen sensors does not show whether the catalyst is good or bad\.\n/);
+  assert.match(en, /\| Catalyst temperature bank 1 sensor 1 \| 421°C \|/);
+  assert.match(en, /- Read in addition to the usual sensors because of P0420: O2 sensor bank 1 sensor 1 voltage, O2 sensor bank 1 sensor 2 voltage, Catalyst temperature bank 1 sensor 1\. One reading of the oxygen sensors does not show whether the catalyst is good or bad\. On many cars the catalyst temperature is calculated by the engine control rather than measured, and a temperature does not show whether the catalyst is good or bad\. The exhaust system is very hot: do not touch it to check\.\n/);
+  assert.match(en, /- Also asked for, but the car did not answer \(many cars do not report it\): Catalyst temperature bank 1 sensor 2\./);
   assert.doesNotMatch(en, /leak\.|misfires|bank 2/);
-  assert.match(renderReport(data, 'ja'), /- P0420 があるため、通常の項目に加えて読み取りました：O2センサー電圧（バンク1 センサー1）、O2センサー電圧（バンク1 センサー2）。O2センサーの1回の値だけでは、触媒の良否は判断できません。/);
+  assert.match(renderReport(data, 'ja'), /- P0420 があるため、通常の項目に加えて読み取りました：O2センサー電圧（バンク1 センサー1）、O2センサー電圧（バンク1 センサー2）、触媒温度（バンク1 センサー1）。O2センサーの1回の値だけでは、触媒の良否は判断できません。触媒温度は、実測ではなくエンジン制御が計算した値である車が多くあります。温度からは触媒の良否は判断できません。排気系は非常に高温になるため、触って確かめないでください。/);
 
   // Nothing answered: the sensors are named as not answered and no caution is printed.
   const live = data.sections.read_live_data.data;
   delete live.live_data.o2_b1s1_voltage;
   delete live.live_data.o2_b1s2_voltage;
-  live.added_for_codes = { ...live.added_for_codes, sensors: [], not_answered: ['o2_b1s1_voltage', 'o2_b1s2_voltage'] };
+  delete live.live_data.catalyst_temp_b1s1;
+  live.added_for_codes = { ...live.added_for_codes, sensors: [], not_answered: ['o2_b1s1_voltage', 'o2_b1s2_voltage', 'catalyst_temp_b1s1', 'catalyst_temp_b1s2'] };
   const silent = renderReport(data, 'en');
-  assert.match(silent, /- Asked for because of P0420, but the car did not answer \(many cars do not report it\): O2 sensor bank 1 sensor 1 voltage, O2 sensor bank 1 sensor 2 voltage\./);
-  assert.doesNotMatch(silent, /Read in addition|good or bad/);
+  assert.match(silent, /- Asked for because of P0420, but the car did not answer \(many cars do not report it\): O2 sensor bank 1 sensor 1 voltage, O2 sensor bank 1 sensor 2 voltage, Catalyst temperature bank 1 sensor 1, Catalyst temperature bank 1 sensor 2\./);
+  assert.doesNotMatch(silent, /Read in addition|good or bad|do not touch/);
 
   // A bank 2 catalyst code with the bank 2 sensors (PID 1D names here): the same caution, printed once.
   live.live_data.o2_b2s1_voltage_pid16 = { value: 0.45, unit: 'V' };
@@ -160,7 +163,17 @@ test('oxygen sensors added because of a catalyst code are explained without a ve
   const bank2 = renderReport(data, 'en');
   assert.match(bank2, /- Read in addition to the usual sensors because of P0430: O2 sensor bank 2 sensor 1 voltage, from PID 16[^\n]*\. One reading of the oxygen sensors does not show whether the catalyst is good or bad\.\n/);
   assert.equal(bank2.match(/good or bad/g).length, 1);
+  assert.doesNotMatch(bank2, /do not touch/, 'the temperature caution is printed only when a catalyst temperature was read');
   assert.match(renderReport(data, 'ja'), /- P0430 があるため、通常の項目に加えて読み取りました：O2センサー電圧（バンク2 センサー1、PID 16）。O2センサーの1回の値だけでは、触媒の良否は判断できません。/);
+
+  // Only a bank 2 catalyst temperature answered: the temperature caution alone, with the warning not to touch the exhaust.
+  delete live.live_data.o2_b2s1_voltage_pid16;
+  live.live_data.catalyst_temp_b2s1 = { value: 410, unit: 'degC' };
+  live.added_for_codes = { codes: ['P0430'], sensors: ['catalyst_temp_b2s1'], not_answered: ['catalyst_temp_b2s2'], note: 'x' };
+  const temperature = renderReport(data, 'en');
+  assert.match(temperature, /- Read in addition to the usual sensors because of P0430: Catalyst temperature bank 2 sensor 1\. On many cars the catalyst temperature is calculated by the engine control rather than measured, and a temperature does not show whether the catalyst is good or bad\. The exhaust system is very hot: do not touch it to check\.\n/);
+  assert.doesNotMatch(temperature, /One reading of the oxygen sensors/);
+  assert.match(renderReport(data, 'ja'), /- P0430 があるため、通常の項目に加えて読み取りました：触媒温度（バンク2 センサー1）。触媒温度は、実測ではなくエンジン制御が計算した値である車が多くあります。温度からは触媒の良否は判断できません。排気系は非常に高温になるため、触って確かめないでください。/);
 });
 
 test('sensors added because of a thermostat code are explained without a verdict on the thermostat', async t => {

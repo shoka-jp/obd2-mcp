@@ -25,6 +25,9 @@ const CATALYST_CODE = /^P042[0-4]$/;
 /** The bank 2 catalyst efficiency codes add the bank 2 oxygen sensor voltages (the names depend on the oxygen sensor layout). */
 const ADDED_BANK2_O2 = ["o2_b2s1_voltage", "o2_b2s2_voltage", "o2_b2s1_voltage_pid16", "o2_b2s2_voltage_pid17"];
 const CATALYST_BANK2_CODE = /^P043[0-4]$/;
+/** Both catalyst efficiency ranges also add the catalyst temperatures of their bank. */
+const ADDED_CATALYST_TEMP = ["catalyst_temp_b1s1", "catalyst_temp_b1s2", "catalyst_temp_b2s1", "catalyst_temp_b2s2"];
+const ANY_CATALYST_CODE = /^P04[23][0-4]$/;
 /** The coolant warm-up and thermostat codes add the run time and the outside air temperature. */
 const ADDED_WARMUP = ["run_time", "ambient_temp"];
 const WARMUP_CODE = /^P012[568]$/;
@@ -166,6 +169,7 @@ const T = {
     cautionMisfire: " Fuel trims do not show which cylinder misfires.",
     cautionMixture: " Compare the bank 2 fuel trims with bank 1; the comparison does not identify the cause.",
     cautionCatalyst: " One reading of the oxygen sensors does not show whether the catalyst is good or bad.",
+    cautionCatalystTemp: " On many cars the catalyst temperature is calculated by the engine control rather than measured, and a temperature does not show whether the catalyst is good or bad. The exhaust system is very hot: do not touch it to check.",
     cautionWarmup: " Set these beside the coolant temperature: a low value is expected shortly after a cold start, and one reading does not show whether the thermostat is faulty.",
     cautionAirflow: " Set these beside the mass air flow reading; one reading does not show whether the air flow sensor is faulty.",
     cautionO2Sensor: " One reading of an oxygen sensor does not show whether the sensor is faulty, and a heater circuit code cannot be judged from the voltage.",
@@ -215,6 +219,7 @@ const T = {
     cautionMisfire: "燃料補正の値から、失火している気筒は分かりません。",
     cautionMixture: "バンク2の燃料補正はバンク1と見比べるためのもので、比べても原因は特定できません。",
     cautionCatalyst: "O2センサーの1回の値だけでは、触媒の良否は判断できません。",
+    cautionCatalystTemp: "触媒温度は、実測ではなくエンジン制御が計算した値である車が多くあります。温度からは触媒の良否は判断できません。排気系は非常に高温になるため、触って確かめないでください。",
     cautionWarmup: "水温と見比べるための値です。冷えた状態で始動した直後は水温が低くて正常で、1回の値だけではサーモスタットの良否は判断できません。",
     cautionAirflow: "吸入空気量と見比べるための値です。1回の値だけではエアフローセンサーの良否は判断できません。",
     cautionO2Sensor: "O2センサーの1回の値だけでは、センサーの良否は判断できません。ヒーター回路のコードは電圧からは分かりません。",
@@ -392,6 +397,7 @@ function addedForCodes(added: unknown, lang: ReportLanguage): string[] {
     (names.some(name => ADDED_BANK2_O2.includes(name)) && codes.some(code => CATALYST_BANK2_CODE.test(code)))
       ? t.cautionCatalyst
       : "") +
+    (names.some(name => ADDED_CATALYST_TEMP.includes(name)) && codes.some(code => ANY_CATALYST_CODE.test(code)) ? t.cautionCatalystTemp : "") +
     (names.some(name => ADDED_WARMUP.includes(name)) && codes.some(code => WARMUP_CODE.test(code)) ? t.cautionWarmup : "") +
     (names.some(name => ADDED_AIRFLOW.includes(name)) && codes.some(code => AIRFLOW_CODE.test(code)) ? t.cautionAirflow : "") +
     ((names.some(name => ADDED_BANK1_O2.includes(name)) && codes.some(code => O2_SENSOR_CODE.test(code))) ||

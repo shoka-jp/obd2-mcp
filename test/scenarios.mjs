@@ -370,9 +370,13 @@ test('report adds the bank 1 oxygen sensor voltages when a bank 1 catalyst code 
     assert.deepEqual(live.live_data.o2_b1s2_voltage, { value: 0.66, unit: 'V' });
     assert.equal(live.live_data.rpm.unit, 'rpm', 'the default sensors are still read');
     assert.deepEqual(live.added_for_codes.codes, ['P0420']);
-    assert.deepEqual(live.added_for_codes.sensors, ['o2_b1s1_voltage', 'o2_b1s2_voltage']);
-    assert.deepEqual(live.added_for_codes.not_answered, []);
+    assert.deepEqual(live.added_for_codes.sensors, ['o2_b1s1_voltage', 'o2_b1s2_voltage', 'catalyst_temp_b1s1']);
+    assert.deepEqual(live.live_data.catalyst_temp_b1s1, { value: 421, unit: 'degC' });
+    // The simulated car answers one catalyst temperature (PID 3C) and not the other (PID 3E).
+    assert.deepEqual(live.added_for_codes.not_answered, ['catalyst_temp_b1s2']);
+    assert.equal('catalyst_temp_b1s2' in live.live_data, false);
     assert.match(live.added_for_codes.note, /because a bank 1 catalyst efficiency code is present\. .*does not show whether the catalyst is good or bad/);
+    assert.match(live.added_for_codes.note, /calculated by the engine control rather than measured.*The exhaust system is very hot: do not touch it to check\./);
     assert.doesNotMatch(live.added_for_codes.note, /leak|misfire|fuel trims/);
     const chosen = (await call(client, 'read_diagnostic_report', { pids: ['rpm'] })).sections.read_live_data.data;
     assert.deepEqual(Object.keys(chosen.live_data), ['rpm']);
@@ -386,14 +390,15 @@ test('a wide-range upstream sensor is left out, and a bank 2 catalyst code on a 
     ['catalyst', command => (command === '0114' ? 'NO DATA\r' : undefined), live => {
       assert.equal('o2_b1s1_voltage' in live.live_data, false);
       assert.equal(live.live_data.o2_b1s2_voltage.unit, 'V');
-      assert.deepEqual(live.added_for_codes.sensors, ['o2_b1s2_voltage']);
-      assert.deepEqual(live.added_for_codes.not_answered, ['o2_b1s1_voltage']);
+      assert.deepEqual(live.added_for_codes.sensors, ['o2_b1s2_voltage', 'catalyst_temp_b1s1']);
+      assert.deepEqual(live.added_for_codes.not_answered, ['o2_b1s1_voltage', 'catalyst_temp_b1s2']);
     }],
-    // Pending codes (mode 07): P0430, the bank 2 catalyst. This simulated car lists bank 1 sensors only (PID 13), so the two bank 2 names for that layout are asked for and not answered.
+    // Pending codes (mode 07): P0430, the bank 2 catalyst. This simulated car lists bank 1 sensors only (PID 13), so the two bank 2 names for that layout are asked for and not answered, like the bank 2 catalyst temperatures.
     ['healthy', command => (command === '07' ? '47 01 04 30\r' : undefined), live => {
       assert.deepEqual(live.added_for_codes.codes, ['P0430']);
       assert.deepEqual(live.added_for_codes.sensors, []);
-      assert.deepEqual(live.added_for_codes.not_answered, ['o2_b2s1_voltage', 'o2_b2s2_voltage']);
+      assert.deepEqual(live.added_for_codes.not_answered, ['catalyst_temp_b2s1', 'catalyst_temp_b2s2', 'o2_b2s1_voltage', 'o2_b2s2_voltage']);
+      assert.equal('catalyst_temp_b1s1' in live.live_data, false, 'the bank 1 catalyst temperature is not read for a bank 2 code');
       assert.equal('o2_b2s1_voltage' in live.live_data, false);
       assert.equal('o2_b1s2_voltage' in live.live_data, false);
       assert.doesNotMatch(live.added_for_codes.note, /did not answer how it numbers/);
@@ -749,16 +754,19 @@ test('a bank 2 catalyst code adds the bank 2 oxygen sensor voltages named for th
     ['PID 13', () => undefined, (added, live, sent) => {
       assert.deepEqual(added.codes, ['P0301', 'P0430']);
       assert.deepEqual(added.sensors, ['stft_b2', 'ltft_b2', 'o2_b2s1_voltage', 'o2_b2s2_voltage']);
-      assert.deepEqual(added.not_answered, []);
+      assert.deepEqual(added.not_answered, ['catalyst_temp_b2s1', 'catalyst_temp_b2s2']);
       assert.equal(live.o2_b2s1_voltage.unit, 'V');
       assert.deepEqual(live.o2_b2s2_voltage, { value: 0.68, unit: 'V' });
       assert.equal(sent.includes('0116') || sent.includes('0117'), false, 'the PID 1D names are not asked for');
       assert.match(added.note, /because a misfire code and a bank 2 catalyst efficiency code is present\. .*does not show whether the catalyst is good or bad/);
     }],
     // A car that lists its oxygen sensors with PID 1D: bank 2 is PID 16 and 17 there.
-    ['PID 1D', command => ({ '0113': 'NO DATA\r', '011D': '41 1D 0F\r', '0116': '41 16 5A FF\r', '0117': '41 17 88 FF\r' })[command], (added, live, sent) => {
-      assert.deepEqual(added.sensors, ['stft_b2', 'ltft_b2', 'o2_b2s1_voltage_pid16', 'o2_b2s2_voltage_pid17']);
-      assert.deepEqual(added.not_answered, []);
+    // It also answers the first bank 2 catalyst temperature (PID 3D, canned answer: 410 degC) and not the second (PID 3F).
+    ['PID 1D', command => ({ '0113': 'NO DATA\r', '011D': '41 1D 0F\r', '0116': '41 16 5A FF\r', '0117': '41 17 88 FF\r', '013D': '41 3D 11 94\r' })[command], (added, live, sent) => {
+      assert.deepEqual(added.sensors, ['stft_b2', 'ltft_b2', 'catalyst_temp_b2s1', 'o2_b2s1_voltage_pid16', 'o2_b2s2_voltage_pid17']);
+      assert.deepEqual(added.not_answered, ['catalyst_temp_b2s2']);
+      assert.deepEqual(live.catalyst_temp_b2s1, { value: 410, unit: 'degC' });
+      assert.match(added.note, /The exhaust system is very hot: do not touch it to check\./);
       assert.deepEqual(live.o2_b2s1_voltage_pid16, { value: 0.45, unit: 'V' });
       assert.deepEqual(live.o2_b2s2_voltage_pid17, { value: 0.68, unit: 'V' });
       assert.equal(sent.includes('0118') || sent.includes('0119'), false, 'the PID 13 names are not asked for');
@@ -766,7 +774,7 @@ test('a bank 2 catalyst code adds the bank 2 oxygen sensor voltages named for th
     // Neither layout PID answers: no bank 2 oxygen sensor is asked for, and the note says why.
     ['unknown', command => ({ '0113': 'NO DATA\r', '011D': 'NO DATA\r' })[command], (added, live, sent) => {
       assert.deepEqual(added.sensors, ['stft_b2', 'ltft_b2']);
-      assert.deepEqual(added.not_answered, []);
+      assert.deepEqual(added.not_answered, ['catalyst_temp_b2s1', 'catalyst_temp_b2s2']);
       assert.equal(['0116', '0117', '0118', '0119'].some(command => sent.includes(command)), false);
       assert.match(added.note, /did not answer how it numbers its oxygen sensors \(PID 13 or 1D\), so the bank 2 oxygen sensor voltages were not asked for\.$/);
     }],

@@ -57,7 +57,7 @@ Hay una pregunta de ejemplo para cada escenario en la [guía en inglés y japon�
 
 ### El informe lee algunos sensores más según el código
 
-Con los sensores por defecto, `read_diagnostic_report` intenta leer además unos pocos sensores relacionados cuando hay ciertos códigos almacenados, pendientes o permanentes, y conserva solo los que el vehículo responde. Con el P0420 del escenario por defecto, por ejemplo, pide los voltajes de las sondas de oxígeno del banco 1 (`o2_b1s1_voltage`, `o2_b1s2_voltage`). El campo `added_for_codes` de la sección de datos en vivo indica qué sensores se añadieron y cuáles no respondieron; muchos coches no los comunican. Una sola lectura no confirma ni descarta una avería. La tabla completa de códigos y sensores está en [One-call evidence report](../README.md#one-call-evidence-report) (en inglés).
+Con los sensores por defecto, `read_diagnostic_report` intenta leer además unos pocos sensores relacionados cuando hay ciertos códigos almacenados, pendientes o permanentes, y conserva solo los que el vehículo responde. Con el P0420 del escenario por defecto, por ejemplo, pide los voltajes de las sondas de oxígeno del banco 1 (`o2_b1s1_voltage`, `o2_b1s2_voltage`) y las temperaturas del catalizador del banco 1 (`catalyst_temp_b1s1`, `catalyst_temp_b1s2`; el coche simulado responde solo a la primera). El escape está muy caliente: no lo toques para comprobarlo. El campo `added_for_codes` de la sección de datos en vivo indica qué sensores se añadieron y cuáles no respondieron; muchos coches no los comunican. Una sola lectura no confirma ni descarta una avería. La tabla completa de códigos y sensores está en [One-call evidence report](../README.md#one-call-evidence-report) (en inglés).
 
 ### Comparar dos informes
 
