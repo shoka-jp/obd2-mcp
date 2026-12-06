@@ -100,6 +100,14 @@ The mock is also a safe place to see how a before-and-after comparison reads. As
 
 With the default scenario, `compare_diagnostic_reports` shows P0420 gone, the warning light off and readiness monitors back to incomplete. That is what a recent code clear looks like, not a repair. Clearing here changes only the simulated car. On a real car, code clearing stays off unless you enable it, and clearing erases freeze frame data and resets the readiness monitors. To compare reports from a real car across days, see "See what changed" under [One-call evidence report](../README.md#one-call-evidence-report).
 
+### Practise a note for a workshop
+
+The mock is also a place to see what a handover note looks like before you need one. Use the guided prompt `workshop_handover` (in Claude Code: `/mcp__obd2__workshop_handover`; you can add symptoms and a reply language), or ask in your own words:
+
+"Prepare a handover note for a workshop from the mock vehicle. Show the formatted report unchanged, then a short covering note. Keep the freeze frame separate from live readings, and do not add a diagnosis."
+
+The prompt asks Claude to collect a diagnostic report (`read_diagnostic_report`), show the readable version (`format_diagnostic_report`, English or Japanese) and add a short covering note with questions for the workshop. It does not ask for the VIN and does not clear codes. The wording of the covering note varies, and here everything describes the simulated car. With a real car, read the note before you share it: adapter error text can contain device details.
+
 ## If it does not work
 
 Check Node.js availability and that the client can start the MCP server. For a real adapter, see [connection troubleshooting](./troubleshooting.md). Include the package version, client, OS, exact reproduction steps, and sanitized error output in a [bug report](https://github.com/shoka-jp/obd2-mcp/issues/new?template=bug_report.md). Never post VINs or credentials.
@@ -190,6 +198,14 @@ claude mcp add obd2 --env OBD2MCP_CONNECTION=mock -- node "/absolute/path/to/obd
 3. 「もう一度レポートを集めて、前のレポートと比べて」
 
 既定のシナリオでは、`compare_diagnostic_reports` が、P0420が消えたこと、警告灯が消えたこと、レディネスモニターが未完了に戻ったことを示します。これは修理した結果ではなく、コードを消去した直後の見え方です。ここでの消去が変えるのは模擬車両だけです。実車では、コード消去は有効にしない限り使えず、消去するとフリーズフレームが失われ、レディネスモニターがリセットされます。実車のレポートを日をまたいで比べる方法は、READMEの[整備相談レポート](../README.ja.md#整備相談レポート)にある「何が変わったかを見る」を参照してください。
+
+#### 整備工場向けのメモを練習する
+
+模擬車両は、整備工場に渡すメモがどう見えるかを、必要になる前に確かめる場所にもなります。ガイド付きプロンプト `workshop_handover`（Claude Codeでは `/mcp__obd2__workshop_handover`。症状と返答の言語を添えられます）を使うか、自分の言葉で頼みます。
+
+「モック車両のデータから、整備工場に渡すメモを作って。整形済みのレポートはそのまま見せて、そのあとに短い添え書きを付けて。フリーズフレームとライブデータは分けて、診断は書かないで」
+
+このプロンプトは、診断レポートを集め（`read_diagnostic_report`）、読みやすい形のレポート（`format_diagnostic_report`、英語または日本語）を示し、整備工場への質問を含む短い添え書きを付けるようClaudeに頼みます。車台番号は求めず、コードも消去しません。添え書きの言い回しは毎回変わり、ここでの内容はすべて模擬車両のものです。実車で使うときは、渡す前に内容を確認してください。アダプターのエラー文に機器の情報が含まれることがあります。
 
 ## Next steps / 次にできること
 
