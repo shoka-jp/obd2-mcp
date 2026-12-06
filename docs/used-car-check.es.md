@@ -40,6 +40,8 @@ El coche simulado se ve así:
 
 Preguntas útiles con este resultado: ¿cuándo se borraron los códigos o se cambió la batería, y por qué? ¿Se ha hecho algo en el catalizador o en las sondas de oxígeno, y hay facturas de la reparación? ¿Se puede conducir el coche más tiempo, o volver a revisarlo más adelante, antes de decidir? Un cambio de batería explica los monitores incompletos, pero no el `P0420` permanente.
 
+Para practicar antes la comparación del paso 5, sigue [Comparar dos informes](./try-mock.es.md#comparar-dos-informes) con el vehículo simulado: verás cómo se lee un antes y un después. Ese ejercicio borra códigos solo en el vehículo simulado; en la visita no borres nada.
+
 ## Límites
 
 - Muchos vehículos fabricados antes de 2010 aproximadamente no responden a la petición de códigos permanentes. La herramienta devuelve entonces `null`, que significa «desconocido», no «sin códigos».

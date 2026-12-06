@@ -79,6 +79,8 @@ In short, for the `read_diagnostic_report` entries that follow: with the default
 
 ### Documentation
 
+- Spanish used-car guide (`docs/used-car-check.es.md`): the section "Pruébalo antes sin coche" now links to "Comparar dos informes" in `docs/try-mock.es.md`, so the before-and-after comparison of step 5 can be practised on the simulated car first. It repeats that the exercise clears codes on the simulated car only and that nothing should be cleared during the visit (documentation only; the Spanish has not been reviewed by a native speaker)
+
 - Spanish index: the description of the mock guide in `docs/README.es.md` now also mentions comparing two reports and practising a note for the workshop, which `docs/try-mock.es.md` already covers (documentation only; the Spanish has not been reviewed by a native speaker)
 
 - Tests: `test/prompts.mjs` now checks that the prompt tables in `README.md` and `README.ja.md` list exactly the prompts the server registers, so the tables cannot drift from the code unnoticed (no behaviour change)
