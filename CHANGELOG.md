@@ -79,6 +79,8 @@ In short, for the `read_diagnostic_report` entries that follow: with the default
 
 ### Documentation
 
+- Roadmap (English and Japanese): under "Available today", one paragraph now says that the related sensors `read_diagnostic_report` reads for certain codes (`added_for_codes`) are on the `main` branch and not yet in a release, with a link to the table in the README. Documentation only; the roadmap items and the behaviour are unchanged.
+
 - README (English and Japanese): the description of the sensors that `read_diagnostic_report` adds for certain codes (`added_for_codes`) is now a table (code present, sensors added, what to keep in mind) instead of one long paragraph. The content is the same: the same code ranges, sensors and cautions, and the note that sensors chosen with `pids` are read exactly as asked. The tool description and the behaviour are unchanged.
 
 - [Try vehicle diagnostics without a car](./docs/try-mock.md) (EN/JA): the `evap` row of the per-scenario table now says that, because of the EVAP code, the diagnostic report with the default sensors also reads `evap_purge` and `evap_vapor_pressure` and lists them under `added_for_codes`. Wording only; checked against the mock vehicle and the existing scenario test, not with an MCP client or a real car. The Spanish quick start has no per-scenario table and is unchanged.
