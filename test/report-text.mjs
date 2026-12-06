@@ -240,6 +240,20 @@ test('sensors added because of a fuel pressure code are explained without a verd
   assert.match(ja, /- あわせて要求しましたが、車から応答がありませんでした（多くの車は報告しません）：燃圧（ゲージ圧）、燃料レール圧（絶対圧）。/);
 });
 
+test('sensors added because of a throttle position sensor code are explained without a verdict on the sensor', async t => {
+  const { report } = await session(t, 'healthy');
+  const data = await report();
+  const live = data.sections.read_live_data.data;
+  live.live_data.accelerator_pedal = { value: 14.5, unit: '%' };
+  live.added_for_codes = { codes: ['P0121'], sensors: ['accelerator_pedal'], not_answered: ['throttle_b'], note: 'x' };
+  const en = renderReport(data, 'en');
+  assert.match(en, /- Read in addition to the usual sensors because of P0121: Accelerator pedal position D\. Set these beside the throttle position; which of them a car answers differs, and one reading does not show whether a sensor, the wiring or the throttle body is faulty\. Do not operate the pedal to check while the car is moving\.\n- Also asked for, but the car did not answer \(many cars do not report it\): Absolute throttle position B\.\n/);
+  assert.doesNotMatch(en, /leak\.|misfires|catalyst is good|thermostat|air flow sensor|oxygen sensor does not|EGR valve|Fuel lines/);
+  const ja = renderReport(data, 'ja');
+  assert.match(ja, /- P0121 があるため、通常の項目に加えて読み取りました：アクセル開度（D）。スロットル開度と見比べるための値です。どの値に応答するかは車によって異なります。1回の値だけではセンサー・配線・スロットルボディの良否は判断できません。走行中にペダルを操作して確かめないでください。/);
+  assert.match(ja, /- あわせて要求しましたが、車から応答がありませんでした（多くの車は報告しません）：スロットル開度（B）。/);
+});
+
 test('language names map to en or ja', () => {
   for (const value of ['ja', 'JA', 'Japanese', '日本語']) assert.equal(reportLanguage(value), 'ja');
   for (const value of [undefined, '', 'English', 'Español', '中文']) assert.equal(reportLanguage(value), 'en');
