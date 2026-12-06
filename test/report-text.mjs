@@ -212,6 +212,20 @@ test('a sensor added because of an oxygen sensor code is explained without a ver
   assert.match(renderReport(data, 'ja'), /- P0151 があるため、通常の項目に加えて読み取りました：O2センサー電圧（バンク2 センサー1、PID 16）。O2センサーの1回の値だけでは、センサーの良否は判断できません。ヒーター回路のコードは電圧からは分かりません。/);
 });
 
+test('sensors added because of an EGR code are explained without a verdict on the valve', async t => {
+  const { report } = await session(t, 'healthy');
+  const data = await report();
+  const live = data.sections.read_live_data.data;
+  live.live_data.commanded_egr = { value: 0, unit: '%' };
+  live.added_for_codes = { codes: ['P0401'], sensors: ['commanded_egr'], not_answered: ['egr_error'], note: 'x' };
+  const en = renderReport(data, 'en');
+  assert.match(en, /- Read in addition to the usual sensors because of P0401: Commanded EGR\. The commanded value is often 0 % with the engine idling or off; one reading does not show whether the EGR valve is faulty\.\n- Also asked for, but the car did not answer \(many cars do not report it\): EGR error \(difference between commanded and actual EGR\)\.\n/);
+  assert.doesNotMatch(en, /leak\.|misfires|catalyst is good|thermostat|air flow sensor|oxygen sensor does not/);
+  const ja = renderReport(data, 'ja');
+  assert.match(ja, /- P0401 があるため、通常の項目に加えて読み取りました：EGR指令値。アイドリング中やエンジン停止中は指令値が0%のことが多くあります。1回の値だけではEGRバルブの良否は判断できません。/);
+  assert.match(ja, /- あわせて要求しましたが、車から応答がありませんでした（多くの車は報告しません）：EGR誤差（指令値と実際の差）。/);
+});
+
 test('language names map to en or ja', () => {
   for (const value of ['ja', 'JA', 'Japanese', '日本語']) assert.equal(reportLanguage(value), 'ja');
   for (const value of [undefined, '', 'English', 'Español', '中文']) assert.equal(reportLanguage(value), 'en');

@@ -34,6 +34,9 @@ const AIRFLOW_CODE = /^P010[0-4]$/;
 /** The oxygen sensor circuit and heater codes of bank 1 (P0130-P0141) and bank 2 (P0150-P0161) add the voltage of that sensor (one of ADDED_BANK1_O2 or ADDED_BANK2_O2). */
 const O2_SENSOR_CODE = /^P01(?:3[0-9]|4[01])$/;
 const O2_SENSOR_BANK2_CODE = /^P01(?:5[0-9]|6[01])$/;
+/** The exhaust gas recirculation (EGR) codes add the commanded EGR and the EGR error. */
+const ADDED_EGR = ["commanded_egr", "egr_error"];
+const EGR_CODE = /^P040[0-9]$/;
 const ISO_TIME = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})(?::\d{2}(?:\.\d+)?)?Z$/;
 
 const MONITORS: Record<string, { en: string; ja: string }> = {
@@ -154,6 +157,7 @@ const T = {
     cautionWarmup: " Set these beside the coolant temperature: a low value is expected shortly after a cold start, and one reading does not show whether the thermostat is faulty.",
     cautionAirflow: " Set these beside the mass air flow reading; one reading does not show whether the air flow sensor is faulty.",
     cautionO2Sensor: " One reading of an oxygen sensor does not show whether the sensor is faulty, and a heater circuit code cannot be judged from the voltage.",
+    cautionEgr: " The commanded value is often 0 % with the engine idling or off; one reading does not show whether the EGR valve is faulty.",
     addedSilent: (codes: string, sensors: string, some: boolean) =>
       some
         ? `- Also asked for, but the car did not answer (many cars do not report it): ${sensors}.`
@@ -198,6 +202,7 @@ const T = {
     cautionWarmup: "水温と見比べるための値です。冷えた状態で始動した直後は水温が低くて正常で、1回の値だけではサーモスタットの良否は判断できません。",
     cautionAirflow: "吸入空気量と見比べるための値です。1回の値だけではエアフローセンサーの良否は判断できません。",
     cautionO2Sensor: "O2センサーの1回の値だけでは、センサーの良否は判断できません。ヒーター回路のコードは電圧からは分かりません。",
+    cautionEgr: "アイドリング中やエンジン停止中は指令値が0%のことが多くあります。1回の値だけではEGRバルブの良否は判断できません。",
     addedSilent: (codes: string, sensors: string, some: boolean) =>
       some
         ? `- あわせて要求しましたが、車から応答がありませんでした（多くの車は報告しません）：${sensors}。`
@@ -372,7 +377,8 @@ function addedForCodes(added: unknown, lang: ReportLanguage): string[] {
     ((names.some(name => ADDED_BANK1_O2.includes(name)) && codes.some(code => O2_SENSOR_CODE.test(code))) ||
     (names.some(name => ADDED_BANK2_O2.includes(name)) && codes.some(code => O2_SENSOR_BANK2_CODE.test(code)))
       ? t.cautionO2Sensor
-      : "");
+      : "") +
+    (names.some(name => ADDED_EGR.includes(name)) && codes.some(code => EGR_CODE.test(code)) ? t.cautionEgr : "");
   const silent = labels(added.not_answered);
   if (read.length === 0 && silent.length === 0) return [];
   const out = [""];
