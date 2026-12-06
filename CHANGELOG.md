@@ -79,6 +79,8 @@ In short, for the `read_diagnostic_report` entries that follow: with the default
 
 ### Documentation
 
+- [Connection troubleshooting](./docs/troubleshooting.md) (EN/JA): under "The adapter answers, but the vehicle does not", one item now says that sensors under `not_answered` in a diagnostic report's `added_for_codes` are not an error or a sign of a fault (the report asked for them because of a code and the car did not answer), that their absence does not confirm or rule out anything, and that this is on the `main` branch and not yet in a release. Documentation only; the behaviour is unchanged.
+
 - Roadmap (English and Japanese): under "Available today", one paragraph now says that the related sensors `read_diagnostic_report` reads for certain codes (`added_for_codes`) are on the `main` branch and not yet in a release, with a link to the table in the README. Documentation only; the roadmap items and the behaviour are unchanged.
 
 - README (English and Japanese): the description of the sensors that `read_diagnostic_report` adds for certain codes (`added_for_codes`) is now a table (code present, sensors added, what to keep in mind) instead of one long paragraph. The content is the same: the same code ranges, sensors and cautions, and the note that sensors chosen with `pids` are read exactly as asked. The tool description and the behaviour are unchanged.
