@@ -69,6 +69,14 @@ El vehículo simulado también es un lugar seguro para ver cómo se lee una comp
 
 Con el escenario por defecto, `compare_diagnostic_reports` muestra que el P0420 ha desaparecido, que el testigo está apagado y que los monitores de preparación vuelven a estar incompletos. Así se ve un borrado reciente de códigos, no una reparación. Aquí el borrado solo cambia el vehículo simulado. En un coche real, el borrado de códigos está desactivado salvo que lo actives, y borrar elimina los datos congelados (freeze frame) y reinicia los monitores de preparación. Para comparar informes de un coche real en días distintos, consulta «See what changed» en [One-call evidence report](../README.md#one-call-evidence-report) (en inglés).
 
+### Practicar una nota para el taller
+
+El vehículo simulado también sirve para ver cómo es una nota para el taller antes de necesitarla. Usa el prompt guiado `workshop_handover` (en Claude Code: `/mcp__obd2__workshop_handover`; puedes añadir los síntomas y el idioma de la respuesta) o pídelo con tus propias palabras:
+
+«Prepara una nota para el taller con los datos del vehículo simulado. Muestra el informe con formato sin cambios y después una nota breve de presentación. Mantén el freeze frame separado de las lecturas en vivo y no añadas un diagnóstico.»
+
+El prompt le pide a Claude que recoja un informe de diagnóstico (`read_diagnostic_report`), muestre la versión legible (`format_diagnostic_report`) y añada una nota breve con preguntas para el taller. No pide el VIN ni borra códigos. El informe con formato solo existe en inglés o en japonés; la nota breve sí puede ir en español si lo pides. La redacción de la nota varía y aquí todo describe el vehículo simulado. Con un coche real, lee la nota antes de compartirla: el texto de error del adaptador puede contener datos del dispositivo. Este ejemplo no se ha ejecutado en un cliente MCP.
+
 ## Seguridad
 
 - Por defecto el servidor solo lee. No hay ninguna herramienta para enviar comandos arbitrarios al vehículo.
