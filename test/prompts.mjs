@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { readFileSync } from 'node:fs';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { Elm327 } from '../dist/elm327.js';
@@ -123,5 +124,26 @@ test('after_repair_check compares with a report from before the repair and treat
     assert.match(body, /Write your reply in 日本語\./);
     const bare = text(await client.getPrompt({ name: 'after_repair_check', arguments: {} }));
     assert.match(bare, /Ask which code or problem the repair was for/);
+  });
+});
+
+function promptTableNames(file, heading) {
+  const readme = readFileSync(new URL(`../${file}`, import.meta.url), 'utf8');
+  const start = readme.indexOf(`\n## ${heading}`);
+  assert.notEqual(start, -1, `${file} has a "${heading}" section`);
+  const rest = readme.slice(start + 1);
+  const next = rest.indexOf('\n## ', 1);
+  const section = next === -1 ? rest : rest.slice(0, next);
+  return [...section.matchAll(/^\| `([a-z_]+)` \|/gm)].map(match => match[1]);
+}
+
+test('README prompt tables (EN/JA) list exactly the registered prompts', async () => {
+  await withClient(async client => {
+    const registered = (await client.listPrompts()).prompts.map(p => p.name).sort();
+    for (const [file, heading] of [['README.md', 'Guided prompts'], ['README.ja.md', 'ガイド付きプロンプト']]) {
+      const listed = promptTableNames(file, heading);
+      assert.equal(new Set(listed).size, listed.length, `${file} lists each prompt once`);
+      assert.deepEqual([...listed].sort(), registered, `${file} prompt table matches the registered prompts`);
+    }
   });
 });
