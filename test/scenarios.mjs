@@ -545,6 +545,50 @@ test('report adds the commanded EGR and the EGR error when an exhaust gas recirc
   }
 });
 
+test('report adds the fuel pressure values the car answers when a fuel pressure code is present', async () => {
+  for (const [pending, patch, sensors, notAnswered] of [
+    // Pending codes (mode 07): P0087. Canned answers so the test does not depend on what the mock car reports: PID 0A 300 kPa, PID 23 5000 kPa, PID 59 silent.
+    ['P0087', command => ({ '07': '47 01 00 87\r', '010A': '41 0A 64\r', '0123': '41 23 01 F4\r', '0159': 'NO DATA\r' })[command], ['fuel_pressure', 'fuel_rail_pressure'], ['fuel_rail_abs_pressure']],
+    // P0191, a fuel rail pressure sensor circuit code, on a car that answers only the absolute rail pressure.
+    ['P0191', command => ({ '07': '47 01 01 91\r', '010A': 'NO DATA\r', '0123': 'NO DATA\r', '0159': '41 59 01 F4\r' })[command], ['fuel_rail_abs_pressure'], ['fuel_pressure', 'fuel_rail_pressure']],
+    // A car that reports none of the three.
+    ['P0094', command => ({ '07': '47 01 00 94\r', '010A': 'NO DATA\r', '0123': 'NO DATA\r', '0159': 'NO DATA\r' })[command], [], ['fuel_pressure', 'fuel_rail_pressure', 'fuel_rail_abs_pressure']],
+  ]) {
+    const mock = new MockTransport('healthy');
+    const transport = {
+      describe: () => mock.describe(),
+      open: () => mock.open(),
+      close: () => mock.close(),
+      sendRaw: async command => patch(command) ?? mock.sendRaw(command),
+    };
+    const server = buildServer(new Elm327(transport), true);
+    const client = new Client({ name: 'scenario-test', version: '1' });
+    const [a, b] = InMemoryTransport.createLinkedPair();
+    await Promise.all([server.connect(b), client.connect(a)]);
+    try {
+      const report = await call(client, 'read_diagnostic_report');
+      assert.deepEqual(report.sections.read_dtcs.data.pending_dtcs, [pending]);
+      const section = report.sections.read_live_data;
+      assert.equal(section.is_error, false);
+      const live = section.data;
+      assert.deepEqual(live.added_for_codes.codes, [pending]);
+      assert.deepEqual(live.added_for_codes.sensors, sensors);
+      assert.deepEqual(live.added_for_codes.not_answered, notAnswered);
+      for (const name of ['fuel_pressure', 'fuel_rail_pressure', 'fuel_rail_abs_pressure']) assert.equal(name in live.live_data, sensors.includes(name), name);
+      if (sensors.includes('fuel_pressure')) assert.deepEqual(live.live_data.fuel_pressure, { value: 300, unit: 'kPa' });
+      if (sensors.includes('fuel_rail_pressure')) assert.deepEqual(live.live_data.fuel_rail_pressure, { value: 5000, unit: 'kPa' });
+      if (sensors.includes('fuel_rail_abs_pressure')) assert.deepEqual(live.live_data.fuel_rail_abs_pressure, { value: 5000, unit: 'kPa' });
+      assert.equal(live.live_data.rpm.unit, 'rpm', 'the default sensors are still read');
+      assert.match(live.added_for_codes.note, /because a fuel pressure code is present\. .*does not show whether the pump, the regulator or the pressure sensor is faulty\. Fuel lines stay under pressure: do not loosen them to check\./);
+      assert.doesNotMatch(live.added_for_codes.note, /leak|misfire|fuel trims|catalyst|thermostat|air flow|oxygen sensor|EGR/);
+      // Sensors chosen by the caller are read exactly as asked.
+      const chosen = (await call(client, 'read_diagnostic_report', { pids: ['rpm'] })).sections.read_live_data.data;
+      assert.deepEqual(Object.keys(chosen.live_data), ['rpm']);
+      assert.equal('added_for_codes' in chosen, false);
+    } finally { await client.close(); await server.close(); }
+  }
+});
+
 test('a bank 2 oxygen sensor code adds the voltage of that sensor, named for the oxygen sensor layout', async () => {
   for (const [label, pending, patch, sensors, notAnswered, check] of [
     // P0151, sensor 1 of bank 2. The simulated two-bank engine lists its oxygen sensors with PID 13.

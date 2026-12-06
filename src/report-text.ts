@@ -37,6 +37,9 @@ const O2_SENSOR_BANK2_CODE = /^P01(?:5[0-9]|6[01])$/;
 /** The exhaust gas recirculation (EGR) codes add the commanded EGR and the EGR error. */
 const ADDED_EGR = ["commanded_egr", "egr_error"];
 const EGR_CODE = /^P040[0-9]$/;
+/** The fuel pressure codes (P0087-P0094) and the fuel rail pressure sensor circuit codes (P0190-P0194) add the fuel pressure values. */
+const ADDED_FUEL_PRESSURE = ["fuel_pressure", "fuel_rail_pressure", "fuel_rail_abs_pressure"];
+const FUEL_PRESSURE_CODE = /^P0(?:08[7-9]|09[0-4]|19[0-4])$/;
 const ISO_TIME = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})(?::\d{2}(?:\.\d+)?)?Z$/;
 
 const MONITORS: Record<string, { en: string; ja: string }> = {
@@ -158,6 +161,7 @@ const T = {
     cautionAirflow: " Set these beside the mass air flow reading; one reading does not show whether the air flow sensor is faulty.",
     cautionO2Sensor: " One reading of an oxygen sensor does not show whether the sensor is faulty, and a heater circuit code cannot be judged from the voltage.",
     cautionEgr: " The commanded value is often 0 % with the engine idling or off; one reading does not show whether the EGR valve is faulty.",
+    cautionFuelPressure: " Which of these a car answers differs, and the value depends on engine load and on the type of fuel system; one reading does not show whether the pump, the regulator or the pressure sensor is faulty. Fuel lines stay under pressure: do not loosen them to check.",
     addedSilent: (codes: string, sensors: string, some: boolean) =>
       some
         ? `- Also asked for, but the car did not answer (many cars do not report it): ${sensors}.`
@@ -203,6 +207,7 @@ const T = {
     cautionAirflow: "吸入空気量と見比べるための値です。1回の値だけではエアフローセンサーの良否は判断できません。",
     cautionO2Sensor: "O2センサーの1回の値だけでは、センサーの良否は判断できません。ヒーター回路のコードは電圧からは分かりません。",
     cautionEgr: "アイドリング中やエンジン停止中は指令値が0%のことが多くあります。1回の値だけではEGRバルブの良否は判断できません。",
+    cautionFuelPressure: "どの値に応答するかは車によって異なり、値はエンジン負荷や燃料系統の方式で変わります。1回の値だけでは燃料ポンプ・レギュレーター・圧力センサーの良否は判断できません。燃料配管には圧力がかかっているため、確認のために緩めないでください。",
     addedSilent: (codes: string, sensors: string, some: boolean) =>
       some
         ? `- あわせて要求しましたが、車から応答がありませんでした（多くの車は報告しません）：${sensors}。`
@@ -378,7 +383,8 @@ function addedForCodes(added: unknown, lang: ReportLanguage): string[] {
     (names.some(name => ADDED_BANK2_O2.includes(name)) && codes.some(code => O2_SENSOR_BANK2_CODE.test(code)))
       ? t.cautionO2Sensor
       : "") +
-    (names.some(name => ADDED_EGR.includes(name)) && codes.some(code => EGR_CODE.test(code)) ? t.cautionEgr : "");
+    (names.some(name => ADDED_EGR.includes(name)) && codes.some(code => EGR_CODE.test(code)) ? t.cautionEgr : "") +
+    (names.some(name => ADDED_FUEL_PRESSURE.includes(name)) && codes.some(code => FUEL_PRESSURE_CODE.test(code)) ? t.cautionFuelPressure : "");
   const silent = labels(added.not_answered);
   if (read.length === 0 && silent.length === 0) return [];
   const out = [""];

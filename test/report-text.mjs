@@ -226,6 +226,20 @@ test('sensors added because of an EGR code are explained without a verdict on th
   assert.match(ja, /- あわせて要求しましたが、車から応答がありませんでした（多くの車は報告しません）：EGR誤差（指令値と実際の差）。/);
 });
 
+test('sensors added because of a fuel pressure code are explained without a verdict on the pump', async t => {
+  const { report } = await session(t, 'healthy');
+  const data = await report();
+  const live = data.sections.read_live_data.data;
+  live.live_data.fuel_rail_pressure = { value: 5000, unit: 'kPa' };
+  live.added_for_codes = { codes: ['P0087'], sensors: ['fuel_rail_pressure'], not_answered: ['fuel_pressure', 'fuel_rail_abs_pressure'], note: 'x' };
+  const en = renderReport(data, 'en');
+  assert.match(en, /- Read in addition to the usual sensors because of P0087: Fuel rail pressure \(gauge\)\. Which of these a car answers differs, and the value depends on engine load and on the type of fuel system; one reading does not show whether the pump, the regulator or the pressure sensor is faulty\. Fuel lines stay under pressure: do not loosen them to check\.\n- Also asked for, but the car did not answer \(many cars do not report it\): Fuel pressure \(gauge\), Fuel rail absolute pressure\.\n/);
+  assert.doesNotMatch(en, /leak\.|misfires|catalyst is good|thermostat|air flow sensor|oxygen sensor does not|EGR valve/);
+  const ja = renderReport(data, 'ja');
+  assert.match(ja, /- P0087 があるため、通常の項目に加えて読み取りました：燃料レール圧（ゲージ圧）。どの値に応答するかは車によって異なり、値はエンジン負荷や燃料系統の方式で変わります。1回の値だけでは燃料ポンプ・レギュレーター・圧力センサーの良否は判断できません。燃料配管には圧力がかかっているため、確認のために緩めないでください。/);
+  assert.match(ja, /- あわせて要求しましたが、車から応答がありませんでした（多くの車は報告しません）：燃圧（ゲージ圧）、燃料レール圧（絶対圧）。/);
+});
+
 test('language names map to en or ja', () => {
   for (const value of ['ja', 'JA', 'Japanese', '日本語']) assert.equal(reportLanguage(value), 'ja');
   for (const value of [undefined, '', 'English', 'Español', '中文']) assert.equal(reportLanguage(value), 'en');
