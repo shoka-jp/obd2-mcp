@@ -79,6 +79,8 @@ In short, for the `read_diagnostic_report` entries that follow: with the default
 
 ### Documentation
 
+- Spanish car-free quick start (docs/try-mock.es.md): new section "Practicar una nota para el taller" with one request to try the `workshop_handover` prompt on the simulated car and what the prompt asks for, following the English and Japanese section below. It says that the formatted report is in English or Japanese only. No output is shown. Documentation only; the prompt and the behaviour are unchanged. The request was not run in an MCP client, and the Spanish has not been reviewed by a native speaker.
+
 - Car-free walkthrough (docs/try-mock.md, English and Japanese): new section "Practise a note for a workshop" with one request to try the `workshop_handover` prompt on the simulated car, and what the prompt asks for. No output is shown. Documentation only; the prompt and the behaviour are unchanged. The request was not run in an MCP client.
 
 - Roadmap (English and Japanese): the proposal to explore oxygen-sensor sampling now says that it is not available yet and that it is separate from the single oxygen sensor voltage reading the diagnostic report adds for a catalyst efficiency code (on `main`, not yet in a release) and from `watch_live_data` (at most one reading a second for up to 30 seconds). Documentation only; the roadmap items and the behaviour are unchanged.
