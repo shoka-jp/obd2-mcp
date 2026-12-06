@@ -1,6 +1,6 @@
 # Reported setups / 動作報告のあった環境
 
-[English](#english) | [日本語](#日本語)
+[English](#english) | [日本語](#日本語) | [Español](./compatibility.es.md)
 
 ## English
 
