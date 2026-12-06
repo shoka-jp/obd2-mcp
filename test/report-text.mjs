@@ -317,9 +317,18 @@ test('bank 2 fuel trims added because of a lean code are explained as a comparis
   const { report } = await session(t, 'lean');
   const data = await report();
   const en = renderReport(data, 'en');
-  assert.match(en, /- Read in addition to the usual sensors because of P0171: Short term fuel trim, bank 2, Long term fuel trim, bank 2\. Compare the bank 2 fuel trims with bank 1; the comparison does not identify the cause\.\n/);
+  assert.match(en, /- Read in addition to the usual sensors because of P0171: Short term fuel trim, bank 2, Long term fuel trim, bank 2, Wide-range O2 sensor bank 1 sensor 1 measured air-fuel equivalence ratio \(lambda\), from PID 24\. Compare the bank 2 fuel trims with bank 1; the comparison does not identify the cause\. The engine control holds the measured lambda close to 1 while it can correct the mixture, so a value near 1 does not rule out a problem; one reading does not show whether the sensor is faulty or what the cause is\.\n/);
+  // The simulated car has a wide-range upstream sensor that answers PID 24, not PID 34.
+  assert.match(en, /- Also asked for, but the car did not answer \(many cars do not report it\): Wide-range O2 sensor bank 1 sensor 1 measured air-fuel equivalence ratio \(lambda\), from PID 34/);
   assert.doesNotMatch(en, /leak\.|which cylinder misfires/);
-  assert.match(renderReport(data, 'ja'), /- P0171 があるため、通常の項目に加えて読み取りました：短期燃料補正（バンク2）、長期燃料補正（バンク2）。バンク2の燃料補正はバンク1と見比べるためのもので、比べても原因は特定できません。/);
+  assert.match(renderReport(data, 'ja'), /- P0171 があるため、通常の項目に加えて読み取りました：短期燃料補正（バンク2）、長期燃料補正（バンク2）、広域O2センサーの実測空燃比（λ、バンク1 センサー1、PID 24）。バンク2の燃料補正はバンク1と見比べるためのもので、比べても原因は特定できません。混合気を補正できている間、エンジン制御は実測空燃比（λ）を1付近に保ちます。そのため1に近い値でも問題がないとは言えません。1回の値だけではセンサーの良否や原因は判断できません。/);
+  // A car with a switching sensor answers neither lambda PID: no caution about a value that was not read.
+  const live = data.sections.read_live_data.data;
+  delete live.live_data.o2_b1s1_lambda;
+  live.added_for_codes = { codes: ['P0171'], sensors: ['stft_b2', 'ltft_b2'], not_answered: ['o2_b1s1_lambda', 'o2_b1s1_lambda_pid34'], note: 'x' };
+  const switching = renderReport(data, 'en');
+  assert.match(switching, /the comparison does not identify the cause\.\n/);
+  assert.doesNotMatch(switching, /close to 1/);
 });
 
 test('bank 2 fuel trims added because of a misfire code are explained without the leak sentence', async t => {

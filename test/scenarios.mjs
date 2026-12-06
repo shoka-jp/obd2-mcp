@@ -421,12 +421,16 @@ test('a wide-range upstream sensor is left out, and a bank 2 catalyst code on a 
 
 test('report adds the voltage of a bank 1 oxygen sensor when a code for that sensor is present', async () => {
   for (const [patch, code, sensors, notAnswered] of [
-    // Pending codes (mode 07): P0131, sensor 1.
-    [command => (command === '07' ? '47 01 01 31\r' : undefined), 'P0131', ['o2_b1s1_voltage'], []],
-    // P0141, the heater circuit of sensor 2.
+    // Pending codes (mode 07): P0131, sensor 1. The simulated car has a switching sensor: it answers the voltage (PID 14), not the measured lambda (PID 24 or 34).
+    [command => (command === '07' ? '47 01 01 31\r' : undefined), 'P0131', ['o2_b1s1_voltage'], ['o2_b1s1_lambda', 'o2_b1s1_lambda_pid34']],
+    // P0141, the heater circuit of sensor 2: the lambda of sensor 1 is not asked for.
     [command => (command === '07' ? '47 01 01 41\r' : undefined), 'P0141', ['o2_b1s2_voltage'], []],
-    // A car whose upstream sensor is a wide-range one (PID 14 does not answer).
-    [command => (command === '07' ? '47 01 01 31\r' : command === '0114' ? 'NO DATA\r' : undefined), 'P0131', [], ['o2_b1s1_voltage']],
+    // A car whose upstream sensor is a wide-range one: PID 14 does not answer, PID 24 answers lambda 1 (canned answer).
+    [command => ({ '07': '47 01 01 31\r', '0114': 'NO DATA\r', '0124': '41 24 80 00 30 00\r' })[command], 'P0131', ['o2_b1s1_lambda'], ['o2_b1s1_voltage', 'o2_b1s1_lambda_pid34']],
+    // The same car reporting sensor current instead: PID 34 answers, PID 24 does not.
+    [command => ({ '07': '47 01 01 35\r', '0114': 'NO DATA\r', '0134': '41 34 80 00 80 00\r' })[command], 'P0135', ['o2_b1s1_lambda_pid34'], ['o2_b1s1_voltage', 'o2_b1s1_lambda']],
+    // A car that answers none of them.
+    [command => (command === '07' ? '47 01 01 31\r' : command === '0114' ? 'NO DATA\r' : undefined), 'P0131', [], ['o2_b1s1_voltage', 'o2_b1s1_lambda', 'o2_b1s1_lambda_pid34']],
   ]) {
     const mock = new MockTransport('healthy');
     const transport = {
@@ -449,7 +453,13 @@ test('report adds the voltage of a bank 1 oxygen sensor when a code for that sen
       assert.deepEqual(live.added_for_codes.sensors, sensors);
       assert.deepEqual(live.added_for_codes.not_answered, notAnswered);
       for (const name of ['o2_b1s1_voltage', 'o2_b1s2_voltage']) assert.equal(name in live.live_data, sensors.includes(name), name);
-      for (const name of sensors) assert.equal(live.live_data[name].unit, 'V');
+      for (const name of sensors) {
+        if (name.includes('lambda')) assert.deepEqual(live.live_data[name], { value: 1, unit: 'lambda' });
+        else assert.equal(live.live_data[name].unit, 'V');
+      }
+      for (const name of ['o2_b1s1_lambda', 'o2_b1s1_lambda_pid34']) assert.equal(name in live.live_data, sensors.includes(name), name);
+      // Only the sensor 1 codes ask for the measured lambda, and say that a value near 1 does not rule out a problem.
+      assert.equal(/near 1 does not rule out a problem/.test(live.added_for_codes.note), code !== 'P0141', code);
       assert.equal(live.live_data.rpm.unit, 'rpm', 'the default sensors are still read');
       assert.match(live.added_for_codes.note, /because a bank 1 sensor [12] oxygen sensor code is present\. .*does not show whether the sensor is faulty, .*heater circuit code \(P01(?:35|41)\) cannot be judged from the voltage/);
       assert.doesNotMatch(live.added_for_codes.note, /leak|misfire|fuel trims|catalyst is good|thermostat|air flow/);
@@ -791,9 +801,13 @@ test('report adds the bank 2 fuel trims when a lean or rich mixture code is pres
     assert.equal(live.live_data.ltft_b2.unit, '%');
     assert.equal(live.live_data.stft_b1.unit, '%', 'the default sensors are still read');
     assert.deepEqual(live.added_for_codes.codes, ['P0171']);
-    assert.deepEqual(live.added_for_codes.sensors, ['stft_b2', 'ltft_b2']);
-    assert.deepEqual(live.added_for_codes.not_answered, []);
+    // The simulated lean car has a wide-range upstream sensor: it answers the measured lambda with PID 24, not PID 34.
+    assert.deepEqual(live.added_for_codes.sensors, ['stft_b2', 'ltft_b2', 'o2_b1s1_lambda']);
+    assert.deepEqual(live.added_for_codes.not_answered, ['o2_b1s1_lambda_pid34']);
+    assert.equal(live.live_data.o2_b1s1_lambda.unit, 'lambda');
+    assert.equal('o2_b1s1_lambda_pid34' in live.live_data, false);
     assert.match(live.added_for_codes.note, /because a lean or rich mixture code is present\. Bank 2 fuel trims are read to compare with bank 1; the comparison does not identify the cause/);
+    assert.match(live.added_for_codes.note, /a value near 1 does not rule out a problem, and one reading does not show whether the sensor is faulty or what the cause is\./);
     assert.doesNotMatch(live.added_for_codes.note, /leak|misfire/);
     const chosen = (await call(client, 'read_diagnostic_report', { pids: ['rpm'] })).sections.read_live_data.data;
     assert.deepEqual(Object.keys(chosen.live_data), ['rpm']);

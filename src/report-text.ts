@@ -34,6 +34,9 @@ const AIRFLOW_CODE = /^P010[0-4]$/;
 /** The oxygen sensor circuit and heater codes of bank 1 (P0130-P0141) and bank 2 (P0150-P0161) add the voltage of that sensor (one of ADDED_BANK1_O2 or ADDED_BANK2_O2). */
 const O2_SENSOR_CODE = /^P01(?:3[0-9]|4[01])$/;
 const O2_SENSOR_BANK2_CODE = /^P01(?:5[0-9]|6[01])$/;
+/** The bank 1 mixture codes (P0171, P0172) and the bank 1 sensor 1 codes (P0130-P0135) add the measured lambda of a wide-range upstream sensor. */
+const ADDED_WIDE_RANGE = ["o2_b1s1_lambda", "o2_b1s1_lambda_pid34"];
+const WIDE_RANGE_CODE = /^P01(?:3[0-5]|7[12])$/;
 /** The exhaust gas recirculation (EGR) codes add the commanded EGR and the EGR error. */
 const ADDED_EGR = ["commanded_egr", "egr_error"];
 const EGR_CODE = /^P040[0-9]$/;
@@ -169,6 +172,7 @@ const T = {
     cautionEgr: " The commanded value is often 0 % with the engine idling or off; one reading does not show whether the EGR valve is faulty.",
     cautionFuelPressure: " Which of these a car answers differs, and the value depends on engine load and on the type of fuel system; one reading does not show whether the pump, the regulator or the pressure sensor is faulty. Fuel lines stay under pressure: do not loosen them to check.",
     cautionThrottle: " Set these beside the throttle position; which of them a car answers differs, and one reading does not show whether a sensor, the wiring or the throttle body is faulty. Do not operate the pedal to check while the car is moving.",
+    cautionWideRange: " The engine control holds the measured lambda close to 1 while it can correct the mixture, so a value near 1 does not rule out a problem; one reading does not show whether the sensor is faulty or what the cause is.",
     cautionIntakeTemp: " Set this beside the intake air temperature: with a cold engine that has not run for some hours the two are usually close, and the intake air reads higher once the engine bay is warm; one reading does not show whether the intake air temperature sensor or its wiring is faulty.",
     addedSilent: (codes: string, sensors: string, some: boolean) =>
       some
@@ -217,6 +221,7 @@ const T = {
     cautionEgr: "アイドリング中やエンジン停止中は指令値が0%のことが多くあります。1回の値だけではEGRバルブの良否は判断できません。",
     cautionFuelPressure: "どの値に応答するかは車によって異なり、値はエンジン負荷や燃料系統の方式で変わります。1回の値だけでは燃料ポンプ・レギュレーター・圧力センサーの良否は判断できません。燃料配管には圧力がかかっているため、確認のために緩めないでください。",
     cautionThrottle: "スロットル開度と見比べるための値です。どの値に応答するかは車によって異なります。1回の値だけではセンサー・配線・スロットルボディの良否は判断できません。走行中にペダルを操作して確かめないでください。",
+    cautionWideRange: "混合気を補正できている間、エンジン制御は実測空燃比（λ）を1付近に保ちます。そのため1に近い値でも問題がないとは言えません。1回の値だけではセンサーの良否や原因は判断できません。",
     cautionIntakeTemp: "吸気温と見比べるための値です。数時間止めて冷えたエンジンでは両者が近いのが普通で、エンジンルームが温まると吸気温のほうが高くなります。1回の値だけでは吸気温センサーや配線の良否は判断できません。",
     addedSilent: (codes: string, sensors: string, some: boolean) =>
       some
@@ -396,6 +401,7 @@ function addedForCodes(added: unknown, lang: ReportLanguage): string[] {
     (names.some(name => ADDED_EGR.includes(name)) && codes.some(code => EGR_CODE.test(code)) ? t.cautionEgr : "") +
     (names.some(name => ADDED_FUEL_PRESSURE.includes(name)) && codes.some(code => FUEL_PRESSURE_CODE.test(code)) ? t.cautionFuelPressure : "") +
     (names.some(name => ADDED_THROTTLE.includes(name)) && codes.some(code => THROTTLE_CODE.test(code)) ? t.cautionThrottle : "") +
+    (names.some(name => ADDED_WIDE_RANGE.includes(name)) && codes.some(code => WIDE_RANGE_CODE.test(code)) ? t.cautionWideRange : "") +
     (names.some(name => ADDED_INTAKE_TEMP.includes(name)) && codes.some(code => INTAKE_TEMP_CODE.test(code)) ? t.cautionIntakeTemp : "");
   const silent = labels(added.not_answered);
   if (read.length === 0 && silent.length === 0) return [];
