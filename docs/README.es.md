@@ -8,7 +8,7 @@ La documentación completa está en [inglés](../README.md) y [japonés](../READ
 
 | Guía | Para qué sirve |
 | --- | --- |
-| [Probar el diagnóstico sin coche](./try-mock.es.md) | Ejecutar la demo con el vehículo simulado, configurar Claude Desktop o Claude Code y hacer las primeras preguntas. Empieza por aquí. |
+| [Probar el diagnóstico sin coche](./try-mock.es.md) | Ejecutar la demo con el vehículo simulado, configurar Claude Desktop o Claude Code y hacer las primeras preguntas. También explica cómo comparar dos informes y cómo practicar una nota para el taller. Empieza por aquí. |
 | [Elegir y conectar un adaptador OBD-II](./adapters.es.md) | Qué tipos de adaptador pueden funcionar en un ordenador y cómo indicar la conexión. |
 | [Si la conexión falla](./troubleshooting.es.md) | Los fallos de conexión más habituales y el siguiente paso para cada uno. |
 | [Revisar un coche de segunda mano](./used-car-check.es.md) | Qué puede mostrar una lectura OBD-II al ver un coche usado, y sus límites. |
