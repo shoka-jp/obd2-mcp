@@ -501,6 +501,50 @@ test('report adds the manifold and barometric pressure when a mass air flow sens
   }
 });
 
+test('report adds the commanded EGR and the EGR error when an exhaust gas recirculation code is present', async () => {
+  for (const [patch, sensors, notAnswered] of [
+    // Pending codes (mode 07): P0401. Canned answers for PID 2C (20 %) and 2D (0 %), so the test does not depend on the mock car having EGR.
+    [command => ({ '07': '47 01 04 01\r', '012C': '41 2C 33\r', '012D': '41 2D 80\r' })[command], ['commanded_egr', 'egr_error'], []],
+    // The same car without an EGR error value (PID 2D does not answer).
+    [command => ({ '07': '47 01 04 01\r', '012C': '41 2C 33\r', '012D': 'NO DATA\r' })[command], ['commanded_egr'], ['egr_error']],
+    // A car that reports neither value.
+    [command => ({ '07': '47 01 04 01\r', '012C': 'NO DATA\r', '012D': 'NO DATA\r' })[command], [], ['commanded_egr', 'egr_error']],
+  ]) {
+    const mock = new MockTransport('healthy');
+    const transport = {
+      describe: () => mock.describe(),
+      open: () => mock.open(),
+      close: () => mock.close(),
+      sendRaw: async command => patch(command) ?? mock.sendRaw(command),
+    };
+    const server = buildServer(new Elm327(transport), true);
+    const client = new Client({ name: 'scenario-test', version: '1' });
+    const [a, b] = InMemoryTransport.createLinkedPair();
+    await Promise.all([server.connect(b), client.connect(a)]);
+    try {
+      const report = await call(client, 'read_diagnostic_report');
+      assert.deepEqual(report.sections.read_dtcs.data.pending_dtcs, ['P0401']);
+      const section = report.sections.read_live_data;
+      assert.equal(section.is_error, false);
+      const live = section.data;
+      assert.deepEqual(live.added_for_codes.codes, ['P0401']);
+      assert.deepEqual(live.added_for_codes.sensors, sensors);
+      assert.deepEqual(live.added_for_codes.not_answered, notAnswered);
+      assert.equal('commanded_egr' in live.live_data, sensors.includes('commanded_egr'));
+      assert.equal('egr_error' in live.live_data, sensors.includes('egr_error'));
+      if (sensors.includes('commanded_egr')) assert.deepEqual(live.live_data.commanded_egr, { value: 20, unit: '%' });
+      if (sensors.includes('egr_error')) assert.deepEqual(live.live_data.egr_error, { value: 0, unit: '%' });
+      assert.equal(live.live_data.rpm.unit, 'rpm', 'the default sensors are still read');
+      assert.match(live.added_for_codes.note, /because an exhaust gas recirculation \(EGR\) code is present\. .*does not show whether the EGR valve is faulty/);
+      assert.doesNotMatch(live.added_for_codes.note, /leak|misfire|fuel trims|catalyst|thermostat|air flow|oxygen sensor/);
+      // Sensors chosen by the caller are read exactly as asked.
+      const chosen = (await call(client, 'read_diagnostic_report', { pids: ['rpm'] })).sections.read_live_data.data;
+      assert.deepEqual(Object.keys(chosen.live_data), ['rpm']);
+      assert.equal('added_for_codes' in chosen, false);
+    } finally { await client.close(); await server.close(); }
+  }
+});
+
 test('a bank 2 oxygen sensor code adds the voltage of that sensor, named for the oxygen sensor layout', async () => {
   for (const [label, pending, patch, sensors, notAnswered, check] of [
     // P0151, sensor 1 of bank 2. The simulated two-bank engine lists its oxygen sensors with PID 13.
