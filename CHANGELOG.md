@@ -79,6 +79,8 @@ In short, for the `read_diagnostic_report` entries that follow: with the default
 
 ### Documentation
 
+- Tests: `test/prompts.mjs` now checks that the prompt tables in `README.md` and `README.ja.md` list exactly the prompts the server registers, so the tables cannot drift from the code unnoticed (no behaviour change)
+
 - [Choosing an OBD-II MCP server](./docs/alternatives.md) (EN/JA): add joelcanepa/OBD2-mcp (Python, classic Bluetooth ELM327 through python-obd, simulation mode, stdio or local Streamable HTTP) to the table of other open-source servers, as its README describes it on 2026-12-06. It was not run.
 
 - Spanish car-free quick start (docs/try-mock.es.md): new section "Practicar una nota para el taller" with one request to try the `workshop_handover` prompt on the simulated car and what the prompt asks for, following the English and Japanese section below. It says that the formatted report is in English or Japanese only. No output is shown. Documentation only; the prompt and the behaviour are unchanged. The request was not run in an MCP client, and the Spanish has not been reviewed by a native speaker.
