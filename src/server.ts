@@ -92,7 +92,7 @@ function defaultConnect(connection: string, baud?: number) {
 /**
  * Sensors the default report reads in addition when a related code is present. The code ranges
  * come from widely published code lists: evaporative system P0440-P0459, misfire P0300-P0312, mixture too lean or too rich P0171, P0172,
- * P0174 and P0175, catalyst efficiency of bank 1 P0420-P0424 and of bank 2 P0430-P0434, coolant warm-up and thermostat P0125, P0126 and P0128, mass air flow sensor circuit P0100-P0104, bank 1 oxygen sensor circuit and heater P0130-P0135 (sensor 1) and P0136-P0141 (sensor 2), bank 2 oxygen sensor circuit and heater P0150-P0155 (sensor 1) and P0156-P0161 (sensor 2), exhaust gas recirculation (EGR) P0400-P0409, fuel pressure and fuel rail pressure sensor P0087-P0094 and P0190-P0194, throttle and accelerator pedal position sensor circuits P0120-P0124 and P0220-P0229. Two entries may name the same sensors; each sensor is read once.
+ * P0174 and P0175, catalyst efficiency of bank 1 P0420-P0424 and of bank 2 P0430-P0434, coolant warm-up and thermostat P0125, P0126 and P0128, mass air flow sensor circuit P0100-P0104, bank 1 oxygen sensor circuit and heater P0130-P0135 (sensor 1) and P0136-P0141 (sensor 2), bank 2 oxygen sensor circuit and heater P0150-P0155 (sensor 1) and P0156-P0161 (sensor 2), exhaust gas recirculation (EGR) P0400-P0409, fuel pressure and fuel rail pressure sensor P0087-P0094 and P0190-P0194, throttle and accelerator pedal position sensor circuits P0120-P0124 and P0220-P0229, intake air temperature sensor circuit P0110-P0114. Two entries may name the same sensors; each sensor is read once.
  * pidsByLayout lists sensors whose names depend on how the vehicle numbers its oxygen sensors (PID 13 or 1D): the
  * layout is asked first and only the names for that layout are read; when neither PID answers, none are.
  */
@@ -186,6 +186,12 @@ const REPORT_ADDITIONS = [
     pids: ["relative_throttle", "throttle_b", "accelerator_pedal", "accelerator_pedal_e"],
     because: "a throttle or accelerator pedal position sensor code",
     caution: "The other throttle and accelerator pedal position values a car may report are read (relative_throttle, throttle_b, accelerator_pedal, accelerator_pedal_e) to set beside the throttle position (throttle, among the default sensors); which of them a car answers differs, and one reading does not show whether a sensor, the wiring or the throttle body is faulty. Do not operate the pedal to check while the car is moving.",
+  },
+  {
+    codes: /^P011[0-4]$/,
+    pids: ["ambient_temp"],
+    because: "an intake air temperature sensor circuit code",
+    caution: "The outside air temperature is read to set beside the intake air temperature (intake_air_temp, among the default sensors): with a cold engine that has not run for some hours the two are usually close, and the intake air reads higher once the engine bay is warm. Many cars do not report the outside air temperature, and one reading does not show whether the intake air temperature sensor or its wiring is faulty.",
   },
 ] as const;
 

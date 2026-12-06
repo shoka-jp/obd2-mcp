@@ -43,6 +43,9 @@ const FUEL_PRESSURE_CODE = /^P0(?:08[7-9]|09[0-4]|19[0-4])$/;
 /** The throttle and accelerator pedal position sensor circuit codes (P0120-P0124, P0220-P0229) add the other position values. */
 const ADDED_THROTTLE = ["relative_throttle", "throttle_b", "accelerator_pedal", "accelerator_pedal_e"];
 const THROTTLE_CODE = /^P0(?:12[0-4]|22[0-9])$/;
+/** The intake air temperature sensor circuit codes (P0110-P0114) add the outside air temperature. */
+const ADDED_INTAKE_TEMP = ["ambient_temp"];
+const INTAKE_TEMP_CODE = /^P011[0-4]$/;
 const ISO_TIME = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})(?::\d{2}(?:\.\d+)?)?Z$/;
 
 const MONITORS: Record<string, { en: string; ja: string }> = {
@@ -166,6 +169,7 @@ const T = {
     cautionEgr: " The commanded value is often 0 % with the engine idling or off; one reading does not show whether the EGR valve is faulty.",
     cautionFuelPressure: " Which of these a car answers differs, and the value depends on engine load and on the type of fuel system; one reading does not show whether the pump, the regulator or the pressure sensor is faulty. Fuel lines stay under pressure: do not loosen them to check.",
     cautionThrottle: " Set these beside the throttle position; which of them a car answers differs, and one reading does not show whether a sensor, the wiring or the throttle body is faulty. Do not operate the pedal to check while the car is moving.",
+    cautionIntakeTemp: " Set this beside the intake air temperature: with a cold engine that has not run for some hours the two are usually close, and the intake air reads higher once the engine bay is warm; one reading does not show whether the intake air temperature sensor or its wiring is faulty.",
     addedSilent: (codes: string, sensors: string, some: boolean) =>
       some
         ? `- Also asked for, but the car did not answer (many cars do not report it): ${sensors}.`
@@ -213,6 +217,7 @@ const T = {
     cautionEgr: "アイドリング中やエンジン停止中は指令値が0%のことが多くあります。1回の値だけではEGRバルブの良否は判断できません。",
     cautionFuelPressure: "どの値に応答するかは車によって異なり、値はエンジン負荷や燃料系統の方式で変わります。1回の値だけでは燃料ポンプ・レギュレーター・圧力センサーの良否は判断できません。燃料配管には圧力がかかっているため、確認のために緩めないでください。",
     cautionThrottle: "スロットル開度と見比べるための値です。どの値に応答するかは車によって異なります。1回の値だけではセンサー・配線・スロットルボディの良否は判断できません。走行中にペダルを操作して確かめないでください。",
+    cautionIntakeTemp: "吸気温と見比べるための値です。数時間止めて冷えたエンジンでは両者が近いのが普通で、エンジンルームが温まると吸気温のほうが高くなります。1回の値だけでは吸気温センサーや配線の良否は判断できません。",
     addedSilent: (codes: string, sensors: string, some: boolean) =>
       some
         ? `- あわせて要求しましたが、車から応答がありませんでした（多くの車は報告しません）：${sensors}。`
@@ -390,7 +395,8 @@ function addedForCodes(added: unknown, lang: ReportLanguage): string[] {
       : "") +
     (names.some(name => ADDED_EGR.includes(name)) && codes.some(code => EGR_CODE.test(code)) ? t.cautionEgr : "") +
     (names.some(name => ADDED_FUEL_PRESSURE.includes(name)) && codes.some(code => FUEL_PRESSURE_CODE.test(code)) ? t.cautionFuelPressure : "") +
-    (names.some(name => ADDED_THROTTLE.includes(name)) && codes.some(code => THROTTLE_CODE.test(code)) ? t.cautionThrottle : "");
+    (names.some(name => ADDED_THROTTLE.includes(name)) && codes.some(code => THROTTLE_CODE.test(code)) ? t.cautionThrottle : "") +
+    (names.some(name => ADDED_INTAKE_TEMP.includes(name)) && codes.some(code => INTAKE_TEMP_CODE.test(code)) ? t.cautionIntakeTemp : "");
   const silent = labels(added.not_answered);
   if (read.length === 0 && silent.length === 0) return [];
   const out = [""];
