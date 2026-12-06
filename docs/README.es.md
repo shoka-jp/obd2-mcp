@@ -17,7 +17,7 @@ Para saber cómo razonar a partir de un código o un síntoma (qué comprobar an
 
 ## ¿Lo has probado con un coche real?
 
-La lista de [configuraciones comunicadas por usuarios](./compatibility.md) (en inglés y japonés) todavía está vacía: el proyecto no ha verificado ninguna combinación de adaptador y vehículo, y las pruebas con el vehículo simulado no demuestran que un adaptador o un coche real funcionen. Si lo pruebas, envía un [informe de configuración real](https://github.com/shoka-jp/obd2-mcp/issues/new?template=hardware-report.yml); puedes escribirlo en español, y un resultado parcial o un fallo es tan útil como un éxito. Haz la prueba con el vehículo aparcado en un lugar seguro, usa solo herramientas de lectura (no borres códigos para el informe) y elimina el VIN, la matrícula y los datos personales antes de publicarlo.
+La lista de [configuraciones comunicadas por usuarios](./compatibility.es.md) todavía está vacía: el proyecto no ha verificado ninguna combinación de adaptador y vehículo, y las pruebas con el vehículo simulado no demuestran que un adaptador o un coche real funcionen. Si lo pruebas, envía un [informe de configuración real](https://github.com/shoka-jp/obd2-mcp/issues/new?template=hardware-report.yml); puedes escribirlo en español, y un resultado parcial o un fallo es tan útil como un éxito. Haz la prueba con el vehículo aparcado en un lugar seguro, usa solo herramientas de lectura (no borres códigos para el informe) y elimina el VIN, la matrícula y los datos personales antes de publicarlo.
 
 ## Antes de usarlo
 

@@ -79,6 +79,8 @@ In short, for the `read_diagnostic_report` entries that follow: with the default
 
 ### Documentation
 
+- Reported setups in Spanish (`docs/compatibility.es.md`): a Spanish version of the page that lists adapter and vehicle combinations reported by users. It keeps the statement that the project has not verified any combination and that mock tests and CI do not show that a real adapter or vehicle works, and the list is still empty. The English and Japanese page links to it, and the Spanish index (`docs/README.es.md`) now points to it instead of the English and Japanese page. Documentation only; the Spanish has not been reviewed by a native speaker.
+
 - Spanish used-car guide (`docs/used-car-check.es.md`): the section "Pruébalo antes sin coche" now links to "Comparar dos informes" in `docs/try-mock.es.md`, so the before-and-after comparison of step 5 can be practised on the simulated car first. It repeats that the exercise clears codes on the simulated car only and that nothing should be cleared during the visit (documentation only; the Spanish has not been reviewed by a native speaker)
 
 - Spanish index: the description of the mock guide in `docs/README.es.md` now also mentions comparing two reports and practising a note for the workshop, which `docs/try-mock.es.md` already covers (documentation only; the Spanish has not been reviewed by a native speaker)
