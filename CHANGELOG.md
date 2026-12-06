@@ -79,6 +79,8 @@ In short, for the `read_diagnostic_report` entries that follow: with the default
 
 ### Documentation
 
+- Car-free walkthrough (docs/try-mock.md, English and Japanese): new section "Practise a note for a workshop" with one request to try the `workshop_handover` prompt on the simulated car, and what the prompt asks for. No output is shown. Documentation only; the prompt and the behaviour are unchanged. The request was not run in an MCP client.
+
 - Roadmap (English and Japanese): the proposal to explore oxygen-sensor sampling now says that it is not available yet and that it is separate from the single oxygen sensor voltage reading the diagnostic report adds for a catalyst efficiency code (on `main`, not yet in a release) and from `watch_live_data` (at most one reading a second for up to 30 seconds). Documentation only; the roadmap items and the behaviour are unchanged.
 
 - [Connection troubleshooting](./docs/troubleshooting.md) (EN/JA): under "The adapter answers, but the vehicle does not", one item now says that sensors under `not_answered` in a diagnostic report's `added_for_codes` are not an error or a sign of a fault (the report asked for them because of a code and the car did not answer), that their absence does not confirm or rule out anything, and that this is on the `main` branch and not yet in a release. Documentation only; the behaviour is unchanged.
