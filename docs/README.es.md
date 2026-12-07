@@ -15,6 +15,8 @@ La documentación completa está en [inglés](../README.md) y [japonés](../READ
 
 Para saber cómo razonar a partir de un código o un síntoma (qué comprobar antes de comprar piezas y cuándo acudir a un profesional), consulta [automotive-ai-skills en español](https://github.com/shoka-jp/automotive-ai-skills/blob/main/docs/README.es.md), la colección de guías para asistentes de IA que acompaña a este servidor.
 
+¿Estás comparando servidores MCP para OBD-II? La página [Choosing an OBD-II MCP server](./alternatives.md) (solo en inglés y japonés) explica en qué casos encaja obd2-mcp (sin Python, instalación con un solo archivo, vehículo simulado y solo lectura por defecto) y en cuáles puede convenirte más otro proyecto, por ejemplo si tu adaptador solo usa Bluetooth LE o si necesitas datos UDS o específicos del fabricante. Lo que dice sobre otros proyectos procede de sus propios README y descripciones; este proyecto no los ha ejecutado, así que comprueba el estado actual de cada uno.
+
 ## ¿Lo has probado con un coche real?
 
 La lista de [configuraciones comunicadas por usuarios](./compatibility.es.md) todavía está vacía: el proyecto no ha verificado ninguna combinación de adaptador y vehículo, y las pruebas con el vehículo simulado no demuestran que un adaptador o un coche real funcionen. Si lo pruebas, envía un [informe de configuración real](https://github.com/shoka-jp/obd2-mcp/issues/new?template=hardware-report.yml); puedes escribirlo en español, y un resultado parcial o un fallo es tan útil como un éxito. Haz la prueba con el vehículo aparcado en un lugar seguro, usa solo herramientas de lectura (no borres códigos para el informe) y elimina el VIN, la matrícula y los datos personales antes de publicarlo.
