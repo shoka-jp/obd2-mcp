@@ -66,6 +66,12 @@ export type Observations = {
   oilTemp: number | null;
   /** s, since the engine was started */
   runTime: number | null;
+  /** kPa, absolute pressure in the intake manifold */
+  intakePressure: number | null;
+  /** degrees before top dead centre; negative when the spark comes after it */
+  timingAdvance: number | null;
+  /** g/s, air entering the engine as the air flow sensor reports it */
+  airFlow: number | null;
   /** Readings the vehicle itself says it does not have. They were not requested. */
   notOffered: OptionalReading[];
   incomplete: boolean;

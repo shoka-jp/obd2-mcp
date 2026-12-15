@@ -91,7 +91,11 @@ test('reads independent emulator responses over TCP with split writes', async t 
   // It also lists the time since engine start (0x0078 is 120 s), but not the engine oil temperature.
   assert.equal(result.runTime, 120);
   assert.equal(result.oilTemp, null);
-  assert.deepEqual(result.notOffered, ['distanceWithMil', 'fuelTrimShort', 'fuelTrimLong', 'moduleVoltage', 'throttle', 'fuelLevel', 'ambientTemp', 'oilTemp']);
+  // And the intake manifold pressure (0x21 is 33 kPa), but not the ignition timing or the air flow.
+  assert.equal(result.intakePressure, 33);
+  assert.equal(result.timingAdvance, null);
+  assert.equal(result.airFlow, null);
+  assert.deepEqual(result.notOffered, ['distanceWithMil', 'fuelTrimShort', 'fuelTrimLong', 'moduleVoltage', 'throttle', 'fuelLevel', 'ambientTemp', 'oilTemp', 'timingAdvance', 'airFlow']);
   assert.equal(result.incomplete, false);
 });
 

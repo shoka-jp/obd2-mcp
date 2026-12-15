@@ -11,6 +11,7 @@ const READ_ONLY_COMMANDS: ReadonlySet<string> = new Set([
   '010D', '010F', '0106', '0107', '0142', '0140',
   '0104', '0111', '012F', '0146',
   '015C', '011F',
+  '010B', '010E', '0110',
   '020D00', '020400',
   '020F00', '020600', '020700',
 ]);
@@ -50,15 +51,17 @@ export class DemoTransport implements Transport {
     const adapter: Record<string, string> = {
       ATZ: 'ELM327 simulated', ATI: 'ELM327 simulated',
       ATE0: 'OK', ATL0: 'OK', ATS0: 'OK', ATH0: 'OK', ATSP0: 'OK',
-      // Support bitmaps: PIDs 01, 04, 05, 06, 07, 0C, 0D, 0F, 11, 1F and the next
+      // Support bitmaps: PIDs 01, 04, 05, 06, 07, 0B, 0C, 0D, 0E, 0F, 10, 11, 1F and the next
       // range; then 21, 2F, 30, 31 and the next range; then 42, 46 and 5C.
-      '0100': '41 00 9E 1A 80 03', '0120': '41 20 80 03 80 01', '0140': '41 40 44 00 00 10',
+      '0100': '41 00 9E 3F 80 03', '0120': '41 20 80 03 80 01', '0140': '41 40 44 00 00 10',
       // Parked and idling: 0 km/h, intake air 30 °C, 14.1 V, engine load 25.1 %,
       // throttle 14.9 %, fuel tank 62.0 %, outside air 18 °C, engine oil 85 °C,
-      // started 6 min 6 s ago.
+      // started 6 min 6 s ago, intake manifold 35 kPa, ignition 12 degrees before
+      // top dead centre, air flow 3.20 g/s.
       '010D': '41 0D 00', '010F': '41 0F 46', '0142': '41 42 37 14',
       '0104': '41 04 40', '0111': '41 11 26', '012F': '41 2F 9E', '0146': '41 46 3A',
       '015C': '41 5C 7D', '011F': '41 1F 01 6E',
+      '010B': '41 0B 23', '010E': '41 0E 98', '0110': '41 10 01 40',
     };
     // The same fictional car after its codes were cleared: nothing stored, the
     // warning light off and no freeze frame, but the permanent code remains

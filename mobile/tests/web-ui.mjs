@@ -86,8 +86,8 @@ try {
       }
       const liveToggle = page.getByTestId('toggle-live');
       assert.equal(await liveToggle.getAttribute('aria-expanded'), 'false');
-      assert.equal(await liveToggle.textContent(), 'ほかの値も表示 (7)');
-      for (const hidden of ['エンジン負荷', 'スロットル開度', '吸気温度', '外気温', 'エンジン油温', '燃料残量', 'エンジン始動からの時間']) {
+      assert.equal(await liveToggle.textContent(), 'ほかの値も表示 (10)');
+      for (const hidden of ['エンジン負荷', 'スロットル開度', '吸気管の圧力', '吸入空気量', '点火時期（進角）', '吸気温度', '外気温', 'エンジン油温', '燃料残量', 'エンジン始動からの時間']) {
         assert.equal(await page.getByTestId('live-values').getByText(hidden, { exact: true }).count(), 0, `${hidden} is not shown until asked for`);
       }
       // The values recorded with the code are a separate card and are always shown.
@@ -102,7 +102,7 @@ try {
       await liveToggle.click();
       assert.equal(await liveToggle.getAttribute('aria-expanded'), 'true');
       assert.equal(await liveToggle.textContent(), '主な値だけ表示');
-      for (const value of ['0 km/h', '25.1 %', '14.9 %', '30 °C', '18 °C', '85 °C', '+0.8 %', '+3.1 %', '14.1 V', '62.0 %', '6 分 6 秒']) {
+      for (const value of ['0 km/h', '25.1 %', '14.9 %', '35 kPa', '3.20 g/s', '12.0 度', '30 °C', '18 °C', '85 °C', '+0.8 %', '+3.1 %', '14.1 V', '62.0 %', '6 分 6 秒']) {
         assert.equal(await page.getByText(value, { exact: true }).count(), 1, `current value ${value}`);
       }
       await liveToggle.click();
@@ -119,6 +119,7 @@ try {
       assert(copied.includes('サンプル') && copied.includes('P0420') && copied.includes('2,210 rpm') && copied.includes('燃料補正（長期） +3.1 %') && copied.includes('制御装置の電圧 14.1 V'));
       assert(copied.includes('エンジン負荷 25.1 %') && copied.includes('スロットル開度 14.9 %') && copied.includes('外気温 18 °C') && copied.includes('燃料残量 62.0 %'));
       assert(copied.includes('エンジン油温 85 °C') && copied.includes('エンジン始動からの時間 6 分 6 秒'));
+      assert(copied.includes('吸気管の圧力 35 kPa') && copied.includes('吸入空気量 3.20 g/s') && copied.includes('点火時期（進角） 12.0 度'));
       assert(copied.includes('冷却水温 88 °C, 車速 62 km/h, エンジン負荷 45.1 %'), 'the note carries the recorded speed and load');
       assert(copied.includes('コードの種類: P0420 = パワートレイン'));
       assert(copied.includes('完了した項目 7 / 8') && copied.includes('蒸発ガス系') && copied.includes('暖機の回数 18 回'));
@@ -198,9 +199,12 @@ try {
       await page.getByTestId('try-demo').click();
       await page.getByText('Your results').waitFor();
       assert.equal(await page.getByText('[SAMPLE — NOT A REAL VEHICLE RECORD]').count(), 1);
-      assert.equal(await page.getByTestId('toggle-live').textContent(), 'Show the other values (7)');
+      assert.equal(await page.getByTestId('toggle-live').textContent(), 'Show the other values (10)');
       await page.getByTestId('toggle-live').click();
       assert.equal(await page.getByTestId('toggle-live').textContent(), 'Show the main values only');
+      for (const value of ['35 kPa', '3.20 g/s', '12.0 °']) {
+        assert.equal(await page.getByTestId('live-values').getByText(value, { exact: true }).count(), 1, `current value ${value}`);
+      }
       assert.equal(await page.getByText('Evaporative system', { exact: true }).count(), 1);
       assert.equal(await page.getByText('Area: auxiliary emission controls', { exact: true }).count(), 1);
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
@@ -247,7 +251,7 @@ try {
     assert.equal(await page.getByText('Área: controles auxiliares de emisiones', { exact: true }).count(), 1);
     assert.equal(await page.getByText('350 km', { exact: true }).count(), 1);
     assert.equal(await page.getByText(/El número por sí solo no dice si algo va mal/).count(), 1);
-    assert.equal(await page.getByTestId('toggle-live').textContent(), 'Mostrar los demás valores (7)');
+    assert.equal(await page.getByTestId('toggle-live').textContent(), 'Mostrar los demás valores (10)');
     assert.equal(await page.getByTestId('live-values').getByText('Carga del motor', { exact: false }).count(), 0);
     assert.equal(await page.getByTestId('freeze-frame').getByText('62 km/h', { exact: true }).count(), 1);
     assert.equal(await page.getByTestId('freeze-frame').getByText(/no indica una avería/).count(), 1);
