@@ -137,12 +137,34 @@ test('freeze frame propagates communication errors', async () => {
   } finally { await client.close(); await server.close(); }
 });
 
-test('diesel readiness does not use gasoline monitor labels', async () => {
-  const { client, server } = await clientFor({ '0101': '41 01 00 08 00 00' });
+test('diesel readiness uses the diesel monitor meanings, never the petrol labels', async () => {
+  // B: bit 3 diesel, misfire and components available; C: NMHC, NOx/SCR, boost, exhaust gas sensor, PM filter, EGR/VVT; D: PM filter and NOx/SCR incomplete.
+  const { client, server } = await clientFor({ '0101': '41 01 81 0D EB 42' });
   try {
     const result = await client.callTool({ name: 'read_readiness', arguments: {} });
-    assert.equal(result.isError, true);
-    assert.match(result.content[0].text, /Compression-ignition/);
+    assert.notEqual(result.isError, true);
+    const data = JSON.parse(result.content[0].text);
+    assert.equal(data.engine_type, 'compression_ignition');
+    assert.equal(data.mil_on, true);
+    assert.deepEqual(data.readiness_monitors, {
+      misfire: 'complete', fuel_system: 'not_supported', components: 'complete',
+      nmhc_catalyst: 'complete', nox_scr: 'incomplete', boost_pressure: 'complete',
+      exhaust_gas_sensor: 'complete', pm_filter: 'incomplete', egr_vvt_system: 'complete',
+    });
+    assert.deepEqual(data.incomplete_monitors, ['nox_scr', 'pm_filter']);
+    for (const petrol of ['catalyst', 'evaporative_system', 'oxygen_sensor', 'secondary_air_system']) {
+      assert.equal(petrol in data.readiness_monitors, false, petrol);
+    }
+  } finally { await client.close(); await server.close(); }
+});
+
+test('petrol readiness reports engine_type spark_ignition', async () => {
+  const { client, server } = await clientFor({ '0101': '41 01 00 07 E5 04' });
+  try {
+    const data = JSON.parse((await client.callTool({ name: 'read_readiness', arguments: {} })).content[0].text);
+    assert.equal(data.engine_type, 'spark_ignition');
+    assert.equal(data.readiness_monitors.evaporative_system, 'incomplete');
+    assert.equal('pm_filter' in data.readiness_monitors, false);
   } finally { await client.close(); await server.close(); }
 });
 
@@ -156,7 +178,7 @@ test('invalid VIN is returned as an error', async () => {
 });
 
 test('VIN reads reject extra, invalid, or conflicting data instead of constructing a VIN', async () => {
-  const vin = Buffer.from('1HGFC2F59GA000042', 'ascii'); // fictional test data
+  const vin = Buffer.from('1HGFC2F56GA000042', 'ascii'); // fictional test data
   const responses = [
     [0x01, ...vin, 0x31], // extra printable byte would previously replace the first VIN character
     [0x01, 0x00, ...vin], // non-printable data would previously be silently removed
@@ -170,7 +192,7 @@ test('VIN reads reject extra, invalid, or conflicting data instead of constructi
       const result = await client.callTool({ name: 'read_vin', arguments: {} });
       assert.equal(result.isError, true);
       assert.match(result.content[0].text, /VIN response/);
-      assert.doesNotMatch(result.content[0].text, /1HGFC2F59GA000042/);
+      assert.doesNotMatch(result.content[0].text, /1HGFC2F56GA000042/);
     } finally { await client.close(); await server.close(); }
   }
 });
@@ -236,4 +258,111 @@ test('adapter timeout prevents later commands using a stale response', async () 
     await assert.rejects(t.sendRaw('010C', 20), /Timeout/);
     await assert.rejects(t.sendRaw('010D', 20), /unusable/);
   } finally { await t.close(); await new Promise(resolve => listener.close(resolve)); }
+});
+
+test('readiness adds the current drive cycle from PID 41 when the car answers it', async () => {
+  // PID 41: B misfire/fuel/components enabled, none incomplete; C catalyst, O2, O2 heater, EGR enabled (EVAP not yet); D catalyst still running.
+  const { client, server } = await clientFor({ '0101': '41 01 00 07 E5 04', '0141': '41 41 00 07 E1 01' });
+  try {
+    const data = JSON.parse((await client.callTool({ name: 'read_readiness', arguments: {} })).content[0].text);
+    assert.equal(data.readiness_monitors.evaporative_system, 'incomplete');
+    assert.deepEqual(data.this_drive_cycle.monitors, {
+      misfire: 'complete', fuel_system: 'complete', components: 'complete',
+      catalyst: 'incomplete', evaporative_system: 'not_enabled',
+      oxygen_sensor: 'complete', oxygen_sensor_heater: 'complete', egr_system: 'complete',
+    });
+    assert.equal(data.this_drive_cycle.enabled_count, 7);
+    assert.equal(data.this_drive_cycle.complete_count, 6);
+    assert.deepEqual(data.this_drive_cycle.incomplete_monitors, ['catalyst']);
+    assert.equal('this_drive_cycle_error' in data, false);
+  } finally { await client.close(); await server.close(); }
+});
+
+test('readiness adds the fuel system status the vehicle reports, without guessing', async () => {
+  const read = async responses => {
+    const { client, server } = await clientFor({ '0101': '41 01 00 07 E5 04', '0141': 'NO DATA', '011C': 'NO DATA', '0151': 'NO DATA', ...responses });
+    try {
+      const result = await client.callTool({ name: 'read_readiness', arguments: {} });
+      assert.notEqual(result.isError, true);
+      return JSON.parse(result.content[0].text);
+    } finally { await client.close(); await server.close(); }
+  };
+  // One fuel system in closed loop; the second byte 00 means there is no second system.
+  assert.deepEqual((await read({ '0103': '41 03 02 00' })).fuel_system_status, {
+    system_1: { code: 2, name: 'Closed loop: using oxygen sensor feedback' },
+    system_2: null,
+  });
+  // Two systems; 0x03 has two bits set, which is not in the table, so it keeps its number without a name.
+  assert.deepEqual((await read({ '0103': '41 03 01 03' })).fuel_system_status, {
+    system_1: { code: 1, name: 'Open loop: engine not warm enough yet' },
+    system_2: { code: 3, name: null },
+  });
+  // No answer, or an answer of the wrong length: unknown, and the rest of the result is still returned.
+  for (const answer of ['NO DATA', '41 03 02', '41 03 02 00 00']) {
+    const data = await read({ '0103': answer });
+    assert.equal(data.fuel_system_status, null);
+    assert.equal(data.supported_count, 8);
+  }
+});
+
+test('readiness lists the oxygen sensor locations the vehicle reports, in the layout that answered', async () => {
+  const read = async responses => {
+    const { client, server } = await clientFor({ '0101': '41 01 00 07 E5 04', '0141': 'NO DATA', '011C': 'NO DATA', '0151': 'NO DATA', '0103': 'NO DATA', ...responses });
+    try {
+      const result = await client.callTool({ name: 'read_readiness', arguments: {} });
+      assert.notEqual(result.isError, true);
+      return JSON.parse(result.content[0].text);
+    } finally { await client.close(); await server.close(); }
+  };
+  // PID 13: up to two banks of four sensors. 0x33 is sensors 1 and 2 on both banks.
+  assert.deepEqual((await read({ '0113': '41 13 33', '011D': 'NO DATA' })).oxygen_sensors, { pid: '13', present: ['B1S1', 'B1S2', 'B2S1', 'B2S2'] });
+  assert.deepEqual((await read({ '0113': '41 13 03', '011D': 'NO DATA' })).oxygen_sensors, { pid: '13', present: ['B1S1', 'B1S2'] });
+  // PID 1D: up to four banks of two sensors, so the same byte 0x33 means something else.
+  assert.deepEqual((await read({ '0113': 'NO DATA', '011D': '41 1D 33' })).oxygen_sensors, { pid: '1D', present: ['B1S1', 'B1S2', 'B3S1', 'B3S2'] });
+  assert.deepEqual((await read({ '0113': 'NO DATA', '011D': '41 1D 0F' })).oxygen_sensors, { pid: '1D', present: ['B1S1', 'B1S2', 'B2S1', 'B2S2'] });
+  // A wrong-length PID 13 answer is not trusted; PID 1D is still tried.
+  assert.deepEqual((await read({ '0113': '41 13 03 00', '011D': '41 1D 01' })).oxygen_sensors, { pid: '1D', present: ['B1S1'] });
+  // An answer with no bit set is reported as it is: no locations.
+  assert.deepEqual((await read({ '0113': '41 13 00', '011D': 'NO DATA' })).oxygen_sensors, { pid: '13', present: [] });
+  // Neither answers: unknown, and the rest of the result is still returned.
+  const silent = await read({ '0113': 'NO DATA', '011D': 'NO DATA' });
+  assert.equal(silent.oxygen_sensors, null);
+  assert.equal(silent.supported_count, 8);
+});
+
+test('readiness adds the OBD standard and fuel type the vehicle reports, with unknown codes kept as numbers', async () => {
+  const known = await clientFor({ '0101': '41 01 00 07 E5 04', '0141': 'NO DATA', '011C': '41 1C 0A', '0151': '41 51 11' });
+  try {
+    const data = JSON.parse((await known.client.callTool({ name: 'read_readiness', arguments: {} })).content[0].text);
+    assert.deepEqual(data.obd_standard, { code: 10, name: 'JOBD (Japan)' });
+    assert.deepEqual(data.fuel_type, { code: 17, name: 'Hybrid gasoline' });
+  } finally { await known.client.close(); await known.server.close(); }
+  // 0xFA is in neither table; fuel type 00 means "not available"; a two-byte answer is not trusted.
+  const odd = await clientFor({ '0101': '41 01 00 07 E5 04', '0141': 'NO DATA', '011C': '41 1C FA', '0151': '41 51 00' });
+  try {
+    const data = JSON.parse((await odd.client.callTool({ name: 'read_readiness', arguments: {} })).content[0].text);
+    assert.deepEqual(data.obd_standard, { code: 250, name: null });
+    assert.equal(data.fuel_type, null);
+  } finally { await odd.client.close(); await odd.server.close(); }
+  const silent = await clientFor({ '0101': '41 01 00 07 E5 04', '0141': 'NO DATA', '011C': 'NO DATA', '0151': '41 51 01 02' });
+  try {
+    const result = await silent.client.callTool({ name: 'read_readiness', arguments: {} });
+    assert.notEqual(result.isError, true);
+    const data = JSON.parse(result.content[0].text);
+    assert.equal(data.obd_standard, null);
+    assert.equal(data.fuel_type, null);
+    assert.equal(data.supported_count, 8);
+  } finally { await silent.client.close(); await silent.server.close(); }
+});
+
+test('a car without PID 41 still returns readiness, with the drive cycle unavailable', async () => {
+  const { client, server } = await clientFor({ '0101': '41 01 00 07 E5 04', '0141': 'NO DATA' });
+  try {
+    const result = await client.callTool({ name: 'read_readiness', arguments: {} });
+    assert.notEqual(result.isError, true);
+    const data = JSON.parse(result.content[0].text);
+    assert.equal(data.supported_count, 8);
+    assert.equal(data.this_drive_cycle, null);
+    assert.match(data.this_drive_cycle_error, /PID 41/);
+  } finally { await client.close(); await server.close(); }
 });

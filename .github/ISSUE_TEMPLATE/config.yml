@@ -1,5 +1,8 @@
 blank_issues_enabled: true
 contact_links:
+  - name: "Questions, ideas and how you use it / 質問・アイデア・使い方の共有"
+    url: https://github.com/shoka-jp/obd2-mcp/discussions
+    about: "Ask about setup or adapters, suggest ideas, or show your setup. Bugs and real-adapter reports stay in issues. / 導入やアダプタの質問、アイデア、使い方の共有はDiscussionsへ。不具合と実機の報告はIssueへ。"
   - name: "Security or vehicle-safety problem / セキュリティ・車両の安全に関わる問題"
     url: https://github.com/shoka-jp/obd2-mcp/blob/main/SECURITY.md
     about: "Report privately, not in a public issue: commands sent without safeguards, misleading results, prompt injection, data exposure. / 公開Issueではなく非公開で報告してください。"

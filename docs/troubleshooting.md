@@ -1,6 +1,6 @@
 # Connection troubleshooting / 接続のトラブルシューティング
 
-[English](#english) | [日本語](#日本語)
+[English](#english) | [日本語](#日本語) | [Español (guía rápida)](./troubleshooting.es.md)
 
 This project has not yet verified a real vehicle or adapter combination. The steps below are general operating-system and ELM327 guidance, not tested compatibility claims. Work with the vehicle safely parked, the ignition on, and the engine off or idling outdoors.
 
@@ -10,13 +10,25 @@ This project has not yet verified a real vehicle or adapter combination. The ste
 
 If the server does not start at all, check it without hardware first: run `obd2-mcp --demo --summary` (or the README demo command) and `obd2-mcp --help`. A message that names a setting, such as `Invalid OBD2MCP_BAUD` or `Unknown argument`, points to the configuration rather than the adapter.
 
+### The server does not start in Claude Desktop, or no tools appear
+
+These are general checks for a server started from `claude_desktop_config.json`. The log locations and the restart step follow the Model Context Protocol documentation ("Connect to local MCP servers" and "Debugging", read on 2026-12-03); they were not tried with obd2-mcp in Claude Desktop.
+
+- **Restart completely.** Quit Claude Desktop (closing the window is not enough) and start it again. The configuration is read only at startup.
+- **Read the logs.** Claude Desktop writes its MCP logs to `~/Library/Logs/Claude` on macOS, `%APPDATA%\Claude\logs` on Windows and `~/.config/Claude/logs` on Linux. `mcp.log` covers connections and connection failures. `mcp-server-obd2.log` holds what the server wrote to its error output; the file is named after the server's name in the configuration (`obd2` in the README example).
+- **Check Node.js.** `node --version` should show 22 or 24, the versions this project is tested with.
+- **Run the same command in a terminal.** Run the README demo command. If it fails there too, the cause is Node.js, npm or the network, not Claude Desktop, and the message in the terminal is the one to read.
+- **If `npx` is not found.** Use its full path as `command` (`which npx` on macOS/Linux, `where npx` on Windows). On Windows, use `"command": "cmd"` and start `args` with `"/c", "npx"`, as in the README.
+
+Logs can contain your user name and folder paths. Remove them before you paste a log into an issue.
+
 ### Find the right connection value
 
 The easiest way is to ask Claude to connect to your adapter: it runs `find_adapter`, which checks adapter-like ports and asks each to identify itself, then `use_adapter`. If that finds nothing, ask Claude to run `list_serial_ports`, or run `obd2-mcp --list-ports`. To identify the adapter, unplug or unpair it, list again, and see which entry disappeared. Use the listed `serial:` value as `OBD2MCP_CONNECTION` (or the Claude Desktop extension's **Adapter connection**) and restart the server.
 
 If listing fails because the optional `serialport` package is missing, reinstall where npm can install it, or use a WiFi adapter (`tcp:<host>:<port>`).
 
-On Linux systems without `udevadm` (some containers, minimal installs and WSL setups), listing fails with `spawn udevadm ENOENT`; check `ls /dev/ttyUSB* /dev/ttyACM* /dev/rfcomm*` and set `serial:<path>` directly.
+On Linux systems without `udevadm` (some containers, minimal installs and WSL setups), obd2-mcp looks for `/dev/ttyUSB*`, `/dev/ttyACM*` and `/dev/rfcomm*` directly, so listing and `find_adapter` still work, without the port descriptions. If even that is not possible, the error keeps the original `spawn udevadm ENOENT` text; check `ls /dev/ttyUSB* /dev/ttyACM* /dev/rfcomm*` and set `serial:<path>` directly.
 
 ### Bluetooth adapters
 
@@ -24,6 +36,9 @@ On Linux systems without `udevadm` (some containers, minimal installs and WSL se
 - Many low-cost "Bluetooth 4.0 / BLE" adapters do not create a serial port on a computer, so they cannot be used with `serial:`. See [choosing an adapter](./adapters.md).
 - **Windows:** a paired SPP device can get two COM ports. In Bluetooth settings → More Bluetooth settings → COM Ports, use the one marked **Outgoing**.
 - **macOS:** if opening a `/dev/tty.*` path waits without a response, try the matching `/dev/cu.*` path.
+- **Linux:** pairing alone does not create a serial port. Pair and trust the adapter (for example with `bluetoothctl`: `scan on`, `pair <address>`, `trust <address>`), then bind it to a serial device: `sudo rfcomm bind 0 <address>` creates `/dev/rfcomm0`, which `find_adapter` and `list_serial_ports` can then see (`serial:/dev/rfcomm0`). The binding is gone after a restart, so run it again. The `rfcomm` command is part of BlueZ; some distributions ship it in a separate package for deprecated BlueZ tools. `Permission denied` on `/dev/rfcomm0` is the same serial-group issue as for USB below.
+- If pairing asks for a PIN, ELM327 adapters commonly use `1234` or `0000`; the adapter's manual has the right one.
+- After pairing, the operating system may show the adapter as "Paired" but not "Connected". That is normal for a serial-port adapter: the connection is made only while a program has the port open.
 
 ### USB adapters
 
@@ -34,7 +49,7 @@ On Linux systems without `udevadm` (some containers, minimal installs and WSL se
 ### WiFi adapters
 
 - The computer must join the adapter's WiFi network. It often has no internet access while connected.
-- Many adapters use `tcp:192.168.0.10:35000`; check the adapter's manual for its address and port.
+- Then ask Claude to connect: `find_adapter` with `include_wifi` tries the usual factory addresses (`192.168.0.10:35000`, and `192.168.0.74:23` for OBDLink MX WiFi) with the identification command only. If yours uses another address, check the adapter's manual.
 - A connection that is not accepted within 10 seconds fails with a timeout. Check the network and the address, and check that a firewall does not block the connection.
 
 ### The adapter answers, but the vehicle does not
@@ -42,11 +57,12 @@ On Linux systems without `udevadm` (some containers, minimal installs and WSL se
 - `connection_status` confirms the adapter only (`vehicle_communication: not_checked`).
 - `UNABLE TO CONNECT`, `BUS INIT` or `CAN ERROR` usually means the adapter could not talk to the vehicle: check that the ignition is on and the adapter is fully seated in the OBD-II port.
 - `NO DATA` for one reading means the vehicle did not answer that request. Run `read_supported_pids` and request only supported sensors. A missing reading is not a clean result.
+- Sensors listed under `not_answered` in `added_for_codes` of a diagnostic report are not an error and not a sign of a fault: the report asked for them only because of a code that is present, and the car did not answer (many cars do not report them). They are left out of the readings, and their absence does not confirm or rule out anything. This applies to the `main` branch; it is not yet in a release. The codes and sensors are listed in the [README](../README.md#one-call-evidence-report).
 - Some adapters, including low-cost clones, do not support every ELM327 command.
 
 ### After a timeout or disconnect
 
-The server does not reconnect automatically yet. Restart the MCP server (or the client) before trying again.
+Ask Claude to reconnect (*"Reconnect to the adapter"*). The `reconnect` tool closes the connection, opens it again and initializes the adapter, without restarting anything; nothing is sent to the car. If the adapter was unplugged, plug it back in first; for Bluetooth, check that it is still paired; for WiFi, that the computer is still on the adapter's network. If reconnecting fails, restart the MCP server (in Claude Desktop, turn the obd2-mcp extension off and on).
 
 ### Report what you found
 
@@ -60,13 +76,25 @@ Open a [real setup report](https://github.com/shoka-jp/obd2-mcp/issues/new?templ
 
 サーバー自体が起動しない場合は、ハードウェアなしで `obd2-mcp --demo --summary`（またはREADMEのデモコマンド）と `obd2-mcp --help` を実行します。`Invalid OBD2MCP_BAUD` や `Unknown argument` のように設定名を示すメッセージは、アダプタではなく設定の問題です。
 
+### Claude Desktopでサーバーが起動しない、ツールが表示されない
+
+`claude_desktop_config.json` から起動するサーバーについての一般的な確認です。ログの場所と再起動の手順は Model Context Protocol のドキュメント（「Connect to local MCP servers」と「Debugging」、2026-12-03 に確認）に基づきます。obd2-mcp を Claude Desktop で動かして確かめたものではありません。
+
+- **完全に再起動する。** Claude Desktopを終了し（ウィンドウを閉じるだけでは不十分です）、起動し直します。設定は起動時にしか読み込まれません。
+- **ログを読む。** Claude DesktopはMCPのログを、macOSでは `~/Library/Logs/Claude`、Windowsでは `%APPDATA%\Claude\logs`、Linuxでは `~/.config/Claude/logs` に書き出します。`mcp.log` には接続と接続失敗が、`mcp-server-obd2.log` にはサーバーが標準エラー出力に書いた内容が入ります。ファイル名は設定に書いたサーバー名（READMEの例では `obd2`）になります。
+- **Node.jsを確認する。** `node --version` が 22 または 24（このプロジェクトでテストしているバージョン）であることを確認します。
+- **同じコマンドをターミナルで実行する。** READMEのデモコマンドを実行します。そこでも失敗するなら、原因はClaude DesktopではなくNode.js、npm、またはネットワークです。ターミナルに出たメッセージを確認してください。
+- **`npx` が見つからない場合。** `command` に絶対パスを指定します（macOS/Linuxは `which npx`、Windowsは `where npx`）。Windowsでは、READMEのとおり `"command": "cmd"` とし、`args` を `"/c", "npx"` から始めます。
+
+ログにはユーザー名やフォルダのパスが含まれることがあります。issueに貼る前に取り除いてください。
+
 ### 正しい接続先を調べる
 
 一番かんたんなのは、Claudeに「アダプタにつないで」と頼む方法です。`find_adapter` がアダプタらしいポートを確認し、`use_adapter` で接続します。それで見つからないときは、Claudeに `list_serial_ports` を実行してもらうか、`obd2-mcp --list-ports` を実行します。どれがアダプタか分からないときは、抜く（ペアリングを解除する）前後で一覧を比べます。表示された `serial:` の値を `OBD2MCP_CONNECTION`（Claude Desktop拡張機能では **Adapter connection**）に設定し、サーバーを再起動します。
 
 任意依存の `serialport` がないため一覧表示できない場合は、npmがインストールできる環境で入れ直すか、WiFiアダプタ（`tcp:<ホスト>:<ポート>`）を使ってください。
 
-`udevadm` がないLinux環境（一部のコンテナ、最小構成、WSLなど）では `spawn udevadm ENOENT` で一覧取得に失敗しますが、`ls /dev/ttyUSB* /dev/ttyACM* /dev/rfcomm*` でデバイスを確認して `serial:<パス>` を直接指定できます。
+`udevadm` がないLinux環境（一部のコンテナ、最小構成、WSLなど）では、obd2-mcpが `/dev/ttyUSB*`、`/dev/ttyACM*`、`/dev/rfcomm*` を直接探すので、ポート一覧と `find_adapter` はポートの説明なしで使えます。それもできない場合は元の `spawn udevadm ENOENT` を含むエラーになるので、`ls /dev/ttyUSB* /dev/ttyACM* /dev/rfcomm*` でデバイスを確認し、`serial:<パス>` を直接指定してください。
 
 ### Bluetoothアダプタ
 
@@ -74,6 +102,9 @@ Open a [real setup report](https://github.com/shoka-jp/obd2-mcp/issues/new?templ
 - 安価な「Bluetooth 4.0／BLE」アダプタの多くは、パソコンにシリアルポートを作らないため、`serial:` では使えません。[アダプタの選び方](./adapters.md#日本語)も参照してください。
 - **Windows:** SPP機器には2つのCOMポートが割り当てられることがあります。Bluetoothの設定 →「その他のBluetooth設定（オプション）」→「COMポート」で、**発信**と表示されたポートを使います。
 - **macOS:** `/dev/tty.*` を開いたまま応答がない場合は、対応する `/dev/cu.*` を試してください。
+- **Linux:** ペアリングだけではシリアルポートは作られません。アダプタをペアリングして信頼済みにし（例: `bluetoothctl` で `scan on`、`pair <アドレス>`、`trust <アドレス>`）、シリアルデバイスに割り当てます。`sudo rfcomm bind 0 <アドレス>` で `/dev/rfcomm0` が作られ、`find_adapter` と `list_serial_ports` から見えるようになります（`serial:/dev/rfcomm0`）。この割り当ては再起動で消えるので、その都度実行してください。`rfcomm` コマンドはBlueZの一部で、ディストリビューションによっては非推奨ツールの別パッケージに入っています。`/dev/rfcomm0` で `Permission denied` になる場合は、下のUSBと同じシリアル用グループの問題です。
+- ペアリングでPINを求められた場合、ELM327アダプタでは `1234` か `0000` がよく使われます。正しい値はアダプタの説明書で確認してください。
+- ペアリング後、OSの表示が「ペアリング済み」のままで「接続済み」にならないことがあります。シリアルポート型のアダプタでは正常で、プログラムがポートを開いている間だけ接続されます。
 
 ### USBアダプタ
 
@@ -84,7 +115,7 @@ Open a [real setup report](https://github.com/shoka-jp/obd2-mcp/issues/new?templ
 ### WiFiアダプタ
 
 - パソコンをアダプタのWiFiに接続します。接続中はインターネットにつながらないことがよくあります。
-- 多くのアダプタは `tcp:192.168.0.10:35000` ですが、アドレスとポートはアダプタの説明書で確認してください。
+- そのうえでClaudeに接続を頼むと、`find_adapter`（`include_wifi`）がよく使われる初期アドレス（`192.168.0.10:35000`、OBDLink MX WiFiの `192.168.0.74:23`）に識別コマンドだけを送って確かめます。別のアドレスを使うアダプタは説明書で確認してください。
 - 10秒以内に接続できない場合はタイムアウトになります。ネットワークとアドレスに加え、ファイアウォールが接続を妨げていないか確認してください。
 
 ### アダプタは応答するが車両が応答しない
@@ -92,11 +123,12 @@ Open a [real setup report](https://github.com/shoka-jp/obd2-mcp/issues/new?templ
 - `connection_status` で確認できるのはアダプタまでです（`vehicle_communication: not_checked`）。
 - `UNABLE TO CONNECT`・`BUS INIT`・`CAN ERROR` は、多くの場合アダプタが車両と通信できていません。イグニッションがONか、アダプタがOBD-IIポートの奥まで差し込まれているか確認します。
 - 個別の読み取りで `NO DATA` になるのは、車両がその要求に応答しなかったためです。`read_supported_pids` で対応センサーを確認し、対応しているものだけを要求します。値がないことは「異常なし」を意味しません。
+- 診断レポートの `added_for_codes` の `not_answered` に入っているセンサーは、エラーでも故障のしるしでもありません。記録されているコードに応じてレポートが追加で問い合わせたものの、車が応答しなかったセンサーです（応答しない車は多くあります）。読み取り値からは除かれ、値がないことから何かを確定したり否定したりはできません。これは `main` ブランチの挙動で、まだリリースには入っていません。対象のコードとセンサーは[README](../README.ja.md#整備相談レポート)の表にあります。
 - 安価な互換品を含め、すべてのELM327コマンドに対応していないアダプタもあります。
 
 ### タイムアウトや切断のあと
 
-現在は自動で再接続しません。MCPサーバー（またはクライアント）を再起動してから再度お試しください。
+Claudeに「アダプタに再接続して」と頼んでください。`reconnect` ツールが接続を閉じて開き直し、アダプタを初期化します。再起動は不要で、車には何も送りません。アダプタを抜いた場合は挿し直してから、Bluetoothはペアリングが残っているか、WiFiはPCがアダプタのネットワークにつながっているかを確認してください。再接続に失敗したら、MCPサーバーを再起動します（Claude Desktopでは拡張機能をオフにしてからオンにします）。
 
 ### 結果を報告する
 

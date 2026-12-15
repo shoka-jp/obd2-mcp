@@ -65,11 +65,11 @@ try {
 
   const tools = await request("tools/list", {});
   const names = tools.result.tools.map(t => t.name).sort();
-  assert(names.length === 13 && names.includes("find_adapter") && names.includes("use_adapter") && names.includes("read_permanent_dtcs") && names.includes("read_diagnostic_report") && names.includes("read_supported_pids") && names.includes("list_serial_ports"), `13 tools registered (${names.join(", ")})`);
+  assert(names.length === 20 && names.includes("read_monitor_tests") && names.includes("reconnect") && names.includes("read_battery_voltage") && names.includes("format_diagnostic_report") && names.includes("read_ecu_info") && names.includes("compare_diagnostic_reports") && names.includes("watch_live_data") && names.includes("find_adapter") && names.includes("use_adapter") && names.includes("read_permanent_dtcs") && names.includes("read_diagnostic_report") && names.includes("read_supported_pids") && names.includes("list_serial_ports"), `20 tools registered (${names.join(", ")})`);
   const byName = Object.fromEntries(tools.result.tools.map(t => [t.name, t]));
   assert(tools.result.tools.every(t => typeof t.title === "string" && t.title.length > 0), "every tool has a display title");
   assert(
-    names.filter(n => !["clear_dtcs", "find_adapter", "use_adapter"].includes(n)).every(n => byName[n].annotations?.readOnlyHint === true && byName[n].annotations?.destructiveHint === false),
+    names.filter(n => !["clear_dtcs", "find_adapter", "use_adapter", "reconnect"].includes(n)).every(n => byName[n].annotations?.readOnlyHint === true && byName[n].annotations?.destructiveHint === false),
     "every reader is annotated read-only"
   );
   assert(
@@ -104,7 +104,7 @@ try {
   assert(ready.readiness_monitors?.evaporative_system === "incomplete", "evap monitor incomplete");
 
   const vin = toolJson(await request("tools/call", { name: "read_vin", arguments: {} }));
-  assert(vin.vin === "1HGFC2F59GA000042", `VIN decoded (${vin.vin})`);
+  assert(vin.vin === "1HGFC2F56GA000042", `VIN decoded (${vin.vin})`);
 
   const reportResponse = await request("tools/call", { name: "read_diagnostic_report", arguments: {} });
   const report = toolJson(reportResponse);

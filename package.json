@@ -1,6 +1,7 @@
 {
   "name": "obd2-mcp",
-  "version": "0.6.1",
+  "mcpName": "io.github.shoka-jp/obd2-mcp",
+  "version": "0.9.0",
   "description": "MCP server that lets AI assistants read your car's OBD-II data through ELM327 adapters — trouble codes, live sensors, freeze frame, readiness monitors, VIN. Ships with a mock vehicle so you can try it without any hardware.",
   "type": "module",
   "bin": {
@@ -22,7 +23,7 @@
     "start": "node dist/index.js",
     "demo": "npm run build && node dist/index.js --demo --summary",
     "demo:ja": "npm run build && node dist/index.js --demo --summary --lang ja",
-    "test": "npm run build && node --test test/adapter.mjs test/cli.mjs test/connection.mjs test/transport.mjs test/dtc.mjs test/hints.mjs test/permanent-dtcs.mjs test/pids.mjs test/safety.mjs test/scenarios.mjs test/demo.mjs test/diagnostic-report.mjs test/supported-pids.mjs test/ports.mjs test/prompts.mjs && node test/smoke.mjs",
+    "test": "npm run build && node --test test/monitor-tests.mjs test/adapter.mjs test/cli.mjs test/connection.mjs test/transport.mjs test/dtc.mjs test/code-info.mjs test/hints.mjs test/permanent-dtcs.mjs test/pids.mjs test/safety.mjs test/scenarios.mjs test/demo.mjs test/diagnostic-report.mjs test/compare.mjs test/report-text.mjs test/ecu-info.mjs test/battery-voltage.mjs test/reconnect.mjs test/history.mjs test/units.mjs test/vin.mjs test/check.mjs test/supported-pids.mjs test/watch-live-data.mjs test/ports.mjs test/prompts.mjs test/resources.mjs && node test/smoke.mjs",
     "test:package": "node test/package.mjs",
     "build:mcpb": "npm run build && node scripts/build-mcpb.mjs",
     "prepack": "npm run build"
@@ -49,6 +50,9 @@
   },
   "homepage": "https://github.com/shoka-jp/obd2-mcp#readme",
   "bugs": "https://github.com/shoka-jp/obd2-mcp/issues",
+  "publishConfig": {
+    "access": "public"
+  },
   "engines": {
     "node": ">=20"
   },
@@ -60,7 +64,7 @@
     "serialport": "^13.0.0"
   },
   "devDependencies": {
-    "@types/node": "^22.20.5",
+    "@types/node": "^22.20.7",
     "typescript": "^7.0.2"
   },
   "funding": {

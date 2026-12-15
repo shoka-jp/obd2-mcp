@@ -4,7 +4,7 @@
   "display_name": "OBD-II Car Diagnostics (ELM327)",
   "version": "0.0.0",
   "description": "Read trouble codes, freeze frame, live sensors and readiness monitors from your car through an ELM327 adapter. Starts with a mock vehicle, so no car is needed to try it.",
-  "long_description": "Lets Claude read OBD-II data from your own car through an inexpensive ELM327-compatible USB, Bluetooth (serial) or WiFi adapter: stored and pending trouble codes, the freeze frame, live sensors, readiness monitors and VIN. A diagnostic report tool collects the evidence for a workshop discussion.\n\nThe default connection is a simulated vehicle with a stored P0420, so you can try every tool without hardware. To use a real adapter, plug it in, turn the ignition on and ask Claude to connect: it finds a USB or Bluetooth adapter with `find_adapter` and, after asking you, connects with `use_adapter` until Claude Desktop restarts. To keep the connection, set **Adapter connection** in the extension settings.\n\nResults are observations, not a diagnosis. Clearing codes on a real vehicle is disabled. Real-vehicle and real-adapter compatibility has not yet been verified by the project; start with read-only checks while safely parked.",
+  "long_description": "Lets Claude read OBD-II data from your own car through an inexpensive ELM327-compatible USB, Bluetooth (serial) or WiFi adapter: stored and pending trouble codes, the freeze frame, live sensors (and how they change over up to 30 seconds while parked), readiness monitors and VIN. A diagnostic report tool collects the evidence for a workshop discussion and can compare two reports (for example before and after a test drive or a repair), and guided prompts cover a warning light, a workshop handover, a used-car check, readiness before an emissions inspection and a check after a repair. Guides and the latest report can be attached from the obd2-mcp resources.\n\nThe default connection is a simulated vehicle with a stored P0420, so you can try every tool without hardware. To use a real adapter, plug it in, turn the ignition on and ask Claude to connect: it finds a USB or Bluetooth adapter with `find_adapter` and, after asking you, connects with `use_adapter` until Claude Desktop restarts. To keep the connection, set **Adapter connection** in the extension settings.\n\nResults are observations, not a diagnosis. Clearing codes on a real vehicle is disabled. Real-vehicle and real-adapter compatibility has not yet been verified by the project; start with read-only checks while safely parked.",
   "author": {
     "name": "Sho Kamakura",
     "url": "https://github.com/shoka-jp"
@@ -26,7 +26,9 @@
       "env": {
         "OBD2MCP_CONNECTION": "${user_config.connection}",
         "OBD2MCP_MOCK_SCENARIO": "${user_config.mock_scenario}",
-        "OBD2MCP_BAUD": "${user_config.baud}"
+        "OBD2MCP_BAUD": "${user_config.baud}",
+        "OBD2MCP_REPORT_DIR": "${user_config.report_folder}",
+        "OBD2MCP_UNITS": "${user_config.units}"
       }
     }
   },
@@ -38,11 +40,18 @@
     { "name": "read_dtcs", "description": "Read stored and pending trouble codes and the check-engine light state." },
     { "name": "read_permanent_dtcs", "description": "Read permanent trouble codes that remain after codes are cleared." },
     { "name": "read_supported_pids", "description": "Discover which live sensors the vehicle advertises." },
+    { "name": "watch_live_data", "description": "Watch up to four live sensors for up to 30 seconds while parked." },
     { "name": "read_live_data", "description": "Read live sensors such as RPM, coolant temperature and fuel trims." },
     { "name": "read_freeze_frame", "description": "Read the engine conditions recorded when a code was set." },
     { "name": "read_readiness", "description": "Read emissions readiness monitor status." },
     { "name": "read_diagnostic_report", "description": "Collect codes, freeze frame, live data and readiness in one evidence report." },
-    { "name": "read_vin", "description": "Read the Vehicle Identification Number." },
+    { "name": "compare_diagnostic_reports", "description": "Compare two diagnostic reports to see what changed, without contacting the vehicle." },
+    { "name": "format_diagnostic_report", "description": "Turn a diagnostic report into readable Markdown (English or Japanese) to share with a workshop." },
+    { "name": "reconnect", "description": "Reconnect to the adapter after it stopped answering, without restarting." },
+    { "name": "read_battery_voltage", "description": "Read the voltage at the OBD-II port as measured by the adapter, with a rough battery guide." },
+    { "name": "read_vin", "description": "Read the Vehicle Identification Number, with region, country, model-year candidates and check digit worked out offline." },
+    { "name": "read_ecu_info", "description": "List the control modules that answer, with their names, software calibration IDs and verification numbers." },
+    { "name": "read_monitor_tests", "description": "Read the car's own emissions self-test results with their limits, and misfire counts per cylinder (Mode 06)." },
     { "name": "clear_dtcs", "description": "Clear trouble codes (destructive; disabled for real vehicles by default)." }
   ],
   "prompts_generated": true,
@@ -63,7 +72,7 @@
     "mock_scenario": {
       "type": "string",
       "title": "Mock scenario",
-      "description": "Used only with mock: catalyst (P0420, default), healthy, misfire (P0301), lean (P0171), evap (P0456), cleared (codes cleared recently: no stored codes, but a permanent P0420 and incomplete monitors) or partial (P0128 with unsupported sensors and no freeze frame). Synthetic examples, not diagnoses.",
+      "description": "Used only with mock: catalyst (P0420, default), healthy, misfire (P0301), lean (P0171), evap (P0456), cleared (codes cleared recently: no stored codes, but a permanent P0420 and incomplete monitors) partial (P0128 with unsupported sensors and no freeze frame) or diesel (P2463 with diesel readiness monitors). Synthetic examples, not diagnoses.",
       "default": "catalyst",
       "required": false
     },
@@ -74,6 +83,20 @@
       "default": 38400,
       "min": 1200,
       "max": 4000000,
+      "required": false
+    },
+    "report_folder": {
+      "type": "directory",
+      "title": "Report history folder",
+      "description": "Optional. Choose a folder to keep diagnostic reports from your real car, so Claude can compare them across days (for example before and after a repair). Reports contain no VIN; reports from the simulated car are not saved. Leave empty to keep reports only until Claude Desktop restarts.",
+      "default": "",
+      "required": false
+    },
+    "units": {
+      "type": "string",
+      "title": "Units",
+      "description": "metric (default: °C, km/h, km, kPa) or imperial (US units: °F, mph, miles, psi, gal/h) for answers and the readable report. Tool data stays metric.",
+      "default": "metric",
       "required": false
     }
   }

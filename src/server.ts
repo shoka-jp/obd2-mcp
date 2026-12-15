@@ -2,16 +2,36 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { Elm327, NoDataError } from "./elm327.js";
 import { parseDtcPayload, decodeDtcPair } from "./dtc.js";
-import { PIDS, PID_BY_NAME, DEFAULT_PIDS, FREEZE_PIDS } from "./pids.js";
+import { codeInfo } from "./dtc-info.js";
+import { PIDS, PID_BY_NAME, DEFAULT_PIDS, FREEZE_PIDS, oxygenLayoutError, resolvePidName, unknownPidMessage } from "./pids.js";
 import { discoverSupportedPids } from "./supported-pids.js";
 import { listSerialPorts } from "./ports.js";
 import { registerPrompts } from "./prompts.js";
+import { registerResources, KEPT_REPORTS, type SessionRecord } from "./resources.js";
+import { compareReports, parseSavedReport, MAX_SAVED_REPORT_CHARS } from "./compare.js";
+import { renderReport } from "./report-text.js";
+import { loadReports, reportDir, saveReport } from "./history.js";
+import {
+  CAN_PROTOCOLS,
+  calibrationIds,
+  calibrationVerificationNumbers,
+  ecuName,
+  isNegative,
+  protocolName,
+  protocolNumber,
+  reassembleByHeader,
+  supportedInfoPids,
+} from "./mode09.js";
+import { SUPPORT_MIDS, supportedMids, isNegative06, describeMid, parseMonitorTests, MONITOR_GROUPS, type MonitorTest } from "./mode06.js";
 import { VERSION } from "./version.js";
 import { SERVER_INSTRUCTIONS } from "./instructions.js";
+import { IMPERIAL_INSTRUCTION, unitSystem, type UnitSystem } from "./units.js";
 import { errorHint } from "./hints.js";
 import { findAdapters, type FindAdapterResult } from "./discover.js";
 import { parseConnection, sessionConnectionError } from "./connection.js";
 import type { Transport } from "./transport.js";
+import { decodeVin } from "./vin.js";
+import { decodeFuelSystemStatus, decodeFuelType, decodeObdStandard, decodeOxygenSensors, type FuelSystemStatus, type OxygenSensors } from "./vehicle-info.js";
 
 const MONITORS_B = ["misfire", "fuel_system", "components"] as const;
 const MONITORS_CD = [
@@ -24,6 +44,15 @@ const MONITORS_CD = [
   "oxygen_sensor_heater",
   "egr_system",
 ] as const;
+/** Byte C/D bits for compression-ignition (diesel) engines; bits 2 and 4 are reserved. */
+const MONITORS_CD_DIESEL: Array<[number, string]> = [
+  [0, "nmhc_catalyst"],
+  [1, "nox_scr"],
+  [3, "boost_pressure"],
+  [5, "exhaust_gas_sensor"],
+  [6, "pm_filter"],
+  [7, "egr_vvt_system"],
+];
 
 /**
  * MCP tool annotations let clients decide how to present a tool, for example
@@ -37,9 +66,22 @@ const LOCAL_READ_ONLY = { readOnlyHint: true, destructiveHint: false, idempotent
 
 /** Replaceable pieces, so tests can run adapter discovery and switching without hardware. */
 export interface ServerDeps {
-  findAdapters?: () => Promise<FindAdapterResult>;
+  findAdapters?: (options: { wifi: boolean }) => Promise<FindAdapterResult>;
   connect?: (connection: string, baud?: number) => { transport: Transport; mock: boolean };
+  /** Waiting between watch_live_data samples; tests replace it to run instantly. */
+  sleep?: (ms: number) => Promise<void>;
+  /** Clock for watch_live_data timestamps, in milliseconds. */
+  now?: () => number;
+  /** Report history folder; undefined reads OBD2MCP_REPORT_DIR, null turns history off. */
+  reportDir?: string | null;
+  /** Display units; undefined reads OBD2MCP_UNITS. */
+  units?: UnitSystem;
 }
+
+const MOCK_NOTE = "Mock vehicle data — no real car is connected.";
+
+/** Limits for watch_live_data: a short look at how values change while parked, not a driving logger. */
+export const WATCH_LIMITS = { maxPids: 4, minSeconds: 5, maxSeconds: 30, minInterval: 1, maxInterval: 5 } as const;
 
 /** Switching for use_adapter: the same parsing and validation as the OBD2MCP_CONNECTION setting. */
 function defaultConnect(connection: string, baud?: number) {
@@ -47,19 +89,143 @@ function defaultConnect(connection: string, baud?: number) {
   return parseConnection(["--connection", connection], env);
 }
 
+/**
+ * Sensors the default report reads in addition when a related code is present. The code ranges
+ * come from widely published code lists: evaporative system P0440-P0459, misfire P0300-P0312, mixture too lean or too rich P0171, P0172,
+ * P0174 and P0175, catalyst efficiency of bank 1 P0420-P0424 and of bank 2 P0430-P0434 (the oxygen sensor voltages and the catalyst temperatures of that bank), coolant warm-up and thermostat P0125, P0126 and P0128, mass air flow sensor circuit P0100-P0104, bank 1 oxygen sensor circuit and heater P0130-P0135 (sensor 1) and P0136-P0141 (sensor 2), bank 2 oxygen sensor circuit and heater P0150-P0155 (sensor 1) and P0156-P0161 (sensor 2), exhaust gas recirculation (EGR) P0400-P0409, fuel pressure and fuel rail pressure sensor P0087-P0094 and P0190-P0194, throttle and accelerator pedal position sensor circuits P0120-P0124 and P0220-P0229, intake air temperature sensor circuit P0110-P0114. The bank 1 mixture codes (P0171, P0172) and the bank 1 sensor 1 codes also ask for the measured lambda of a wide-range upstream sensor (PID 24 or 34), which such a car reports instead of a sensor voltage. Two entries may name the same sensors; each sensor is read once.
+ * pidsByLayout lists sensors whose names depend on how the vehicle numbers its oxygen sensors (PID 13 or 1D): the
+ * layout is asked first and only the names for that layout are read; when neither PID answers, none are.
+ */
+const REPORT_ADDITIONS = [
+  {
+    codes: /^P04[45][0-9]$/,
+    pids: ["evap_purge", "evap_vapor_pressure"],
+    because: "an evaporative system code",
+    caution: "One reading does not confirm or rule out a leak.",
+  },
+  {
+    codes: /^P03(?:0[0-9]|1[0-2])$/,
+    pids: ["stft_b2", "ltft_b2"],
+    because: "a misfire code",
+    caution: "Fuel trims do not show which cylinder misfires, and only engines with two cylinder banks report bank 2.",
+  },
+  {
+    codes: /^P017[12]$/,
+    pids: ["stft_b2", "ltft_b2", "o2_b1s1_lambda", "o2_b1s1_lambda_pid34"],
+    because: "a lean or rich mixture code",
+    caution: "Bank 2 fuel trims are read to compare with bank 1; the comparison does not identify the cause, and engines with one cylinder bank do not report bank 2. The measured air-fuel ratio (lambda) of a wide-range upstream sensor is also asked for (o2_b1s1_lambda, or o2_b1s1_lambda_pid34 on cars that report sensor current), because such a car does not report a sensor voltage; cars with a switching sensor do not answer it. The engine control holds lambda close to 1 while it can correct the mixture, so a value near 1 does not rule out a problem, and one reading does not show whether the sensor is faulty or what the cause is.",
+  },
+  {
+    codes: /^P017[45]$/,
+    pids: ["stft_b2", "ltft_b2"],
+    because: "a lean or rich mixture code",
+    caution: "Bank 2 fuel trims are read to compare with bank 1; the comparison does not identify the cause, and engines with one cylinder bank do not report bank 2.",
+  },
+  {
+    codes: /^P042[0-4]$/,
+    pids: ["o2_b1s1_voltage", "o2_b1s2_voltage", "catalyst_temp_b1s1", "catalyst_temp_b1s2"],
+    because: "a bank 1 catalyst efficiency code",
+    caution: "The bank 1 oxygen sensor voltages before and after the catalyst are read to look at side by side; one reading of each does not show whether the catalyst is good or bad, and cars with a wide-range upstream sensor do not report its voltage here. The catalyst temperatures of that bank are also asked for; many cars do not report them, on many that do the value is calculated by the engine control rather than measured, and a temperature does not show whether the catalyst is good or bad. The exhaust system is very hot: do not touch it to check.",
+  },
+  {
+    codes: /^P043[0-4]$/,
+    pids: ["catalyst_temp_b2s1", "catalyst_temp_b2s2"],
+    pidsByLayout: {
+      "13": ["o2_b2s1_voltage", "o2_b2s2_voltage"],
+      "1D": ["o2_b2s1_voltage_pid16", "o2_b2s2_voltage_pid17"],
+    },
+    because: "a bank 2 catalyst efficiency code",
+    caution: "The bank 2 oxygen sensor voltages before and after the catalyst are read to look at side by side; one reading of each does not show whether the catalyst is good or bad, cars with a wide-range upstream sensor do not report its voltage here, and which sensor names are read depends on how the car numbers its oxygen sensors (PID 13 or 1D). The catalyst temperatures of that bank are also asked for; many cars do not report them, on many that do the value is calculated by the engine control rather than measured, and a temperature does not show whether the catalyst is good or bad. The exhaust system is very hot: do not touch it to check.",
+  },
+  {
+    codes: /^P012[568]$/,
+    pids: ["run_time", "ambient_temp"],
+    because: "a coolant warm-up or thermostat code",
+    caution: "The run time since engine start and the outside air temperature are read to set beside the coolant temperature: a low coolant temperature is expected shortly after a cold start, and one reading does not show whether the thermostat is faulty.",
+  },
+  {
+    codes: /^P010[0-4]$/,
+    pids: ["intake_map", "baro"],
+    because: "a mass air flow sensor circuit code",
+    caution: "The intake manifold pressure and the barometric pressure are read to set beside the air flow reading (maf, among the default sensors); many cars with an air flow sensor do not report a manifold pressure, and one reading does not show whether the air flow sensor is faulty.",
+  },
+  {
+    codes: /^P013[0-5]$/,
+    pids: ["o2_b1s1_voltage", "o2_b1s1_lambda", "o2_b1s1_lambda_pid34"],
+    because: "a bank 1 sensor 1 oxygen sensor code",
+    caution: "The voltage of the bank 1 oxygen sensor before the catalyst is read; one reading does not show whether the sensor is faulty, a heater circuit code (P0135) cannot be judged from the voltage, and cars with a wide-range upstream sensor do not report its voltage here. The measured air-fuel ratio (lambda) of a wide-range upstream sensor is also asked for (o2_b1s1_lambda, or o2_b1s1_lambda_pid34 on cars that report sensor current), because such a car does not report a sensor voltage; cars with a switching sensor do not answer it. The engine control holds lambda close to 1 while it can correct the mixture, so a value near 1 does not rule out a problem, and one reading does not show whether the sensor is faulty or what the cause is.",
+  },
+  {
+    codes: /^P01(?:3[6-9]|4[01])$/,
+    pids: ["o2_b1s2_voltage"],
+    because: "a bank 1 sensor 2 oxygen sensor code",
+    caution: "The voltage of the bank 1 oxygen sensor after the catalyst is read; one reading does not show whether the sensor is faulty, and a heater circuit code (P0141) cannot be judged from the voltage.",
+  },
+  {
+    codes: /^P015[0-5]$/,
+    pids: [],
+    pidsByLayout: { "13": ["o2_b2s1_voltage"], "1D": ["o2_b2s1_voltage_pid16"] },
+    because: "a bank 2 sensor 1 oxygen sensor code",
+    caution: "The voltage of the bank 2 oxygen sensor before the catalyst is read; one reading does not show whether the sensor is faulty, a heater circuit code (P0155) cannot be judged from the voltage, cars with a wide-range upstream sensor do not report its voltage here, and which sensor name is read depends on how the car numbers its oxygen sensors (PID 13 or 1D).",
+  },
+  {
+    codes: /^P01(?:5[6-9]|6[01])$/,
+    pids: [],
+    pidsByLayout: { "13": ["o2_b2s2_voltage"], "1D": ["o2_b2s2_voltage_pid17"] },
+    because: "a bank 2 sensor 2 oxygen sensor code",
+    caution: "The voltage of the bank 2 oxygen sensor after the catalyst is read; one reading does not show whether the sensor is faulty, a heater circuit code (P0161) cannot be judged from the voltage, and which sensor name is read depends on how the car numbers its oxygen sensors (PID 13 or 1D).",
+  },
+  {
+    codes: /^P040[0-9]$/,
+    pids: ["commanded_egr", "egr_error"],
+    because: "an exhaust gas recirculation (EGR) code",
+    caution: "The commanded EGR and the EGR error (the difference between commanded and actual EGR) are read; cars without EGR, or that do not report it, do not answer them, the commanded value is often 0 % with the engine idling or off, and one reading does not show whether the EGR valve is faulty.",
+  },
+  {
+    codes: /^P0(?:08[7-9]|09[0-4]|19[0-4])$/,
+    pids: ["fuel_pressure", "fuel_rail_pressure", "fuel_rail_abs_pressure"],
+    because: "a fuel pressure code",
+    caution: "The fuel pressure values a car may report are read (fuel_pressure, fuel_rail_pressure, fuel_rail_abs_pressure); which of them a car answers differs and many cars answer none, the value depends on engine load and on the type of fuel system, and one reading does not show whether the pump, the regulator or the pressure sensor is faulty. Fuel lines stay under pressure: do not loosen them to check.",
+  },
+  {
+    codes: /^P0(?:12[0-4]|22[0-9])$/,
+    pids: ["relative_throttle", "throttle_b", "accelerator_pedal", "accelerator_pedal_e"],
+    because: "a throttle or accelerator pedal position sensor code",
+    caution: "The other throttle and accelerator pedal position values a car may report are read (relative_throttle, throttle_b, accelerator_pedal, accelerator_pedal_e) to set beside the throttle position (throttle, among the default sensors); which of them a car answers differs, and one reading does not show whether a sensor, the wiring or the throttle body is faulty. Do not operate the pedal to check while the car is moving.",
+  },
+  {
+    codes: /^P011[0-4]$/,
+    pids: ["ambient_temp"],
+    because: "an intake air temperature sensor circuit code",
+    caution: "The outside air temperature is read to set beside the intake air temperature (intake_air_temp, among the default sensors): with a cold engine that has not run for some hours the two are usually close, and the intake air reads higher once the engine bay is warm. Many cars do not report the outside air temperature, and one reading does not show whether the intake air temperature sensor or its wiring is faulty.",
+  },
+] as const;
+
 export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): McpServer {
   // The active connection. use_adapter can replace it during a session, so
   // every tool reads it here instead of capturing the original values.
   const session = { elm, mock };
-  const server = new McpServer({ name: "obd2-mcp", version: VERSION }, { instructions: SERVER_INSTRUCTIONS });
+  // Remembered for the MCP resources (latest report, codes read this session); never sent anywhere.
+  const record: SessionRecord = { latestReport: null, reports: [], seenCodes: new Set() };
+  // Optional history folder: earlier real-vehicle reports come back as reports 1, 2, … so they can be compared.
+  const historyDir = deps.reportDir === undefined ? reportDir(process.env) : deps.reportDir ?? undefined;
+  if (historyDir) {
+    for (const [i, { file, report }] of loadReports(historyDir, KEPT_REPORTS).entries()) {
+      record.reports.push({ number: i + 1, report: { ...report, session_report_number: i + 1, loaded_from: file } });
+    }
+  }
+  const remember = (codes: Array<string | null | undefined>) => { for (const code of codes) if (code) record.seenCodes.add(code); };
+  const units = deps.units ?? unitSystem(process.env);
+  const instructions = units === "imperial" ? `${SERVER_INSTRUCTIONS}\n${IMPERIAL_INSTRUCTION}` : SERVER_INSTRUCTIONS;
+  const server = new McpServer({ name: "obd2-mcp", version: VERSION }, { instructions });
 
   const wrap = (data: Record<string, unknown>) => {
     const payload = {
       ...data,
       source: session.elm.describe(),
-      ...(session.mock ? { simulated: true, note: data.note ?? "Mock vehicle data — no real car is connected." } : {}),
+      ...(session.mock ? { simulated: true, note: data.note ?? MOCK_NOTE } : {}),
     };
-    return { content: [{ type: "text" as const, text: JSON.stringify(payload, null, 2) }] };
+    return { content: [{ type: "text" as const, text: JSON.stringify(payload) }] };
   };
 
   const fail = (err: unknown) => {
@@ -101,6 +267,31 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
   );
 
   server.registerTool(
+    "reconnect",
+    {
+      title: "Reconnect to the adapter",
+      description: "Reconnect to the current adapter after it stopped answering (a timeout, an adapter unplugged and plugged back in, or a dropped Bluetooth or WiFi link), without restarting the server or Claude Desktop. Closes the connection, opens it again and initializes the adapter as at start-up; nothing is sent to the vehicle. Call it once when a read fails because the adapter stopped answering, then retry the read.",
+      inputSchema: {},
+      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+    },
+    async () => {
+      try {
+        const identity = await session.elm.reconnect();
+        return wrap({
+          reconnected: true,
+          connection: session.elm.describe(),
+          adapter: identity || null,
+          vehicle_communication: "not_checked",
+          note: "The adapter answers again. Retry the read; if the car does not answer, check that the ignition is on.",
+        });
+      } catch (err) {
+        await session.elm.close().catch(() => undefined);
+        return fail(err);
+      }
+    }
+  );
+
+  server.registerTool(
     "list_serial_ports",
     {
       title: "Find adapter serial ports",
@@ -121,7 +312,7 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
               ? "No serial ports found. Plug in a USB adapter or pair a Bluetooth adapter in the operating system first. WiFi adapters use tcp:<host>:<port>."
               : "A listed port is not necessarily an OBD-II adapter. To identify it, unplug or unpair the adapter and list again. Use the chosen 'connection' value as OBD2MCP_CONNECTION and restart the server.",
         };
-        return { content: [{ type: "text" as const, text: JSON.stringify(payload, null, 2) }] };
+        return { content: [{ type: "text" as const, text: JSON.stringify(payload) }] };
       } catch (err) {
         return fail(err);
       }
@@ -133,21 +324,24 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
     {
       title: "Find my OBD-II adapter",
       description:
-        "Find a USB or Bluetooth ELM327 adapter automatically, so the user does not need to know a port name. Only ports that look like an adapter (a known USB-serial chip, or a Bluetooth serial port) are opened, briefly, to send the adapter's identification command (ATZ); nothing is sent to the vehicle. Takes a few seconds per port. A Bluetooth adapter must be paired in the operating system first, and the adapter must be plugged into the car with the ignition on. WiFi adapters are not found this way: after the user joins the adapter's WiFi network, use use_adapter with tcp:192.168.0.10:35000 (or the address in its manual). If an adapter is found, ask the user before calling use_adapter with its connection value.",
-      inputSchema: {},
+        "Find a USB, Bluetooth or WiFi ELM327 adapter automatically, so the user does not need to know a port name. Only ports that look like an adapter (a known USB-serial chip, or a Bluetooth serial port) are opened, briefly, to send the adapter's identification command (ATZ); nothing is sent to the vehicle. Takes a few seconds per port. A Bluetooth adapter must be paired in the operating system first, and the adapter must be plugged into the car with the ignition on. For a WiFi adapter, first have the user join the adapter's WiFi network, then call this with include_wifi true to also try the usual factory addresses; if it is not found, use use_adapter with the address in its manual. If an adapter is found, ask the user before calling use_adapter with its connection value.",
+      inputSchema: {
+        include_wifi: z.boolean().optional().describe("Also try the usual WiFi adapter addresses (192.168.0.10:35000, 192.168.0.74:23). Only after the user has joined the adapter's WiFi network."),
+      },
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
     },
-    async () => {
+    async ({ include_wifi }) => {
       try {
-        const result = await (deps.findAdapters ?? (() => findAdapters()))();
+        const wifi = include_wifi === true;
+        const result = await (deps.findAdapters ?? (options => findAdapters(options)))({ wifi });
         const first = result.found[0];
         const next_step = first
           ? `Found ${result.found.length} adapter(s). Ask the user, then call use_adapter with connection ${first.connection}${first.baud && first.baud !== 38400 ? ` and baud ${first.baud}` : ""}.`
           : result.checked.length > 0
-            ? "No adapter answered. Check that it is plugged into the car, the ignition is ON, and (for Bluetooth) that it is paired and nearby; then try again."
-            : "No port looks like an OBD-II adapter. Plug in the USB adapter, or pair the Bluetooth adapter in the operating system settings, then try again. WiFi adapters use tcp:<host>:<port>. A Bluetooth LE-only adapter (often sold for iPhone) never appears as a port on a computer and cannot be used; see docs/adapters.md.";
+            ? `No adapter answered. Check that it is plugged into the car, the ignition is ON, and (for Bluetooth) that it is paired and nearby${wifi ? "; for WiFi, that this computer is on the adapter's network and the address is in its manual" : ""}; then try again.`
+            : "No port looks like an OBD-II adapter. Plug in the USB adapter, or pair the Bluetooth adapter in the operating system settings, then try again. For a WiFi adapter, have the user join its WiFi network and call find_adapter with include_wifi true. A Bluetooth LE-only adapter (often sold for iPhone) never appears as a port on a computer and cannot be used; see docs/adapters.md.";
         const payload = { ...result, current_connection: session.elm.describe(), next_step };
-        return { content: [{ type: "text" as const, text: JSON.stringify(payload, null, 2) }] };
+        return { content: [{ type: "text" as const, text: JSON.stringify(payload) }] };
       } catch (err) {
         return fail(err);
       }
@@ -177,6 +371,9 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
         return fail(err);
       }
       const candidate = new Elm327(next.transport);
+      // The same port cannot be open twice (Windows refuses it): close the
+      // current connection first when switching to the same adapter again.
+      if (candidate.describe() === session.elm.describe()) await session.elm.close().catch(() => undefined);
       let identity: string;
       try {
         identity = await candidate.init();
@@ -224,7 +421,9 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
       if (count > 0 && (!stored || stored.length < count)) {
         throw new Error(`Incomplete stored DTC response: vehicle reports ${count} code(s), received ${stored?.length ?? 0}`);
       }
-      return wrap({ mil_on: milOn, dtc_count: count, stored_dtcs: stored, pending_dtcs: pending });
+      remember([...(stored ?? []), ...(pending ?? [])]);
+      const info = codeInfo([...(stored ?? []), ...(pending ?? [])]);
+      return wrap({ mil_on: milOn, dtc_count: count, stored_dtcs: stored, pending_dtcs: pending, ...(info ? { code_info: info } : {}) });
     } catch (err) {
       return fail(err);
     }
@@ -234,12 +433,35 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
     "read_dtcs",
     {
       title: "Read trouble codes",
-      description: "Read diagnostic trouble codes: stored (confirmed) DTCs, pending DTCs, MIL (check-engine light) state, and DTC count. A null code list means the adapter returned no data, not that there are no codes. Use first when a warning light is on.",
+      description: "Read diagnostic trouble codes: stored (confirmed) DTCs, pending DTCs, MIL (check-engine light) state, and DTC count. A null code list means the adapter returned no data, not that there are no codes. code_info tells, for each code, its system, whether SAE or the manufacturer defines its meaning and, where known, the area its range covers. Use first when a warning light is on.",
       inputSchema: {},
       annotations: READ_ONLY,
     },
     readDtcs
   );
+
+  const readPermanentDtcs = async () => {
+    try {
+      let permanent: string[] | null = null;
+      let note: string | undefined;
+      try {
+        permanent = parseDtcPayload(await session.elm.obd("0A", "4A"));
+      } catch (e) {
+        if (e instanceof NoDataError) {
+          note = "No answer to Mode 0A: the vehicle may not support permanent codes (common before about 2010), or the ignition is off. This is not a confirmed empty list.";
+        } else if (e instanceof Error && /Unexpected response to "0A": 7F\s?0A/i.test(e.message)) {
+          note = "The vehicle reported Mode 0A (permanent codes) as unsupported. This is not a confirmed empty list.";
+        } else {
+          throw e;
+        }
+      }
+      remember(permanent ?? []);
+      const info = codeInfo(permanent ?? []);
+      return wrap({ permanent_dtcs: permanent, ...(info ? { code_info: info } : {}), ...(note ? { note } : {}) });
+    } catch (err) {
+      return fail(err);
+    }
+  };
 
   server.registerTool(
     "read_permanent_dtcs",
@@ -250,33 +472,14 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
       inputSchema: {},
       annotations: READ_ONLY,
     },
-    async () => {
-      try {
-        let permanent: string[] | null = null;
-        let note: string | undefined;
-        try {
-          permanent = parseDtcPayload(await session.elm.obd("0A", "4A"));
-        } catch (e) {
-          if (e instanceof NoDataError) {
-            note = "No answer to Mode 0A: the vehicle may not support permanent codes (common before about 2010), or the ignition is off. This is not a confirmed empty list.";
-          } else if (e instanceof Error && /Unexpected response to "0A": 7F\s?0A/i.test(e.message)) {
-            note = "The vehicle reported Mode 0A (permanent codes) as unsupported. This is not a confirmed empty list.";
-          } else {
-            throw e;
-          }
-        }
-        return wrap({ permanent_dtcs: permanent, ...(note ? { note } : {}) });
-      } catch (err) {
-        return fail(err);
-      }
-    }
+    readPermanentDtcs
   );
 
   server.registerTool(
     "read_supported_pids",
     {
       title: "Discover supported live sensors",
-      description: "Discover advertised Mode 01 support for this server's live sensors (PID range 01-60). Returns supported_sensor_names for a later read_live_data or read_diagnostic_report call, plus per-sensor supported/not_advertised/unknown states. Partial failures retain earlier results. Support does not guarantee a reading. If no names are supported, do not pass an empty pids array expecting no reads: it selects the defaults. No VIN request or code clearing.",
+      description: "Discover advertised Mode 01 support for this server's live sensors (Mode 01 support queries 0100 onwards, only as far as the car advertises). Returns supported_sensor_names for a later read_live_data or read_diagnostic_report call, plus not_advertised_sensor_names and unknown_sensor_names (support unknown is not unsupported). Partial failures retain earlier results. Support does not guarantee a reading. If no names are supported, do not pass an empty pids array expecting no reads: it selects the defaults. No VIN request or code clearing.",
       inputSchema: {},
       annotations: READ_ONLY,
     },
@@ -286,16 +489,44 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
     }
   );
 
+  // PID 13 or 1D (which oxygen sensor locations are fitted): a vehicle answers one of the two.
+  const readOxygenSensors = async (): Promise<OxygenSensors | null> => {
+    for (const pid of ["13", "1D"] as const) {
+      try {
+        const bytes = await session.elm.obd(`01${pid}`, `41${pid}`);
+        requireBytes(bytes, 1, `01${pid}`);
+        return decodeOxygenSensors(pid, bytes[0]);
+      } catch {
+        // Not answered or not readable: try the other layout, otherwise unknown.
+      }
+    }
+    return null;
+  };
+
   const readLiveData = async ({ pids }: { pids?: string[] }) => {
-    const wanted = (pids && pids.length > 0 ? pids : DEFAULT_PIDS).map(p => p.toLowerCase().trim());
     const values: Record<string, { value: number; unit: string } | { error: string }> = {};
-    for (const name of wanted) {
-      const def = PID_BY_NAME.get(name);
-      if (!def) {
-        values[name] = { error: `Unknown PID name. Available: ${PIDS.map(p => p.name).join(", ")}` };
+    const renamed: Record<string, string> = {};
+    // Asked at most once per call, and only when a requested sensor depends on it.
+    let oxygenLayout: "13" | "1D" | null | undefined;
+    for (const input of pids && pids.length > 0 ? pids : DEFAULT_PIDS) {
+      const resolved = resolvePidName(input);
+      if (!("name" in resolved)) {
+        values[input] = { error: unknownPidMessage(input, resolved.suggestions) };
         continue;
       }
+      const name = resolved.name;
+      if (name !== input.trim().toLowerCase()) renamed[input] = name;
+      if (name in values) continue;
+      const def = PID_BY_NAME.get(name)!;
       try {
+        if (def.layout) {
+          if (oxygenLayout === undefined) oxygenLayout = (await readOxygenSensors())?.pid ?? null;
+          const refused = oxygenLayoutError(def, oxygenLayout);
+          if (refused) {
+            values[name] = { error: refused };
+            continue;
+          }
+        }
         const bytes = await session.elm.obd(`01${def.pid}`, `41${def.pid}`);
         requireBytes(bytes, def.bytes, `01${def.pid}`);
         values[name] = { value: round(def.parse(bytes)), unit: def.unit };
@@ -303,7 +534,7 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
         values[name] = { error: err instanceof NoDataError ? "No data: the PID may be unsupported, the ignition may be off, or the vehicle may not have responded." : String(err instanceof Error ? err.message : err) };
       }
     }
-    return wrap({ live_data: values });
+    return wrap({ live_data: values, ...(Object.keys(renamed).length ? { names_used: renamed } : {}) });
   };
 
   server.registerTool(
@@ -315,6 +546,93 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
       annotations: READ_ONLY,
     },
     readLiveData
+  );
+
+  server.registerTool(
+    "watch_live_data",
+    {
+      title: "Watch live sensor data over time",
+      description: `Read up to ${WATCH_LIMITS.maxPids} live sensors repeatedly for ${WATCH_LIMITS.minSeconds}-${WATCH_LIMITS.maxSeconds} seconds while the vehicle is parked, to see how values change: for example coolant temperature while the engine warms up, idle rpm stability, or fuel trims. Returns timestamped samples and, per sensor, min, max, first, last and the number of failed reads. Use read_supported_pids first and pass only supported names; the names are those of read_live_data. Read-only; it is not a driving logger.`,
+      inputSchema: {
+        pids: z.array(z.string()).min(1).max(WATCH_LIMITS.maxPids).describe(`1 to ${WATCH_LIMITS.maxPids} PID names to watch`),
+        seconds: z.number().int().min(WATCH_LIMITS.minSeconds).max(WATCH_LIMITS.maxSeconds).optional().describe(`How long to watch, ${WATCH_LIMITS.minSeconds}-${WATCH_LIMITS.maxSeconds} seconds (default 20)`),
+        interval_seconds: z.number().int().min(WATCH_LIMITS.minInterval).max(WATCH_LIMITS.maxInterval).optional().describe(`Seconds between samples, ${WATCH_LIMITS.minInterval}-${WATCH_LIMITS.maxInterval} (default 2)`),
+      },
+      annotations: READ_ONLY,
+    },
+    async ({ pids, seconds = 20, interval_seconds = 2 }, extra) => {
+      const resolved = pids.map(p => ({ input: p, result: resolvePidName(p) }));
+      const unknown = resolved.filter(r => !("name" in r.result));
+      if (unknown.length > 0) {
+        return fail(new Error(unknown.map(r => unknownPidMessage(r.input, "suggestions" in r.result ? r.result.suggestions : [])).join(" ")));
+      }
+      const names = [...new Set(resolved.map(r => ("name" in r.result ? r.result.name : r.input)))];
+      // A sensor whose PID depends on the oxygen sensor numbering is watched only when the vehicle confirms it.
+      if (names.some(name => PID_BY_NAME.get(name)!.layout)) {
+        const answered = (await readOxygenSensors())?.pid ?? null;
+        const refused = names.map(name => oxygenLayoutError(PID_BY_NAME.get(name)!, answered)).filter((e): e is string => e !== null);
+        if (refused.length > 0) return fail(new Error(refused.join(" ")));
+      }
+      const sleep = deps.sleep ?? ((ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms)));
+      const now = deps.now ?? (() => Date.now());
+      const count = Math.floor(seconds / interval_seconds) + 1;
+      const started = now();
+      const samples: Array<{ t: number; values: Record<string, number | null> }> = [];
+      const errors: Record<string, number> = Object.fromEntries(names.map(name => [name, 0]));
+      let stopped: string | undefined;
+      for (let i = 0; i < count && !stopped; i++) {
+        const target = started + i * interval_seconds * 1000;
+        const wait = target - now();
+        if (wait > 0) await sleep(wait);
+        const values: Record<string, number | null> = {};
+        const t = round((now() - started) / 1000);
+        for (const name of names) {
+          const def = PID_BY_NAME.get(name)!;
+          try {
+            const bytes = await session.elm.obd(`01${def.pid}`, `41${def.pid}`);
+            requireBytes(bytes, def.bytes, `01${def.pid}`);
+            values[name] = round(def.parse(bytes));
+          } catch (err) {
+            values[name] = null;
+            errors[name]++;
+            // A lost connection will not recover by asking again; stop and return what was read.
+            if (!(err instanceof NoDataError) && !(err instanceof Error && /^(Incomplete|Ambiguous) response/.test(err.message))) {
+              stopped = String(err instanceof Error ? err.message : err);
+              break;
+            }
+          }
+        }
+        samples.push({ t, values });
+        // MCP progress, so clients can show it and keep waiting during the watch.
+        const progressToken = extra._meta?.progressToken;
+        if (progressToken !== undefined) {
+          await extra.sendNotification({
+            method: "notifications/progress",
+            params: { progressToken, progress: samples.length, total: count, message: `Sample ${samples.length} of ${count}` },
+          }).catch(() => undefined);
+        }
+      }
+      const summary: Record<string, { unit: string; min: number | null; max: number | null; first: number | null; last: number | null; readings: number; failed: number }> = {};
+      for (const name of names) {
+        const series = samples.map(s => s.values[name]).filter((v): v is number => typeof v === "number");
+        summary[name] = {
+          unit: PID_BY_NAME.get(name)!.unit,
+          min: series.length ? Math.min(...series) : null,
+          max: series.length ? Math.max(...series) : null,
+          first: series.length ? series[0] : null,
+          last: series.length ? series[series.length - 1] : null,
+          readings: series.length,
+          failed: errors[name],
+        };
+      }
+      return wrap({
+        interval_seconds,
+        samples,
+        summary,
+        ...(stopped ? { stopped_early: stopped } : {}),
+        note: "Values are read one sensor at a time, so each sample spans a short moment. null means no data for that read. Read only while parked.",
+      });
+    }
   );
 
   const readFreezeFrame = async () => {
@@ -334,7 +652,9 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
           if (!(err instanceof NoDataError)) throw err;
         }
       }
-      return wrap({ freeze_frame: { dtc, conditions } });
+      remember([dtc]);
+      const info = codeInfo([dtc]);
+      return wrap({ freeze_frame: { dtc, conditions }, ...(info ? { code_info: info } : {}) });
     } catch (err) {
       if (err instanceof NoDataError) return wrap({ freeze_frame: null, note: "Freeze frame unavailable: the vehicle returned no data; this does not confirm that no frame is stored." });
       return fail(err);
@@ -352,30 +672,88 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
     readFreezeFrame
   );
 
+  /** Decode PID 01 or PID 41 bytes B-D: [available or enabled, incomplete] per monitor. */
+  const monitorBits = (b: number[], diesel: boolean, off: string) => {
+    const monitors: Record<string, string> = {};
+    MONITORS_B.forEach((name, i) => {
+      const available = (b[1] & (1 << i)) !== 0;
+      const incomplete = (b[1] & (1 << (i + 4))) !== 0;
+      monitors[name] = !available ? off : incomplete ? "incomplete" : "complete";
+    });
+    const cd: Array<[number, string]> = diesel ? MONITORS_CD_DIESEL : MONITORS_CD.map((name, i) => [i, name]);
+    for (const [bit, name] of cd) {
+      const available = (b[2] & (1 << bit)) !== 0;
+      const incomplete = (b[3] & (1 << bit)) !== 0;
+      monitors[name] = !available ? off : incomplete ? "incomplete" : "complete";
+    }
+    return monitors;
+  };
+
   const readReadiness = async () => {
     try {
       const b = await session.elm.obd("0101", "4101");
       requireBytes(b, 4, "0101");
-      if ((b[1] & 0x08) !== 0) throw new Error("Compression-ignition readiness monitors are not yet supported");
-      const monitors: Record<string, string> = {};
-      MONITORS_B.forEach((name, i) => {
-        const available = (b[1] & (1 << i)) !== 0;
-        const incomplete = (b[1] & (1 << (i + 4))) !== 0;
-        monitors[name] = !available ? "not_supported" : incomplete ? "incomplete" : "complete";
-      });
-      MONITORS_CD.forEach((name, i) => {
-        const available = (b[2] & (1 << i)) !== 0;
-        const incomplete = (b[3] & (1 << i)) !== 0;
-        monitors[name] = !available ? "not_supported" : incomplete ? "incomplete" : "complete";
-      });
+      const diesel = (b[1] & 0x08) !== 0;
+      const monitors = monitorBits(b, diesel, "not_supported");
       const states = Object.entries(monitors);
       const supported = states.filter(([, state]) => state !== "not_supported");
+      // PID 41: the same monitors for the current drive cycle only. Optional: many cars do not answer it.
+      let thisDriveCycle: Record<string, unknown> | null = null;
+      let thisDriveCycleError: string | undefined;
+      try {
+        const cycle = await session.elm.obd("0141", "4141");
+        requireBytes(cycle, 4, "0141");
+        const current = monitorBits(cycle, diesel, "not_enabled");
+        // Only monitors the vehicle supports at all; the rest stay in readiness_monitors as not_supported.
+        for (const name of Object.keys(current)) if (monitors[name] === "not_supported") delete current[name];
+        const enabled = Object.entries(current).filter(([, state]) => state !== "not_enabled");
+        thisDriveCycle = {
+          monitors: current,
+          enabled_count: enabled.length,
+          complete_count: enabled.filter(([, state]) => state === "complete").length,
+          incomplete_monitors: enabled.filter(([, state]) => state === "incomplete").map(([name]) => name),
+        };
+      } catch (err) {
+        thisDriveCycleError = err instanceof NoDataError
+          ? "Not available: this vehicle did not answer the drive-cycle monitor status (PID 41)."
+          : String(err instanceof Error ? err.message : err);
+      }
+      // PID 1C (OBD standard) and PID 51 (fuel type): optional, and a code from a table rather than a number.
+      const coded = async <T>(pid: string, decode: (code: number) => T): Promise<T | null> => {
+        try {
+          const bytes = await session.elm.obd(`01${pid}`, `41${pid}`);
+          requireBytes(bytes, 1, `01${pid}`);
+          return decode(bytes[0]);
+        } catch {
+          return null; // Not answered or not readable: unknown, never guessed.
+        }
+      };
+      const obdStandard = await coded("1C", decodeObdStandard);
+      const fuelType = await coded("51", decodeFuelType);
+      // PID 03 (fuel system status): optional as well, two bytes, one per fuel system.
+      let fuelSystemStatus: FuelSystemStatus | null = null;
+      try {
+        const bytes = await session.elm.obd("0103", "4103");
+        requireBytes(bytes, 2, "0103");
+        fuelSystemStatus = decodeFuelSystemStatus(bytes[0], bytes[1]);
+      } catch {
+        // Not answered or not readable: unknown, never guessed.
+      }
+      // PID 13 or 1D (which oxygen sensor locations are fitted): optional.
+      const oxygenSensors = await readOxygenSensors();
       return wrap({
         mil_on: (b[0] & 0x80) !== 0,
+        engine_type: diesel ? "compression_ignition" : "spark_ignition",
+        obd_standard: obdStandard,
+        fuel_type: fuelType,
+        fuel_system_status: fuelSystemStatus,
+        oxygen_sensors: oxygenSensors,
         readiness_monitors: monitors,
         supported_count: supported.length,
         complete_count: supported.filter(([, state]) => state === "complete").length,
         incomplete_monitors: supported.filter(([, state]) => state === "incomplete").map(([name]) => name),
+        this_drive_cycle: thisDriveCycle,
+        ...(thisDriveCycleError ? { this_drive_cycle_error: thisDriveCycleError } : {}),
       });
     } catch (err) {
       return fail(err);
@@ -386,7 +764,7 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
     "read_readiness",
     {
       title: "Read readiness monitors",
-      description: "Read readiness monitors (emissions self-tests): which monitors this vehicle supports and whether each has completed, with supported_count, complete_count and the incomplete_monitors list. Monitors reported as not_supported do not apply to the vehicle. Clearing codes or disconnecting the battery resets monitors; they complete again after enough driving, and some vehicles normally leave one (often EVAP) incomplete. Useful when preparing for an emissions inspection or checking a used car; this result alone does not determine whether the vehicle will pass.",
+      description: "Read readiness monitors (emissions self-tests): which monitors this vehicle supports and whether each has completed, with supported_count, complete_count and the incomplete_monitors list. Monitors reported as not_supported do not apply to the vehicle. Diesel (compression-ignition) engines report their own set: NMHC catalyst, NOx/SCR, boost pressure, exhaust gas sensor, PM filter and EGR/VVT, with engine_type compression_ignition. Clearing codes or disconnecting the battery resets monitors; they complete again after enough driving, and some vehicles normally leave one (often EVAP) incomplete. Useful when preparing for an emissions inspection or checking a used car; this result alone does not determine whether the vehicle will pass. this_drive_cycle (PID 41, when the vehicle answers) shows the same monitors for the current drive only: enabled, complete or not_enabled (conditions not met yet). It helps when driving to complete monitors after a repair; it is null with this_drive_cycle_error when unavailable. obd_standard (PID 1C) is the OBD standard the vehicle says it complies with and fuel_type (PID 51) the fuel it reports, each as the reported code plus its name; either is null when the vehicle does not answer, and name is null for a code outside the published table. They are what the vehicle reports about itself, not a check of which rules apply to it. fuel_system_status (PID 03) is whether the engine computer is in closed loop (correcting the mixture from the oxygen sensor) or open loop right now, as system_1 and system_2, each the reported code plus its name; system_2 is null on the many vehicles with one fuel system, the whole value is null when the vehicle does not answer, and name is null for a value outside the published table. Open loop is normal on a cold engine, under heavy load and during deceleration; fuel trims and oxygen sensor readings mean little until the system is in closed loop. oxygen_sensors (PID 13, or PID 1D on vehicles that use the four-bank layout) lists the oxygen sensor locations the vehicle says are fitted, as present, for example B1S1 and B1S2 (bank 1 sensor 1 is upstream of the catalyst, sensor 2 downstream), with pid telling which of the two layouts answered; a B2 entry means the engine has a second bank (V or boxer engine). It is null when the vehicle answers neither. It says which sensors exist, not whether they work, and the live sensor list of this server covers bank 1 sensors only.",
       inputSchema: {},
       annotations: READ_ONLY,
     },
@@ -397,7 +775,7 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
     "read_diagnostic_report",
     {
       title: "Collect diagnostic evidence report",
-      description: `Collect stored/pending codes, freeze frame, live data and readiness into one timestamped evidence record for a workshop discussion. Optionally select live sensor names with pids; omit or pass an empty list for the defaults. Available names: ${PIDS.map(p => p.name).join(", ")}. Readings are collected sequentially. Preserve each section's errors and unknown values when summarizing. VIN is not requested and codes are not cleared. The result contains observations, not a diagnosis.`,
+      description: `Collect stored/pending/permanent codes, freeze frame, live data and readiness into one timestamped evidence record for a workshop discussion. Optionally select live sensor names with pids (the names of read_live_data); omit or pass an empty list for the defaults. With the defaults, when an evaporative system code (P0440-P0459) is stored, pending or permanent, evap_purge and evap_vapor_pressure are also read and kept if the car answers them (see added_for_codes; one reading does not confirm or rule out a leak). In the same way, when a misfire code (P0300-P0312) is present, the bank 2 fuel trims stft_b2 and ltft_b2 are also read and kept if the car answers them (engines with one cylinder bank do not; fuel trims do not show which cylinder misfires). A lean or rich mixture code (P0171, P0172, P0174, P0175) adds the same two bank 2 fuel trims, to compare with bank 1; the comparison does not identify the cause. A bank 1 mixture code (P0171, P0172) also adds o2_b1s1_lambda and o2_b1s1_lambda_pid34, the measured lambda of a wide-range upstream sensor; cars with a switching sensor do not answer them, and a value near 1 does not rule out a problem. A bank 1 catalyst efficiency code (P0420-P0424) adds the bank 1 oxygen sensor voltages o2_b1s1_voltage (before the catalyst) and o2_b1s2_voltage (after it); one reading of each does not show whether the catalyst is good or bad. A bank 2 catalyst efficiency code (P0430-P0434) adds the bank 2 oxygen sensor voltages in the same way: o2_b2s1_voltage and o2_b2s2_voltage on a car that lists its oxygen sensors with PID 13, o2_b2s1_voltage_pid16 and o2_b2s2_voltage_pid17 on a car that lists them with PID 1D, and none when the car answers neither PID. Both catalyst efficiency ranges also add the catalyst temperatures of their bank (catalyst_temp_b1s1 and catalyst_temp_b1s2, or catalyst_temp_b2s1 and catalyst_temp_b2s2); many cars do not answer them, the value is often calculated rather than measured, and it does not show whether the catalyst is good or bad. A coolant warm-up or thermostat code (P0125, P0126, P0128) adds run_time and ambient_temp, to set beside coolant_temp; a low coolant temperature is expected shortly after a cold start, and one reading does not show whether the thermostat is faulty. A mass air flow sensor circuit code (P0100-P0104) adds intake_map and baro, to set beside maf; many cars with an air flow sensor do not answer intake_map, and one reading does not show whether the air flow sensor is faulty. A bank 1 oxygen sensor code adds the voltage of that sensor: o2_b1s1_voltage for sensor 1 (P0130-P0135), together with o2_b1s1_lambda and o2_b1s1_lambda_pid34 for cars with a wide-range sensor, which do not answer the voltage, and o2_b1s2_voltage for sensor 2 (P0136-P0141); one reading does not show whether the sensor is faulty, and a heater circuit code (P0135, P0141) cannot be judged from the voltage. A bank 2 oxygen sensor code does the same for bank 2, with the name chosen as for the bank 2 catalyst codes: for sensor 1 (P0150-P0155) o2_b2s1_voltage on a car that answers PID 13 or o2_b2s1_voltage_pid16 on a car that answers PID 1D, for sensor 2 (P0156-P0161) o2_b2s2_voltage or o2_b2s2_voltage_pid17, and none when the car answers neither PID; a heater circuit code (P0155, P0161) cannot be judged from the voltage. An exhaust gas recirculation (EGR) code (P0400-P0409) adds commanded_egr and egr_error; cars without EGR, or that do not report it, do not answer them, and one reading does not show whether the EGR valve is faulty. A fuel pressure code (P0087-P0094 and P0190-P0194) adds fuel_pressure, fuel_rail_pressure and fuel_rail_abs_pressure; which of them a car answers differs and many cars answer none, and one reading does not show whether the pump, the regulator or the pressure sensor is faulty. A throttle or accelerator pedal position sensor code (P0120-P0124 and P0220-P0229) adds relative_throttle, throttle_b, accelerator_pedal and accelerator_pedal_e, to set beside throttle; which of them a car answers differs, and one reading does not show whether a sensor is faulty. Readings are collected sequentially. Preserve each section's errors and unknown values when summarizing. VIN is not requested and codes are not cleared. The result contains observations, not a diagnosis. Each report gets a session_report_number; collect another later (for example after a test drive or a repair) and call compare_diagnostic_reports to see what changed. If the user set a report history folder, reports from a real vehicle are also saved there and the latest come back after a restart (marked loaded_from), so reports from earlier days can be compared.`,
       inputSchema: { pids: z.array(z.string()).optional().describe("Live PID names to read; omit or pass an empty list for the default set") },
       annotations: READ_ONLY,
     },
@@ -408,10 +786,24 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
         is_error: boolean;
         data: Record<string, unknown>;
       }> = {};
+      // With the default sensors only: when a code listed in REPORT_ADDITIONS is present (evaporative
+      // system, misfire, lean or rich mixture, bank 1 or bank 2 catalyst efficiency, coolant warm-up or thermostat, mass air flow sensor circuit, bank 1 or bank 2 oxygen sensor), also read its sensors, and keep them only if the car answers.
+      const usesDefaults = !pids || pids.length === 0;
+      const addedCodes: string[] = [];
+      const matched = new Set<(typeof REPORT_ADDITIONS)[number]>();
+      const additions = () => REPORT_ADDITIONS.filter(a => matched.has(a));
+      // How the vehicle numbers its oxygen sensors: asked once, before the live data, and only when a matched entry depends on it.
+      let additionLayout: "13" | "1D" | null | undefined;
+      const needsLayout = () => additions().some(a => "pidsByLayout" in a);
+      const addedPids = () => [...new Set(additions().flatMap(a => [...a.pids, ...("pidsByLayout" in a && additionLayout ? a.pidsByLayout[additionLayout] : [])]))];
       const readers = [
         ["read_dtcs", readDtcs],
+        ["read_permanent_dtcs", readPermanentDtcs],
         ["read_freeze_frame", readFreezeFrame],
-        ["read_live_data", () => readLiveData({ pids })],
+        ["read_live_data", async () => {
+          if (needsLayout()) additionLayout = (await readOxygenSensors())?.pid ?? null;
+          return readLiveData({ pids: matched.size > 0 ? [...DEFAULT_PIDS, ...addedPids()] : pids });
+        }],
         ["read_readiness", readReadiness],
       ] as const;
       for (const [name, read] of readers) {
@@ -420,14 +812,49 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
         // Source can contain the local serial path or adapter's network address.
         // Keep it out of a report intended for sharing with a workshop.
         delete data.source;
+        // The report says once whether it is simulated; per-section copies only cost tokens.
+        delete data.simulated;
+        if (data.note === MOCK_NOTE) delete data.note;
+        if (usesDefaults && (name === "read_dtcs" || name === "read_permanent_dtcs")) {
+          for (const key of ["stored_dtcs", "pending_dtcs", "permanent_dtcs"]) {
+            const list = data[key];
+            if (!Array.isArray(list)) continue;
+            for (const code of list) {
+              const addition = typeof code === "string" ? REPORT_ADDITIONS.find(a => a.codes.test(code)) : undefined;
+              if (!addition) continue;
+              matched.add(addition);
+              if (!addedCodes.includes(code)) addedCodes.push(code);
+            }
+          }
+        }
+        if (name === "read_live_data" && matched.size > 0 && data.live_data && typeof data.live_data === "object") {
+          const live = data.live_data as Record<string, object>;
+          const answered: string[] = [];
+          const notAnswered: string[] = [];
+          for (const sensor of addedPids()) {
+            if (live[sensor] && "value" in live[sensor]) answered.push(sensor);
+            else {
+              notAnswered.push(sensor);
+              delete live[sensor];
+            }
+          }
+          data.added_for_codes = {
+            codes: addedCodes,
+            sensors: answered,
+            not_answered: notAnswered,
+            note: `Read in addition to the default sensors because ${additions().map(a => a.because).join(" and ")} is present. ${additions().map(a => a.caution).join(" ")} Sensors under not_answered were left out: many cars do not report them.${needsLayout() && additionLayout === null ? " The car did not answer how it numbers its oxygen sensors (PID 13 or 1D), so the bank 2 oxygen sensor voltages were not asked for." : ""}`,
+          };
+        }
         sections[name] = {
           collected_at: new Date().toISOString(),
           is_error: "isError" in result && result.isError === true,
           data,
         };
       }
+      const number = (record.reports.at(-1)?.number ?? 0) + 1;
       const report = {
         schema_version: 1,
+        session_report_number: number,
         started_at: startedAt,
         completed_at: new Date().toISOString(),
         simulated: session.mock,
@@ -437,10 +864,113 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
           "Keep null values, section errors and per-sensor errors as unknown or unavailable. A trouble code alone does not identify a failed part.",
         ],
       };
+      if (historyDir && !session.mock) {
+        const saved = saveReport(historyDir, report);
+        Object.assign(report, "file" in saved ? { saved_as: saved.file } : { history_error: saved.error });
+      }
+      record.latestReport = report;
+      record.reports.push({ number, report });
+      if (record.reports.length > KEPT_REPORTS) record.reports.shift();
       return {
-        content: [{ type: "text" as const, text: JSON.stringify(report, null, 2) }],
+        content: [{ type: "text" as const, text: JSON.stringify(report) }],
         structuredContent: report,
       };
+    }
+  );
+
+  server.registerTool(
+    "compare_diagnostic_reports",
+    {
+      title: "Compare two diagnostic reports",
+      description: `Compare two read_diagnostic_report results to see what changed: before and after a test drive, a repair, or some days of driving. Reports new and gone stored and pending codes, the warning light, the freeze frame code, readiness monitors that completed or were reset, and live values side by side, with neutral observations (for example signs that codes were cleared in between). Does not contact the adapter or the vehicle. By default compares the two most recent reports of this session; earlier and later select session_report_number values (the last ${KEPT_REPORTS} are kept). To compare with a report saved in an earlier session, pass its JSON (from obd2://report/latest or a read_diagnostic_report result) as earlier_report_json; the later report is then the latest of this session unless later is given. Sections that failed are reported as unknown, never as a change. Not a diagnosis.`,
+      inputSchema: {
+        earlier: z.number().int().min(1).optional().describe("session_report_number of the earlier report; default: the one before the later report"),
+        later: z.number().int().min(1).optional().describe("session_report_number of the later report; default: the most recent"),
+        earlier_report_json: z.string().min(2).max(MAX_SAVED_REPORT_CHARS).optional().describe("A report saved in an earlier session, as JSON; use instead of earlier"),
+      },
+      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    },
+    async ({ earlier, later, earlier_report_json }) => {
+      const kept = record.reports.map(r => r.number);
+      const available = kept.length ? `Reports kept in this session: ${kept.join(", ")}.` : "No report has been collected in this session yet.";
+      const find = (n: number) => record.reports.find(r => r.number === n);
+      if (earlier_report_json !== undefined && earlier !== undefined) {
+        return fail(new Error("Pass either earlier or earlier_report_json, not both."));
+      }
+      const laterEntry = later !== undefined ? find(later) : record.reports.at(-1);
+      if (!laterEntry) {
+        return fail(new Error(later !== undefined
+          ? `Report ${later} is not available. ${available}`
+          : "No report has been collected in this session yet. Call read_diagnostic_report first."));
+      }
+      let earlierInput: { report: Record<string, unknown>; number?: number };
+      if (earlier_report_json !== undefined) {
+        const saved = parseSavedReport(earlier_report_json);
+        if ("error" in saved) return fail(new Error(saved.error));
+        earlierInput = { report: saved.report };
+      } else {
+        const earlierEntry = earlier !== undefined
+          ? find(earlier)
+          : [...record.reports].reverse().find(r => r.number < laterEntry.number);
+        if (!earlierEntry) {
+          return fail(new Error(earlier !== undefined
+            ? `Report ${earlier} is not available. ${available}`
+            : `Only one report to compare. Collect another with read_diagnostic_report (for example after a test drive), or pass a saved report as earlier_report_json. ${available}`));
+        }
+        if (earlierEntry.number === laterEntry.number) return fail(new Error("earlier and later are the same report."));
+        earlierInput = earlierEntry;
+      }
+      const result = compareReports(earlierInput, laterEntry);
+      return { content: [{ type: "text" as const, text: JSON.stringify(result) }] };
+    }
+  );
+
+  server.registerTool(
+    "format_diagnostic_report",
+    {
+      title: "Format a diagnostic report to share",
+      description: `Turn a read_diagnostic_report from this session into readable Markdown, in English or Japanese, for the user to save or hand to a workshop: warning light, stored, pending and permanent codes, the freeze frame kept apart from live data, and readiness monitors, with unavailable values and errors shown as such. No VIN and no adapter port or address. Does not contact the vehicle. Show the text to the user as it is; add symptoms or questions outside it, not inside. Defaults to the latest report; report_number selects another (the last ${KEPT_REPORTS} are kept).`,
+      inputSchema: {
+        report_number: z.number().int().min(1).optional().describe("session_report_number; default: the latest report"),
+        language: z.enum(["en", "ja"]).optional().describe("en (default) or ja"),
+        units: z.enum(["metric", "imperial"]).optional().describe("metric or imperial (US units); default: the user's setting"),
+      },
+      annotations: LOCAL_READ_ONLY,
+    },
+    async ({ report_number, language, units: requested }) => {
+      const entry = report_number !== undefined ? record.reports.find(r => r.number === report_number) : record.reports.at(-1);
+      if (!entry) {
+        const kept = record.reports.map(r => r.number);
+        return fail(new Error(kept.length
+          ? `Report ${report_number} is not available. Reports kept in this session: ${kept.join(", ")}.`
+          : "No report has been collected in this session yet. Call read_diagnostic_report first."));
+      }
+      return { content: [{ type: "text" as const, text: renderReport(entry.report, language ?? "en", requested ?? units) }] };
+    }
+  );
+
+  server.registerTool(
+    "read_battery_voltage",
+    {
+      title: "Read battery voltage at the OBD-II port",
+      description: "Read the voltage at the OBD-II port as measured by the adapter itself (ELM327 command ATRV), to check the 12 V battery and charging. This asks the adapter, not the car's control modules, so it also works with the ignition off. One reading is not a battery test: present it with the guide in the result, and do not call a battery bad from it alone.",
+      inputSchema: {},
+      annotations: READ_ONLY,
+    },
+    async () => {
+      try {
+        const answer = (await session.elm.at("ATRV")).trim();
+        const match = /^(\d{1,2}(?:\.\d{1,2})?)\s*V$/i.exec(answer);
+        if (!match) throw new Error(`Unexpected answer to ATRV: ${answer || "(empty)"}`);
+        return wrap({
+          voltage: Number(match[1]),
+          unit: "V",
+          measured_by: "adapter",
+          note: "Measured by the adapter at the OBD-II port; inexpensive adapters can be off by a few tenths of a volt, so compare readings taken with the same adapter. Rough guide for a 12 V lead-acid battery: with the engine off after the car has rested for an hour or more, about 12.6 V or more is charged, about 12.4 V partly charged, and 12.2 V or less low. With the engine running, about 13.5 to 14.8 V usually means the alternator is charging; cars with smart charging can read lower or higher. A voltage reading is not a load test; a workshop can test the battery properly.",
+        });
+      } catch (err) {
+        return fail(err);
+      }
     }
   );
 
@@ -448,7 +978,7 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
     "read_vin",
     {
       title: "Read VIN",
-      description: "Read the Vehicle Identification Number (VIN) from the ECU (mode 09 PID 02). A VIN identifies the vehicle; remove it before sharing results publicly.",
+      description: "Read the Vehicle Identification Number (VIN) from the ECU (mode 09 PID 02). A VIN identifies the vehicle; remove it before sharing results publicly. `decoded` adds what the VIN's own characters say, worked out offline with no lookup: region, country of the manufacturer identifier, manufacturer for common identifiers (else null), model-year candidates and the check digit. Outside North America and China a check-digit mismatch or a missing year is normal.",
       inputSchema: {},
       annotations: READ_ONLY,
     },
@@ -461,7 +991,236 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
         if (bytes.length !== 18 || bytes[0] !== 0x01) throw new Error("Invalid or ambiguous VIN response");
         const vin = String.fromCharCode(...bytes.slice(1));
         if (!/^[A-HJ-NPR-Z0-9]{17}$/.test(vin)) throw new Error("Invalid or incomplete VIN response");
-        return wrap({ vin });
+        return wrap({ vin, decoded: decodeVin(vin) });
+      } catch (err) {
+        return fail(err);
+      }
+    }
+  );
+
+  /** The protocol number (ATDPN); the adapter finds the vehicle's protocol on the first request. */
+  const findProtocol = async (send: (cmd: string) => Promise<string[]>) => {
+    let protocol = protocolNumber(await send("ATDPN"));
+    if (!protocol) {
+      try {
+        await send("0100");
+      } catch (err) {
+        if (!(err instanceof NoDataError)) throw err;
+      }
+      protocol = protocolNumber(await send("ATDPN"));
+    }
+    return protocol;
+  };
+
+  server.registerTool(
+    "read_ecu_info",
+    {
+      title: "Read control module information",
+      description: "List the control modules (ECUs) that answer OBD-II requests, with each module's name, calibration IDs (the software version) and calibration verification numbers (a checksum of that software), from mode 09 PIDs 0A, 04 and 06. Read-only; does not read the VIN. Useful when a workshop asks for software versions, for example to check whether a software update or recall applies. Modules are told apart by their CAN address (7E8 is usually the engine), so this works on CAN vehicles (most cars from 2008 on); older protocols are reported as not supported. Do not conclude that a module was modified or tuned from these numbers: only the manufacturer's reference values can show that.",
+      inputSchema: {},
+      annotations: READ_ONLY,
+    },
+    async () => {
+      try {
+        const result = await session.elm.withHeaders(async send => {
+          const protocol = await findProtocol(send);
+          if (!protocol) {
+            return { supported: false, modules: [], note: "The adapter has not found the vehicle's protocol, so module information could not be read. Check that the ignition is on, then try read_dtcs." };
+          }
+          const can = CAN_PROTOCOLS[protocol];
+          if (!can) {
+            return { supported: false, protocol: protocolName(protocol), modules: [], note: "Module information is read only on CAN vehicles (most cars from 2008 on). This vehicle uses an older protocol, so it is reported as not supported rather than guessed." };
+          }
+          let support: Map<string, number[] | Error>;
+          try {
+            support = reassembleByHeader(await send("0900"), can.headerHexDigits);
+          } catch (err) {
+            if (err instanceof NoDataError) {
+              return { supported: false, protocol: can.name, modules: [], note: "No module answered the request for supported vehicle information (mode 09 PID 00)." };
+            }
+            throw err;
+          }
+          type Module = { address: string; supports: Set<number>; info: Record<string, unknown>; not_supported: string[]; errors: Record<string, string> };
+          const modules = new Map<string, Module>();
+          for (const [address, payload] of [...support].sort(([a], [b]) => a.localeCompare(b))) {
+            const module: Module = { address, supports: new Set(), info: {}, not_supported: [], errors: {} };
+            if (payload instanceof Error) module.errors.supported_information = payload.message;
+            else if (!isNegative(payload)) {
+              try {
+                module.supports = supportedInfoPids(payload);
+              } catch (err) {
+                module.errors.supported_information = err instanceof Error ? err.message : String(err);
+              }
+            }
+            modules.set(address, module);
+          }
+          const fields = [
+            { pid: 0x0a, cmd: "090A", field: "name", parse: ecuName },
+            { pid: 0x04, cmd: "0904", field: "calibration_ids", parse: calibrationIds },
+            { pid: 0x06, cmd: "0906", field: "calibration_verification_numbers", parse: calibrationVerificationNumbers },
+          ] as const;
+          for (const { pid, cmd, field, parse } of fields) {
+            const asked = [...modules.values()].filter(m => m.supports.has(pid));
+            for (const m of modules.values()) if (!m.supports.has(pid)) m.not_supported.push(field);
+            if (asked.length === 0) continue;
+            let answers: Map<string, number[] | Error>;
+            try {
+              answers = reassembleByHeader(await send(cmd), can.headerHexDigits);
+            } catch (err) {
+              const message = err instanceof NoDataError ? "advertised this information but did not answer" : (err instanceof Error ? err.message : String(err));
+              for (const m of asked) m.errors[field] = message;
+              continue;
+            }
+            for (const m of asked) {
+              const payload = answers.get(m.address);
+              if (!payload) m.errors[field] = "advertised this information but did not answer";
+              else if (payload instanceof Error) m.errors[field] = payload.message;
+              else if (isNegative(payload)) m.not_supported.push(field);
+              else {
+                try {
+                  m.info[field] = parse(payload);
+                } catch (err) {
+                  m.errors[field] = err instanceof Error ? err.message : String(err);
+                }
+              }
+            }
+          }
+          return {
+            supported: true,
+            protocol: can.name,
+            modules: [...modules.values()].map(m => ({
+              address: m.address,
+              ...m.info,
+              ...(m.not_supported.length ? { not_supported: m.not_supported } : {}),
+              ...(Object.keys(m.errors).length ? { errors: m.errors } : {}),
+            })),
+            note: "Calibration IDs name the software version in each module; a workshop can check them against the manufacturer's software updates. Calibration verification numbers are checksums of that software: only the manufacturer's reference values can tell whether it was changed, so do not conclude from them that a module was modified or tuned. Fields a module did not advertise are listed as not_supported.",
+          };
+        });
+        return wrap(result);
+      } catch (err) {
+        return fail(err);
+      }
+    }
+  );
+
+  server.registerTool(
+    "read_monitor_tests",
+    {
+      title: "Read monitor test results (Mode 06)",
+      description: "Read the results of the car's own emissions self-tests (Mode 06): for each test the measured value with the minimum and maximum the car accepts, and pass, fail or not_run (all zero, usually not run since codes were cleared). A failing or borderline test can show a problem before a trouble code is set, or confirm a repair. Also returns misfire counts per cylinder when the car reports them (an average of the last 10 drives and this or the last drive), which helps locate a misfiring cylinder. monitor limits the read to one system (for example misfire or catalyst); the default reads every advertised test, one request per monitor. Tests from 80 up are manufacturer-defined: their meaning and unit are in the manufacturer's information, so give their pass or fail but do not guess what they measure. Read-only; CAN vehicles only (most cars from 2008 on). Not a diagnosis.",
+      inputSchema: {
+        monitor: z.enum(["all", ...MONITOR_GROUPS]).optional().describe("Only this system's tests. Default all."),
+      },
+      annotations: READ_ONLY,
+    },
+    async ({ monitor }) => {
+      try {
+        const result = await session.elm.withHeaders(async send => {
+          const protocol = await findProtocol(send);
+          if (!protocol) {
+            return { supported: false, modules: [], note: "The adapter has not found the vehicle's protocol, so monitor tests could not be read. Check that the ignition is on, then try read_dtcs." };
+          }
+          const can = CAN_PROTOCOLS[protocol];
+          if (!can) {
+            return { supported: false, protocol: protocolName(protocol), modules: [], note: "Monitor test results are read only on CAN vehicles (most cars from 2008 on), where their layout is standard. This vehicle uses an older protocol, so they are reported as not supported rather than guessed." };
+          }
+          type Module = { address: string; mids: Set<number>; tests: MonitorTest[]; errors: Record<string, string> };
+          const modules = new Map<string, Module>();
+          const module = (address: string) => {
+            if (!modules.has(address)) modules.set(address, { address, mids: new Set(), tests: [], errors: {} });
+            return modules.get(address)!;
+          };
+          const hex = (n: number) => n.toString(16).toUpperCase().padStart(2, "0");
+          // Support ranges: every module answers 0600; later ranges only where a module advertised them.
+          for (const base of SUPPORT_MIDS) {
+            const asked = base === 0 ? null : [...modules.values()].filter(m => m.mids.has(base));
+            if (asked && asked.length === 0) break;
+            let answers: Map<string, number[] | Error>;
+            try {
+              answers = reassembleByHeader(await send(`06${hex(base)}`), can.headerHexDigits);
+            } catch (err) {
+              if (base === 0 && err instanceof NoDataError) {
+                return { supported: false, protocol: can.name, modules: [], note: "No module answered the request for supported monitor tests (Mode 06), so this vehicle may not provide them." };
+              }
+              if (base === 0) throw err;
+              const message = err instanceof NoDataError ? "advertised more monitor tests but did not answer" : (err instanceof Error ? err.message : String(err));
+              for (const m of asked!) m.errors[`support_${hex(base)}`] = message;
+              break;
+            }
+            for (const [address, payload] of answers) {
+              if (asked && !asked.some(m => m.address === address)) continue;
+              const m = module(address);
+              if (payload instanceof Error) m.errors[`support_${hex(base)}`] = payload.message;
+              else if (!isNegative06(payload)) {
+                try {
+                  for (const mid of supportedMids(payload, base)) m.mids.add(mid);
+                } catch (err) {
+                  m.errors[`support_${hex(base)}`] = err instanceof Error ? err.message : String(err);
+                }
+              }
+            }
+          }
+          const wanted = new Set<number>();
+          for (const m of modules.values()) {
+            for (const mid of m.mids) {
+              if (SUPPORT_MIDS.includes(mid)) continue;
+              if (!monitor || monitor === "all" || describeMid(mid).group === monitor) wanted.add(mid);
+            }
+          }
+          for (const mid of [...wanted].sort((a, b) => a - b)) {
+            const asked = [...modules.values()].filter(m => m.mids.has(mid));
+            let answers: Map<string, number[] | Error>;
+            try {
+              answers = reassembleByHeader(await send(`06${hex(mid)}`), can.headerHexDigits);
+            } catch (err) {
+              const message = err instanceof NoDataError ? "advertised this monitor but did not answer" : (err instanceof Error ? err.message : String(err));
+              for (const m of asked) m.errors[hex(mid)] = message;
+              continue;
+            }
+            for (const m of asked) {
+              const payload = answers.get(m.address);
+              if (!payload) m.errors[hex(mid)] = "advertised this monitor but did not answer";
+              else if (payload instanceof Error) m.errors[hex(mid)] = payload.message;
+              else if (!isNegative06(payload)) {
+                try {
+                  m.tests.push(...parseMonitorTests(payload, mid));
+                } catch (err) {
+                  m.errors[hex(mid)] = err instanceof Error ? err.message : String(err);
+                }
+              }
+            }
+          }
+          const list = [...modules.values()].sort((a, b) => a.address.localeCompare(b.address));
+          const all = list.flatMap(m => m.tests.map(t => ({ address: m.address, ...t })));
+          const misfire = all.filter(t => t.result === "counts");
+          const cylinders = new Map<string, Record<string, unknown>>();
+          for (const t of misfire) {
+            const key = `${t.address} ${t.mid}`;
+            const entry = cylinders.get(key) ?? { address: t.address, monitor: t.monitor };
+            entry[t.tid === "0B" ? "average_last_10_drives" : "this_or_last_drive"] = t.value;
+            cylinders.set(key, entry);
+          }
+          return {
+            supported: true,
+            protocol: can.name,
+            ...(monitor && monitor !== "all" ? { monitor } : {}),
+            failed_tests: all.filter(t => t.result === "fail"),
+            counts: {
+              pass: all.filter(t => t.result === "pass").length,
+              fail: all.filter(t => t.result === "fail").length,
+              not_run: all.filter(t => t.result === "not_run").length,
+            },
+            ...(cylinders.size ? { misfire_counts: [...cylinders.values()] } : {}),
+            modules: list.map(m => ({
+              address: m.address,
+              tests: m.tests.filter(t => t.result !== "counts"),
+              ...(Object.keys(m.errors).length ? { errors: m.errors } : {}),
+            })),
+            note: "Each test passes when its value is between min and max as the car itself judges; this is the car's own self-test, not an independent measurement. A test with value, min and max all zero has usually not run since codes were cleared or the battery was disconnected. Tests marked manufacturer_defined have a meaning and unit that only the manufacturer's information gives; unit null with scaling unknown means the numbers are raw. A failed test points to a system, not to a part that must be replaced.",
+          };
+        });
+        return wrap(result);
       } catch (err) {
         return fail(err);
       }
@@ -511,6 +1270,7 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
   );
 
   registerPrompts(server);
+  registerResources(server, record);
   return server;
 }
 
