@@ -1,0 +1,95 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { PIDS } from '../../src/pids';
+import { LIVE_READINGS } from '../src/core/liveValues';
+import { PhoneSession, READ_STAGES } from '../src/core/session';
+import { DemoTransport, isReadOnlyCommand } from '../src/core/transport';
+import type { Transport } from '../src/core/vendor/transport';
+
+const SERVER_NAMES = {
+  vehicleSpeed: 'vehicle_speed', intakeTemp: 'intake_air_temp', fuelTrimShort: 'stft_b1',
+  fuelTrimLong: 'ltft_b1', moduleVoltage: 'module_voltage',
+} as const;
+const request = (pid: number) => `01${pid.toString(16).toUpperCase().padStart(2, '0')}`;
+
+function tracedSession(replies: Record<string, string>, scenario: 'warning' | 'cleared' | 'afterDrive' = 'warning') {
+  const mock = new DemoTransport(scenario);
+  const commands: string[] = [];
+  const transport: Transport = {
+    open: () => mock.open(), close: () => mock.close(), describe: () => mock.describe(),
+    sendRaw: command => { commands.push(command); return Promise.resolve(replies[command] ?? mock.sendRaw(command)); },
+  };
+  return { session: new PhoneSession(transport, false), commands };
+}
+
+test('the extra current values use the server\'s PID, length and formula for every possible response', () => {
+  assert.equal(READ_STAGES, 13 + LIVE_READINGS.length);
+  for (const { name, pid, bytes, decode } of LIVE_READINGS) {
+    const server = PIDS.find(def => def.name === SERVER_NAMES[name]);
+    assert(server, `${name} has no counterpart in src/pids.ts`);
+    assert.equal(parseInt(server.pid, 16), pid);
+    assert.equal(server.bytes, bytes);
+    for (let a = 0; a < 256; a++) {
+      for (const b of bytes === 2 ? [0x00, 0x14, 0x7f, 0xff] : [0]) {
+        const response = bytes === 2 ? [a, b] : [a];
+        assert.equal(decode(response), server.parse(response), `${name} ${response.join(' ')}`);
+      }
+    }
+    assert(isReadOnlyCommand(request(pid)), `${request(pid)} must be in the allowlist`);
+  }
+  // Only Mode 01 requests were added; clearing and VIN stay unavailable.
+  for (const command of ['04', '0902', '0902 ', '010D1', '0143']) assert(!isReadOnlyCommand(command));
+});
+
+test('the three samples show fictional current values, with the learned fuel trim back at zero after the clear', async () => {
+  const expected = { warning: [0.78125, 3.125], cleared: [1.5625, 0], afterDrive: [0.78125, 1.5625] } as const;
+  for (const scenario of ['warning', 'cleared', 'afterDrive'] as const) {
+    const session = new PhoneSession(new DemoTransport(scenario), true);
+    await session.connect();
+    const result = await session.read();
+    assert.equal(result.vehicleSpeed, 0);
+    assert.equal(result.intakeTemp, 30);
+    assert.deepEqual([result.fuelTrimShort, result.fuelTrimLong], expected[scenario]);
+    assert.equal(result.moduleVoltage, 14.1);
+    assert.deepEqual(result.notOffered, []);
+    assert.equal(result.incomplete, false);
+    await session.close();
+  }
+});
+
+test('an extra current value the vehicle lists but does not answer stays unknown without hiding the rest', async () => {
+  const { session } = tracedSession({ '010D': 'NO DATA', '0106': '41 06', '0142': '41 42 37' });
+  await session.connect();
+  const result = await session.read();
+  assert.equal(result.vehicleSpeed, null);
+  assert.equal(result.fuelTrimShort, null);
+  assert.equal(result.moduleVoltage, null);
+  assert.equal(result.intakeTemp, 30);
+  assert.equal(result.fuelTrimLong, 3.125);
+  assert.deepEqual(result.notOffered, []);
+  assert.deepEqual(result.stored, ['P0420']);
+  assert.equal(result.incomplete, false);
+  await session.close();
+});
+
+test('the module voltage is asked for only when the vehicle lists it or does not say', async () => {
+  // Listed; the 41-60 range not listed; that range listed without PID 42; the range request unanswered or malformed.
+  const cases: [Record<string, string>, boolean, number | null][] = [
+    [{}, true, 14.1],
+    [{ '0120': '41 20 80 01 80 00' }, false, null],
+    [{ '0140': '41 40 00 00 00 00' }, false, null],
+    [{ '0140': 'NO DATA' }, true, 14.1],
+    [{ '0140': '41 40 40 00' }, true, 14.1],
+  ];
+  for (const [replies, asked, voltage] of cases) {
+    const { session, commands } = tracedSession(replies);
+    await session.connect();
+    const result = await session.read();
+    assert.equal(commands.includes('0142'), asked, JSON.stringify(replies));
+    assert.equal(commands.includes('0140'), !('0120' in replies));
+    assert.equal(result.moduleVoltage, voltage);
+    assert.equal(result.notOffered.includes('moduleVoltage'), !asked);
+    assert.equal(result.incomplete, false);
+    await session.close();
+  }
+});

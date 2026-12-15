@@ -7,6 +7,7 @@ const READ_ONLY_COMMANDS: ReadonlySet<string> = new Set([
   'ATZ', 'ATE0', 'ATL0', 'ATS0', 'ATH0', 'ATSP0', 'ATI',
   '0101', '03', '07', '010C', '0105', '020200', '020C00', '020500',
   '0A', '0121', '0130', '0131', '0100', '0120',
+  '010D', '010F', '0106', '0107', '0142', '0140',
 ]);
 
 export function isReadOnlyCommand(command: string): boolean {
@@ -44,8 +45,11 @@ export class DemoTransport implements Transport {
     const adapter: Record<string, string> = {
       ATZ: 'ELM327 simulated', ATI: 'ELM327 simulated',
       ATE0: 'OK', ATL0: 'OK', ATS0: 'OK', ATH0: 'OK', ATSP0: 'OK',
-      // Support bitmaps: PIDs 01, 05, 0C and the next range; then 21, 30 and 31.
-      '0100': '41 00 88 10 00 01', '0120': '41 20 80 01 80 00',
+      // Support bitmaps: PIDs 01, 05, 06, 07, 0C, 0D, 0F and the next range;
+      // then 21, 30, 31 and the next range; then 42.
+      '0100': '41 00 8E 1A 00 01', '0120': '41 20 80 01 80 01', '0140': '41 40 40 00 00 00',
+      // Parked and idling: 0 km/h, intake air 30 °C, 14.1 V.
+      '010D': '41 0D 00', '010F': '41 0F 46', '0142': '41 42 37 14',
     };
     // The same fictional car after its codes were cleared: nothing stored, the
     // warning light off and no freeze frame, but the permanent code remains
@@ -55,12 +59,15 @@ export class DemoTransport implements Transport {
       '0101': '41 01 00 07 E5 25', '03': '43 00', '07': '47 00',
       '010C': '41 0C 0B B0', '0105': '41 05 81', '020200': '42 02 00 00 00',
       '0A': '4A 01 04 20', '0121': '41 21 00 00', '0130': '41 30 01', '0131': '41 31 00 0C',
+      // The learned (long-term) fuel correction starts again from zero after a clear.
+      '0106': '41 06 82', '0107': '41 07 80',
     };
     // The cleared car after a test drive: the fault is detected again as a
     // pending code, the oxygen sensor monitor has finished, and the counters
     // since the clear have gone up (two warm-ups, 31 km).
     const afterDrive: Record<string, string> = {
       ...cleared, '0101': '41 01 00 07 E5 05', '07': '47 01 04 20', '0130': '41 30 02', '0131': '41 31 00 1F',
+      '0106': '41 06 81', '0107': '41 07 82',
     };
     const warning: Record<string, string> = {
       '0101': '41 01 81 07 E5 04', '03': '43 01 04 20', '07': '47 00',
@@ -68,6 +75,7 @@ export class DemoTransport implements Transport {
       '020200': '42 02 00 04 20', '020C00': '42 0C 00 22 88',
       '020500': '42 05 00 80',
       '0A': '4A 01 04 20', '0121': '41 21 00 80', '0130': '41 30 12', '0131': '41 31 01 5E',
+      '0106': '41 06 81', '0107': '41 07 84',
     };
     const car = this.scenario === 'cleared' ? cleared : this.scenario === 'afterDrive' ? afterDrive : warning;
     return adapter[command] ?? car[command] ?? 'NO DATA';

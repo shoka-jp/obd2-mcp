@@ -49,13 +49,17 @@ try {
       assert.equal(await page.getByText('蒸発ガス系', { exact: true }).count(), 1);
       assert.equal(await page.getByText('消去しても残るコード', { exact: true }).count(), 1);
       assert.equal(await page.getByText('350 km', { exact: true }).count(), 1);
+      for (const value of ['0 km/h', '30 °C', '+0.8 %', '+3.1 %', '14.1 V']) {
+        assert.equal(await page.getByText(value, { exact: true }).count(), 1, `current value ${value}`);
+      }
+      assert.equal(await page.getByText(/数値だけでは故障かどうかは分かりません/).count(), 1);
       assert.equal(await page.getByText('この車にはない項目です').count(), 0, 'The sample car offers every history reading');
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
       await page.screenshot({ path: `browser-artifacts/${name}-result.png`, fullPage: true });
       await page.getByTestId('share-note').click();
       await page.getByText('相談メモをコピーしました。').waitFor();
       const copied = await page.evaluate(() => navigator.clipboard.readText());
-      assert(copied.includes('サンプル') && copied.includes('P0420') && copied.includes('2,210 rpm'));
+      assert(copied.includes('サンプル') && copied.includes('P0420') && copied.includes('2,210 rpm') && copied.includes('燃料補正（長期） +3.1 %') && copied.includes('制御装置の電圧 14.1 V'));
       assert(copied.includes('コードの種類: P0420 = パワートレイン'));
       assert(copied.includes('完了した項目 7 / 8') && copied.includes('蒸発ガス系') && copied.includes('暖機の回数 18 回'));
       assert(!copied.includes('1HGFC2F59GA000042'));
@@ -68,6 +72,7 @@ try {
       assert.equal(await page.getByText('5 / 8', { exact: true }).count(), 1);
       assert.equal(await page.getByText(/^触媒\s+蒸発ガス系\s+O2センサー$/).count(), 1);
       assert.equal(await page.getByText('12 km', { exact: true }).count(), 1);
+      assert.equal(await page.getByText('0.0 %', { exact: true }).count(), 1, 'the learned fuel trim is back at zero after the clear');
       assert.equal(await page.getByText('【サンプル・実車の記録ではありません】').count(), 1);
       assert.equal(await page.getByText(/見に行く直前にコードが消された中古車を想定/).count(), 1);
       const comparison = page.getByTestId('comparison');

@@ -9,7 +9,7 @@ import { messages, monitorNames, type Language } from '../components/strings';
 import { createBleScanner } from '../core/ble';
 import { BleSetupError, sortNearby, type BleProblem, type BleScanner, type NearbyDevice } from '../core/bleDiscovery';
 import { compareObservations } from '../core/compare';
-import { PhoneSession, type HistoryReading, type Observations } from '../core/session';
+import { PhoneSession, type Observations, type OptionalReading } from '../core/session';
 import { makeWifiTransport } from '../core/socket';
 import { DemoTransport, isPrivateIPv4, WIFI_PRESETS, type DemoScenario } from '../core/transport';
 
@@ -33,12 +33,25 @@ function Row({ label, value }: { label: string; value: string }) {
 function displayCodes(codes: string[] | null, t: Copy): string {
   return codes === null ? t.unknown : codes.length ? codes.join(', ') : t.none;
 }
-function displayNumber(value: number | null, unit: string, t: Copy): string {
-  return value === null ? t.unknown : `${value.toLocaleString()} ${unit}`.trim();
+function displayNumber(value: number | null, unit: string, t: Copy, digits?: number, signed = false): string {
+  if (value === null) return t.unknown;
+  const text = digits === undefined ? value.toLocaleString()
+    : value.toLocaleString(undefined, { minimumFractionDigits: digits, maximumFractionDigits: digits });
+  return `${signed && value > 0 ? '+' : ''}${text} ${unit}`.trim();
 }
-/** A history reading the vehicle says it does not have is named as such, not shown as a failed read. */
-function displayHistory(result: Observations, name: HistoryReading, unit: string, t: Copy): string {
-  return result.notOffered.includes(name) ? t.notOffered : displayNumber(result[name], unit, t);
+/** A reading the vehicle says it does not have is named as such, not shown as a failed read. */
+function displayHistory(result: Observations, name: OptionalReading, unit: string, t: Copy, digits?: number, signed = false): string {
+  return result.notOffered.includes(name) ? t.notOffered : displayNumber(result[name], unit, t, digits, signed);
+}
+/** The extra current values, in the order of the screen and the workshop note. */
+function liveRows(result: Observations, t: Copy): [string, string][] {
+  return [
+    [t.vehicleSpeed, displayHistory(result, 'vehicleSpeed', 'km/h', t)],
+    [t.intakeTemp, displayHistory(result, 'intakeTemp', '°C', t)],
+    [t.fuelTrimShort, displayHistory(result, 'fuelTrimShort', '%', t, 1, true)],
+    [t.fuelTrimLong, displayHistory(result, 'fuelTrimLong', '%', t, 1, true)],
+    [t.moduleVoltage, displayHistory(result, 'moduleVoltage', 'V', t, 1)],
+  ];
 }
 function displayMonitorCount(result: Observations, t: Copy): string {
   const m = result.monitors;
@@ -63,7 +76,7 @@ function makeNote(result: Observations, earlier: Observations | null, buyer: boo
       const lines = describeCodeLines(code, language);
       return lines ? [`${t.codesTitle}: ${code} = ${lines.join(' / ')}`] : [];
     }),
-    `${t.current}: ${t.engine} ${displayNumber(result.rpm, 'rpm', t)}, ${t.coolant} ${displayNumber(result.coolant, '°C', t)}`,
+    `${t.current}: ${t.engine} ${displayNumber(result.rpm, 'rpm', t)}, ${t.coolant} ${displayNumber(result.coolant, '°C', t)}, ${liveRows(result, t).map(([label, value]) => `${label} ${value}`).join(', ')}`,
     result.freezeStored === false ? `${t.freeze}: ${t.freezeNone}`
       : `${t.freeze}: ${t.freezeCode}: ${result.freezeCode ?? t.unknown}, ${t.engine} ${displayNumber(result.freezeRpm, 'rpm', t)}, ${t.coolant} ${displayNumber(result.freezeCoolant, '°C', t)}`,
     `${t.monitorsTitle}: ${t.monitorsDone} ${displayMonitorCount(result, t)}, ${t.monitorsPending}: ${displayUnfinished(result, t, language)}`,
@@ -466,6 +479,8 @@ export default function HomeScreen() {
           <Text style={styles.cardIndex}>{cardIndex('NOW')}</Text><Text style={styles.cardTitle}>{t.current}</Text>
           <Row label={t.engine} value={displayNumber(result.rpm, 'rpm', t)} />
           <Row label={t.coolant} value={displayNumber(result.coolant, '°C', t)} />
+          {liveRows(result, t).map(([label, value]) => <Row key={label} label={label} value={value} />)}
+          <Text style={styles.cardHint}>{t.currentHint}</Text>
         </View>
         <View style={styles.card}>
           <Text style={styles.cardIndex}>{cardIndex('SNAPSHOT')}</Text><Text style={styles.cardTitle}>{t.freeze}</Text>

@@ -42,6 +42,11 @@ test('sample read shows fictional recorded and current values and never requests
   assert.equal(result.warmupsSinceClear, 18);
   assert.equal(result.distanceSinceClear, 350);
   assert.equal(result.distanceWithMil, 128);
+  assert.equal(result.vehicleSpeed, 0);
+  assert.equal(result.intakeTemp, 30);
+  assert.equal(result.fuelTrimShort, 0.78125);
+  assert.equal(result.fuelTrimLong, 3.125);
+  assert.equal(result.moduleVoltage, 14.1);
   assert.deepEqual(result.notOffered, []);
   assert.equal(result.incomplete, false);
   assert(!commands.includes('04'));
@@ -130,11 +135,14 @@ test('history readings a vehicle does not offer stay unknown without hiding the 
   await session.close();
 });
 
-test('history readings the vehicle says it does not have are not requested and are named as not offered', async () => {
-  // The first reply advertises no range beyond PID 20; the second advertises PID 30 only.
+test('readings the vehicle says it does not have are not requested and are named as not offered', async () => {
+  // The first reply advertises PIDs 01, 05 and 0C and no range beyond PID 20;
+  // the second advertises PID 30 only, and no range beyond PID 40.
+  const live = ['010D', '010F', '0106', '0107'];
   const cases: [Record<string, string>, string[], string[]][] = [
-    [{ '0100': '41 00 88 10 00 00' }, ['warmupsSinceClear', 'distanceSinceClear', 'distanceWithMil'], []],
-    [{ '0120': '41 20 00 01 00 00' }, ['distanceSinceClear', 'distanceWithMil'], ['0130']],
+    [{ '0100': '41 00 88 10 00 00' }, ['warmupsSinceClear', 'distanceSinceClear', 'distanceWithMil',
+      'vehicleSpeed', 'intakeTemp', 'fuelTrimShort', 'fuelTrimLong', 'moduleVoltage'], []],
+    [{ '0120': '41 20 00 01 00 00' }, ['distanceSinceClear', 'distanceWithMil', 'moduleVoltage'], ['0130', ...live]],
   ];
   for (const [replies, skipped, sent] of cases) {
     const mock = new DemoTransport();
@@ -147,7 +155,7 @@ test('history readings the vehicle says it does not have are not requested and a
     await session.connect();
     const result = await session.read();
     assert.deepEqual(result.notOffered, skipped);
-    assert.deepEqual(commands.filter(command => ['0121', '0130', '0131'].includes(command)), sent);
+    assert.deepEqual(commands.filter(command => ['0121', '0130', '0131', ...live, '0142', '0140'].includes(command)), sent);
     assert.deepEqual(result.permanent, ['P0420']);
     assert.equal(result.incomplete, false);
     await session.close();

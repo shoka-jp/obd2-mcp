@@ -1,11 +1,15 @@
 import { Elm327 } from './vendor/elm327';
 import { decodeDtcPair, parseDtcPayload } from './vendor/dtc';
 import type { Transport } from './vendor/transport';
+import { LIVE_READINGS, type LiveReading } from './liveValues';
 import { decodeMonitors, type MonitorSummary } from './monitors';
 import { RestrictedTransport } from './transport';
 
 /** Readings many vehicles do not offer; each is one Mode 01 PID. */
 export type HistoryReading = 'warmupsSinceClear' | 'distanceSinceClear' | 'distanceWithMil';
+
+/** Readings that are skipped when the vehicle says it does not have them. */
+export type OptionalReading = HistoryReading | LiveReading;
 
 export type Observations = {
   simulated: boolean;
@@ -30,13 +34,23 @@ export type Observations = {
   distanceSinceClear: number | null;
   /** km */
   distanceWithMil: number | null;
-  /** History readings the vehicle itself says it does not have. They were not requested. */
-  notOffered: HistoryReading[];
+  /** km/h */
+  vehicleSpeed: number | null;
+  /** °C */
+  intakeTemp: number | null;
+  /** %, bank 1. Positive when the engine is adding fuel. */
+  fuelTrimShort: number | null;
+  /** %, bank 1 */
+  fuelTrimLong: number | null;
+  /** V */
+  moduleVoltage: number | null;
+  /** Readings the vehicle itself says it does not have. They were not requested. */
+  notOffered: OptionalReading[];
   incomplete: boolean;
 };
 
 /** The stages of one reading, for a progress display. Skipped stages still count. */
-export const READ_STAGES = 13;
+export const READ_STAGES = 13 + LIVE_READINGS.length;
 
 /** Read-only phone experience. Missing or inconsistent results stay unknown. */
 export class PhoneSession {
@@ -98,11 +112,12 @@ export class PhoneSession {
     const freezeRpmBytes = stage(freezeCode ? await optional(() => bytes('020C00', '420C00', 2)) : null);
     const freezeCoolantBytes = stage(freezeCode ? await optional(() => bytes('020500', '420500', 1)) : null);
     const permanent = stage(await supplementary(() => codes('0A', '4A')));
-    // Ask only for the history readings the vehicle says it has. When it does
-    // not say (no usable answer to the support request), try them as before.
+    // Ask only for the history readings and extra current values the vehicle
+    // says it has. When it does not say (no usable answer to the support
+    // request), try them all.
     const advertised = stage(await this.advertisedPids());
-    const notOffered: HistoryReading[] = [];
-    const history = async (name: HistoryReading, pid: number, min: number) => {
+    const notOffered: OptionalReading[] = [];
+    const history = async (name: OptionalReading, pid: number, min: number) => {
       if (advertised.get(pid) === false) { notOffered.push(name); return null; }
       const hex = pid.toString(16).toUpperCase().padStart(2, '0');
       return supplementary(() => bytes(`01${hex}`, `41${hex}`, min));
@@ -110,6 +125,11 @@ export class PhoneSession {
     const warmupBytes = stage(await history('warmupsSinceClear', 0x30, 1));
     const sinceClearBytes = stage(await history('distanceSinceClear', 0x31, 2));
     const withMilBytes = stage(await history('distanceWithMil', 0x21, 2));
+    const live = {} as Record<LiveReading, number | null>;
+    for (const { name, pid, bytes: length, decode } of LIVE_READINGS) {
+      const answer = stage(await history(name, pid, length));
+      live[name] = answer ? decode(answer) : null;
+    }
     return {
       simulated: this.simulated, collectedAt: new Date().toISOString(),
       milOn, reportedCount, stored, pending,
@@ -124,6 +144,7 @@ export class PhoneSession {
       warmupsSinceClear: warmupBytes ? warmupBytes[0] : null,
       distanceSinceClear: sinceClearBytes ? sinceClearBytes[0] * 256 + sinceClearBytes[1] : null,
       distanceWithMil: withMilBytes ? withMilBytes[0] * 256 + withMilBytes[1] : null,
+      ...live,
       notOffered,
       incomplete,
     };
@@ -133,15 +154,15 @@ export class PhoneSession {
   }
 
   /**
-   * Mode 01 PIDs 01 to 40 whose support the vehicle states, from the support
-   * requests 0100 and (when the vehicle advertises that range) 0120, decoded
-   * as in the server's read_supported_pids. A PID missing from the map is
+   * Mode 01 PIDs 01 to 60 whose support the vehicle states, from the support
+   * requests 0100 and (when the vehicle advertises those ranges) 0120 and
+   * 0140, decoded as in the server's read_supported_pids. A PID missing from the map is
    * unknown: the request failed, or several control modules answered and the
    * shared parser declined to pick one.
    */
   private async advertisedPids(): Promise<Map<number, boolean>> {
     const known = new Map<number, boolean>();
-    for (const base of [0x00, 0x20]) {
+    for (const base of [0x00, 0x20, 0x40]) {
       const hex = base.toString(16).toUpperCase().padStart(2, '0');
       let block: number[];
       try {
@@ -151,7 +172,8 @@ export class PhoneSession {
       // Bit A7 is base + 1; bit D0 is base + 32, which says whether the next range exists.
       for (let bit = 0; bit < 32; bit++) known.set(base + bit + 1, (block[bit >> 3] & (0x80 >> (bit & 7))) !== 0);
       if (!known.get(base + 32)) {
-        if (base === 0x00) for (let pid = 0x21; pid <= 0x40; pid++) known.set(pid, false);
+        // A range the vehicle does not advertise has none of its PIDs, nor any later range.
+        for (let pid = base + 33; pid <= 0x60; pid++) known.set(pid, false);
         break;
       }
     }

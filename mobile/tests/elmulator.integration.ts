@@ -73,7 +73,12 @@ test('reads independent emulator responses over TCP with split writes', async t 
   assert.equal(result.distanceSinceClear, 42);
   // The fixture's support bitmap does not list the distance with the warning light on, so it is not requested.
   assert.equal(result.distanceWithMil, null);
-  assert.deepEqual(result.notOffered, ['distanceWithMil']);
+  // It lists the vehicle speed and intake air temperature, but not the fuel trims or the range with the module voltage.
+  assert.equal(result.vehicleSpeed, 0);
+  assert.equal(result.intakeTemp, 20);
+  assert.equal(result.fuelTrimShort, null);
+  assert.equal(result.moduleVoltage, null);
+  assert.deepEqual(result.notOffered, ['distanceWithMil', 'fuelTrimShort', 'fuelTrimLong', 'moduleVoltage']);
   assert.equal(result.incomplete, false);
 });
 
