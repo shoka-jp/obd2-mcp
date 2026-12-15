@@ -200,6 +200,36 @@ try {
     assert.equal(await page.getByText('Tus resultados').count(), 1);
     assert.deepEqual(errors, []);
   } finally { await spanish.close(); }
+  // Colours follow the light or dark setting of the device; the text and the sample stay the same.
+  const background = page => page.getByTestId('screen').evaluate(node => getComputedStyle(node).backgroundColor);
+  const colorOf = locator => locator.evaluate(node => getComputedStyle(node).color);
+  for (const [scheme, screen, text] of [['light', 'rgb(244, 246, 243)', 'rgb(25, 59, 66)'], ['dark', 'rgb(13, 26, 28)', 'rgb(230, 241, 238)']]) {
+    const context = await browser.newContext({ viewport: { width: 360, height: 800 }, locale: 'ja-JP', colorScheme: scheme });
+    try {
+      const page = await context.newPage();
+      const errors = [];
+      page.on('pageerror', error => errors.push(error.message));
+      await page.goto(base, { waitUntil: 'networkidle' });
+      await page.getByTestId('try-demo').waitFor();
+      assert.equal(await background(page), screen, `${scheme} screen background`);
+      await page.screenshot({ path: `browser-artifacts/android-home-${scheme}.png`, fullPage: true });
+      await page.getByTestId('try-demo').click();
+      await page.getByText('読み取り結果').waitFor();
+      assert.equal(await colorOf(page.getByText('読み取り結果')), text, `${scheme} title colour`);
+      assert.equal(await page.getByText('【サンプル・実車の記録ではありません】').count(), 1);
+      assert((await page.getByText('P0420', { exact: true }).count()) >= 1);
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+      await page.screenshot({ path: `browser-artifacts/android-result-${scheme}.png`, fullPage: true });
+      if (scheme === 'dark') {
+        // Changing the device setting while the app is open changes the colours without losing the reading.
+        await page.emulateMedia({ colorScheme: 'light' });
+        await page.waitForFunction(() => getComputedStyle(document.querySelector('[data-testid="screen"]')).backgroundColor === 'rgb(244, 246, 243)');
+        assert.equal(await page.getByText('読み取り結果').count(), 1);
+      }
+      assert.deepEqual(errors, []);
+    } finally { await context.close(); }
+  }
+  console.log('light and dark device settings passed');
   // A device set to any other language starts in English.
   const other = await browser.newContext({ viewport: { width: 360, height: 800 }, locale: 'fr-FR' });
   try {

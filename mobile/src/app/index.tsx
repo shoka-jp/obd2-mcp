@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useRef, useState, type ComponentRef } from 'react';
-import { AppState, Platform, Pressable, ScrollView, Share, StyleSheet, Text, TextInput, View } from 'react-native';
+import { AppState, Platform, Pressable, ScrollView, Share, StyleSheet, Text, TextInput, useColorScheme, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { buyerQuestions } from '../components/buyerText';
 import { describeCodeLines, distinctCodes } from '../components/codeText';
 import { comparisonLines } from '../components/compareText';
 import { deviceLanguage, deviceUnits, languageSwitch, nextLanguage } from '../components/locale';
 import { messages, monitorNames, type Language } from '../components/strings';
+import { palettes, schemeOf, type Palette } from '../components/theme';
 import { createBleScanner } from '../core/ble';
 import { BleSetupError, sortNearby, type BleProblem, type BleScanner, type NearbyDevice } from '../core/bleDiscovery';
 import { compareObservations } from '../core/compare';
@@ -20,6 +21,7 @@ type Copy = typeof messages.ja;
 
 function Action({ label, onPress, secondary = false, disabled = false, testID }:
   { label: string; onPress(): void; secondary?: boolean; disabled?: boolean; testID?: string }) {
+  const styles = useStyles();
   return <Pressable accessibilityRole="button" accessibilityState={{ disabled }} disabled={disabled}
     onPress={onPress} testID={testID}
     style={({ pressed }) => [styles.action, secondary && styles.actionSecondary, disabled && styles.disabled, pressed && styles.pressed]}>
@@ -28,6 +30,7 @@ function Action({ label, onPress, secondary = false, disabled = false, testID }:
 }
 
 function Row({ label, value }: { label: string; value: string }) {
+  const styles = useStyles();
   return <View style={styles.row}><Text style={styles.rowLabel}>{label}</Text><Text style={styles.rowValue}>{value}</Text></View>;
 }
 
@@ -94,6 +97,9 @@ function makeNote(result: Observations, earlier: Observations | null, buyer: boo
 }
 
 export default function HomeScreen() {
+  // Colours follow the light or dark setting of the device.
+  const scheme = schemeOf(useColorScheme());
+  const styles = sheets[scheme];
   const [language, setLanguage] = useState<Language>(deviceLanguage);
   const t = messages[language];
   const [phase, setPhase] = useState<Phase>('home');
@@ -317,7 +323,7 @@ export default function HomeScreen() {
     : problem === 'unsupported' ? t.unsupportedError : problem === 'scan' ? t.scanError
       : problem === 'bleConnect' ? t.bleConnectError : null;
 
-  return <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
+  return <SafeAreaView style={styles.safe} edges={['top', 'bottom']} testID="screen">
     <View style={styles.topbar}>
       <Text style={styles.brand}>{t.brand}</Text>
       <Pressable accessibilityRole="button" accessibilityLabel={languageSwitch[nextLanguage(language)].hint} testID="switch-language"
@@ -385,10 +391,10 @@ export default function HomeScreen() {
           <Text style={styles.presetHint}>{t.presetHint}</Text>
           <Text style={styles.inputLabel}>{t.address}</Text>
           <TextInput accessibilityLabel={t.address} style={styles.input} value={host} onChangeText={setHost}
-            autoCapitalize="none" autoCorrect={false} keyboardType="numbers-and-punctuation" testID="adapter-host" />
+            autoCapitalize="none" autoCorrect={false} keyboardAppearance={scheme} keyboardType="numbers-and-punctuation" testID="adapter-host" />
           <Text style={styles.inputLabel}>{t.port}</Text>
           <TextInput accessibilityLabel={t.port} style={styles.input} value={port} onChangeText={setPort}
-            autoCapitalize="none" autoCorrect={false} keyboardType="number-pad" testID="adapter-port" />
+            autoCapitalize="none" autoCorrect={false} keyboardAppearance={scheme} keyboardType="number-pad" testID="adapter-port" />
           {problem === 'invalid' && <Text accessibilityRole="alert" style={styles.error}>{t.invalid}</Text>}
           {problem === 'connect' && <Text accessibilityRole="alert" style={styles.error}>{t.errorTitle} {t.errorBody}</Text>}
           {Platform.OS === 'web' && <Text style={styles.smallNotice}>{t.webNotice}</Text>}
@@ -532,58 +538,65 @@ export default function HomeScreen() {
   </SafeAreaView>;
 }
 
-const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: '#f4f6f3' },
-  topbar: { paddingHorizontal: 22, paddingVertical: 14, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  brand: { color: '#173c43', fontSize: 11, letterSpacing: 1, fontWeight: '800', flexShrink: 1 },
-  language: { minWidth: 46, minHeight: 40, borderRadius: 20, borderWidth: 1, borderColor: '#bacdc8', alignItems: 'center', justifyContent: 'center', paddingHorizontal: 10 },
-  languageText: { color: '#174f50', fontWeight: '700', fontSize: 12 },
-  content: { paddingHorizontal: 20, paddingBottom: 42, maxWidth: 680, width: '100%', alignSelf: 'center' },
-  hero: { backgroundColor: '#102d37', padding: 25, borderRadius: 24, marginBottom: 16 },
-  heroTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
-  eyebrow: { color: '#8be2cb', fontSize: 10, letterSpacing: 1.5, fontWeight: '800', flexShrink: 1 },
-  beta: { color: '#d0f4e8', borderWidth: 1, borderColor: '#547d75', overflow: 'hidden', borderRadius: 20, paddingHorizontal: 9, paddingVertical: 4, fontSize: 11, fontWeight: '700' },
-  heroTitle: { color: '#fff', fontSize: 27, lineHeight: 39, fontWeight: '800', marginTop: 22, letterSpacing: -0.4 },
-  heroBody: { color: '#d6e8e3', fontSize: 15, lineHeight: 25, marginTop: 14 },
-  heroLine: { marginTop: 24, flexDirection: 'row', alignItems: 'center', gap: 8 },
-  dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: '#6ee1c1' },
-  heroMeta: { color: '#9ed8ca', fontSize: 10, letterSpacing: 1.2, fontWeight: '700' },
-  card: { backgroundColor: '#fff', borderColor: '#dfe8e3', borderWidth: 1, borderRadius: 20, padding: 21, marginBottom: 14 },
-  cardIndex: { color: '#328a78', fontSize: 11, letterSpacing: 1.2, fontWeight: '800', marginBottom: 10 },
-  cardTitle: { color: '#193b42', fontSize: 20, fontWeight: '800', lineHeight: 29, marginBottom: 7 },
-  body: { color: '#425d60', fontSize: 15, lineHeight: 25, marginBottom: 18 },
-  title: { color: '#173b41', fontSize: 28, lineHeight: 39, fontWeight: '800', marginBottom: 14 },
-  sectionKicker: { color: '#258a75', fontWeight: '800', letterSpacing: 1.1, fontSize: 11, marginTop: 16, marginBottom: 10 },
-  action: { minHeight: 52, backgroundColor: '#087968', borderRadius: 13, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16, paddingVertical: 12, marginTop: 10 },
-  actionText: { color: '#fff', fontWeight: '800', fontSize: 15, textAlign: 'center' },
-  actionSecondary: { backgroundColor: '#ecf5f0', borderWidth: 1, borderColor: '#b9d9ce' },
-  actionSecondaryText: { color: '#176455' }, disabled: { opacity: 0.45 }, pressed: { opacity: 0.8 },
-  notice: { backgroundColor: '#fff3d7', borderRadius: 14, padding: 16, marginBottom: 16 },
-  noticeText: { color: '#654b24', fontSize: 14, lineHeight: 23, fontWeight: '600' },
-  smallNotice: { color: '#795422', fontSize: 13, lineHeight: 21, marginBottom: 6 },
-  footnote: { color: '#58706c', fontSize: 13, lineHeight: 21, marginTop: 12 },
-  codeBlock: { borderTopWidth: 1, borderColor: '#edf2ee', paddingVertical: 13 },
-  codeName: { color: '#183d3d', fontSize: 16, lineHeight: 23, fontWeight: '800', marginBottom: 4 },
-  codeLine: { color: '#425d60', fontSize: 14, lineHeight: 22 },
-  cardHint: { color: '#58706c', fontSize: 13, lineHeight: 21, borderTopWidth: 1, borderColor: '#edf2ee', paddingTop: 12 },
-  step: { flexDirection: 'row', gap: 13, marginVertical: 8 },
-  stepNumber: { color: '#228b77', fontWeight: '800', fontSize: 12, paddingTop: 4 },
-  stepText: { color: '#304d4e', fontSize: 15, lineHeight: 24, flex: 1 },
-  inputLabel: { color: '#264c4c', fontWeight: '700', fontSize: 14, marginTop: 8, marginBottom: 6 },
-  input: { backgroundColor: '#f6faf8', borderWidth: 1, borderColor: '#b9ceca', borderRadius: 10, minHeight: 48, paddingHorizontal: 12, color: '#193b42', fontSize: 16 },
-  preset: { minHeight: 48, borderWidth: 1, borderColor: '#b9ceca', borderRadius: 10, paddingHorizontal: 12, paddingVertical: 9, marginBottom: 8, backgroundColor: '#f6faf8' },
-  presetChosen: { borderColor: '#087968', borderWidth: 2, backgroundColor: '#ecf5f0' },
-  presetValue: { color: '#193b42', fontSize: 15, fontWeight: '700' },
-  presetNote: { color: '#58706c', fontSize: 13, lineHeight: 20 },
-  presetHint: { color: '#58706c', fontSize: 13, lineHeight: 21, marginBottom: 6 },
-  device: { backgroundColor: '#fff', borderWidth: 1, borderColor: '#dfe8e3', borderRadius: 14, padding: 16, marginBottom: 10, flexDirection: 'row', alignItems: 'center', gap: 10 },
-  deviceName: { color: '#193b42', fontWeight: '700', fontSize: 16, flex: 1 },
-  deviceRight: { alignItems: 'flex-end', gap: 4 },
-  deviceSuffix: { color: '#58706c', fontSize: 13 },
-  deviceChoose: { color: '#087968', fontWeight: '700', fontSize: 13 },
-  error: { color: '#9b322d', fontSize: 14, lineHeight: 22, marginTop: 12 },
-  row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12, borderTopWidth: 1, borderColor: '#edf2ee', paddingVertical: 13 },
-  // The label takes the room the value does not need, so short values do not force long labels to wrap.
-  rowLabel: { color: '#536e6a', fontSize: 14, lineHeight: 21, flex: 1 },
-  rowValue: { color: '#183d3d', fontSize: 15, lineHeight: 22, fontWeight: '700', textAlign: 'right', flexShrink: 1, maxWidth: '62%' },
-});
+function makeStyles(c: Palette) {
+  return StyleSheet.create({
+    safe: { flex: 1, backgroundColor: c.bg },
+    topbar: { paddingHorizontal: 22, paddingVertical: 14, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+    brand: { color: c.strong, fontSize: 11, letterSpacing: 1, fontWeight: '800', flexShrink: 1 },
+    language: { minWidth: 46, minHeight: 40, borderRadius: 20, borderWidth: 1, borderColor: c.inputBorder, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 10 },
+    languageText: { color: c.secondaryText, fontWeight: '700', fontSize: 12 },
+    content: { paddingHorizontal: 20, paddingBottom: 42, maxWidth: 680, width: '100%', alignSelf: 'center' },
+    hero: { backgroundColor: c.hero, padding: 25, borderRadius: 24, marginBottom: 16 },
+    heroTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
+    eyebrow: { color: c.heroAccent, fontSize: 10, letterSpacing: 1.5, fontWeight: '800', flexShrink: 1 },
+    beta: { color: c.heroBadge, borderWidth: 1, borderColor: c.heroBadgeBorder, overflow: 'hidden', borderRadius: 20, paddingHorizontal: 9, paddingVertical: 4, fontSize: 11, fontWeight: '700' },
+    heroTitle: { color: c.heroTitle, fontSize: 27, lineHeight: 39, fontWeight: '800', marginTop: 22, letterSpacing: -0.4 },
+    heroBody: { color: c.heroBody, fontSize: 15, lineHeight: 25, marginTop: 14 },
+    heroLine: { marginTop: 24, flexDirection: 'row', alignItems: 'center', gap: 8 },
+    dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: c.heroDot },
+    heroMeta: { color: c.heroMeta, fontSize: 10, letterSpacing: 1.2, fontWeight: '700' },
+    card: { backgroundColor: c.card, borderColor: c.cardBorder, borderWidth: 1, borderRadius: 20, padding: 21, marginBottom: 14 },
+    cardIndex: { color: c.accent, fontSize: 11, letterSpacing: 1.2, fontWeight: '800', marginBottom: 10 },
+    cardTitle: { color: c.strong, fontSize: 20, fontWeight: '800', lineHeight: 29, marginBottom: 7 },
+    body: { color: c.body, fontSize: 15, lineHeight: 25, marginBottom: 18 },
+    title: { color: c.strong, fontSize: 28, lineHeight: 39, fontWeight: '800', marginBottom: 14 },
+    sectionKicker: { color: c.accent, fontWeight: '800', letterSpacing: 1.1, fontSize: 11, marginTop: 16, marginBottom: 10 },
+    action: { minHeight: 52, backgroundColor: c.primary, borderRadius: 13, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 16, paddingVertical: 12, marginTop: 10 },
+    actionText: { color: c.onPrimary, fontWeight: '800', fontSize: 15, textAlign: 'center' },
+    actionSecondary: { backgroundColor: c.secondaryBg, borderWidth: 1, borderColor: c.secondaryBorder },
+    actionSecondaryText: { color: c.secondaryText }, disabled: { opacity: 0.45 }, pressed: { opacity: 0.8 },
+    notice: { backgroundColor: c.noticeBg, borderRadius: 14, padding: 16, marginBottom: 16 },
+    noticeText: { color: c.noticeText, fontSize: 14, lineHeight: 23, fontWeight: '600' },
+    smallNotice: { color: c.caution, fontSize: 13, lineHeight: 21, marginBottom: 6 },
+    footnote: { color: c.muted, fontSize: 13, lineHeight: 21, marginTop: 12 },
+    codeBlock: { borderTopWidth: 1, borderColor: c.hairline, paddingVertical: 13 },
+    codeName: { color: c.strong, fontSize: 16, lineHeight: 23, fontWeight: '800', marginBottom: 4 },
+    codeLine: { color: c.body, fontSize: 14, lineHeight: 22 },
+    cardHint: { color: c.muted, fontSize: 13, lineHeight: 21, borderTopWidth: 1, borderColor: c.hairline, paddingTop: 12 },
+    step: { flexDirection: 'row', gap: 13, marginVertical: 8 },
+    stepNumber: { color: c.accent, fontWeight: '800', fontSize: 12, paddingTop: 4 },
+    stepText: { color: c.body, fontSize: 15, lineHeight: 24, flex: 1 },
+    inputLabel: { color: c.strong, fontWeight: '700', fontSize: 14, marginTop: 8, marginBottom: 6 },
+    input: { backgroundColor: c.inputBg, borderWidth: 1, borderColor: c.inputBorder, borderRadius: 10, minHeight: 48, paddingHorizontal: 12, color: c.strong, fontSize: 16 },
+    preset: { minHeight: 48, borderWidth: 1, borderColor: c.inputBorder, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 9, marginBottom: 8, backgroundColor: c.inputBg },
+    presetChosen: { borderColor: c.link, borderWidth: 2, backgroundColor: c.secondaryBg },
+    presetValue: { color: c.strong, fontSize: 15, fontWeight: '700' },
+    presetNote: { color: c.muted, fontSize: 13, lineHeight: 20 },
+    presetHint: { color: c.muted, fontSize: 13, lineHeight: 21, marginBottom: 6 },
+    device: { backgroundColor: c.card, borderWidth: 1, borderColor: c.cardBorder, borderRadius: 14, padding: 16, marginBottom: 10, flexDirection: 'row', alignItems: 'center', gap: 10 },
+    deviceName: { color: c.strong, fontWeight: '700', fontSize: 16, flex: 1 },
+    deviceRight: { alignItems: 'flex-end', gap: 4 },
+    deviceSuffix: { color: c.muted, fontSize: 13 },
+    deviceChoose: { color: c.link, fontWeight: '700', fontSize: 13 },
+    error: { color: c.error, fontSize: 14, lineHeight: 22, marginTop: 12 },
+    row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12, borderTopWidth: 1, borderColor: c.hairline, paddingVertical: 13 },
+    // The label takes the room the value does not need, so short values do not force long labels to wrap.
+    rowLabel: { color: c.muted, fontSize: 14, lineHeight: 21, flex: 1 },
+    rowValue: { color: c.strong, fontSize: 15, lineHeight: 22, fontWeight: '700', textAlign: 'right', flexShrink: 1, maxWidth: '62%' },
+  });
+}
+// One style sheet per setting, built once. The colours are in ../components/theme.
+const sheets = { light: makeStyles(palettes.light), dark: makeStyles(palettes.dark) };
+function useStyles() {
+  return sheets[schemeOf(useColorScheme())];
+}
