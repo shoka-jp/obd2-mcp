@@ -53,7 +53,11 @@ the background. The Wi-Fi IP and port are examples, not compatibility
 guarantees; the two factory settings offered on the Wi-Fi screen are the same
 addresses the server tries, and the adapter's own instructions take priority.
 The app starts in Japanese on a device set to Japanese and in English
-otherwise; the switch at the top changes it. Some phones may lose Internet access while on an adapter's Wi-Fi.
+otherwise; the switch at the top changes it. Temperatures, speeds and
+distances are shown in °C, km/h and km, or in °F, mph and miles on a device
+set to the United States region; a button on the result screen switches
+between the two, and the workshop note uses the units on screen. The
+conversion is the server's (`OBD2MCP_UNITS=imperial`). Some phones may lose Internet access while on an adapter's Wi-Fi.
 iPhone may ask for Bluetooth or local-network access. Use only devices and
 networks you trust.
 
@@ -104,7 +108,8 @@ both copies together. The application additionally applies an allowlist that
 excludes mode 04, mode 09 and arbitrary commands. Mode 0A is allowed because
 it only lists permanent codes. The formulas for the additional current values
 in `src/core/liveValues.ts` are checked against the server's `src/pids.ts` by
-a test.
+a test, and the unit conversions in `src/core/units.ts` against the server's
+`src/units.ts`.
 
 The app icon is rendered from the companion Automotive AI Skills project logo.
 
@@ -127,7 +132,7 @@ Android・iPhone向けの**ソースコード段階の試作**です。ストア
 
 Bluetooth LEは試作段階で、機器を検索後、利用者が自分の診断機を選んで確認してから接続します。従来型BluetoothやUSBは未対応です。BLEと従来型Bluetoothは別方式のため、診断機の説明書でBLEへの対応を確認してください。Android 12以降では付近のデバイスの許可、Android 11以前では検索に位置情報の許可が必要ですが、アプリは位置情報を取得・推定しません。アプリを離れると検索・接続を終了します。
 
-IPアドレスとポートは機器ごとに異なり、表示例は対応を保証しません。Wi-Fiの画面で選べる2つの初期設定はサーバーが試すものと同じアドレスで、機器の説明書の値を優先してください。端末の言語が日本語なら日本語、それ以外は英語で始まり、画面上部で切り替えられます。診断機のWi-Fi接続中はインターネットが使えない場合があり、iPhoneではBluetoothやローカルネットワークへのアクセス許可が必要になることがあります。信頼できる機器とネットワークで使用してください。
+IPアドレスとポートは機器ごとに異なり、表示例は対応を保証しません。Wi-Fiの画面で選べる2つの初期設定はサーバーが試すものと同じアドレスで、機器の説明書の値を優先してください。端末の言語が日本語なら日本語、それ以外は英語で始まり、画面上部で切り替えられます。温度・速度・距離は °C・km/h・km で表示し、端末の地域が米国のときは °F・mph・マイルで始まります。結果画面のボタンで切り替えられ、整備士向けメモも画面と同じ単位になります（換算はサーバーの `OBD2MCP_UNITS=imperial` と同じで、テストで照合しています）。診断機のWi-Fi接続中はインターネットが使えない場合があり、iPhoneではBluetoothやローカルネットワークへのアクセス許可が必要になることがあります。信頼できる機器とネットワークで使用してください。
 
 現在のExpo/React Nativeの標準設定はAndroid SDK 36を対象とします。SDK 37以降を対象にする前に、Android 17のローカルネットワーク権限の要求と拒否時の動作を実装・検証してください。
 

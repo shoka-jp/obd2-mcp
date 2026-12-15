@@ -4,7 +4,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { buyerQuestions } from '../components/buyerText';
 import { describeCodeLines, distinctCodes } from '../components/codeText';
 import { comparisonLines } from '../components/compareText';
-import { deviceLanguage } from '../components/locale';
+import { deviceLanguage, deviceUnits } from '../components/locale';
 import { messages, monitorNames, type Language } from '../components/strings';
 import { createBleScanner } from '../core/ble';
 import { BleSetupError, sortNearby, type BleProblem, type BleScanner, type NearbyDevice } from '../core/bleDiscovery';
@@ -12,6 +12,7 @@ import { compareObservations } from '../core/compare';
 import { PhoneSession, type Observations, type OptionalReading } from '../core/session';
 import { makeWifiTransport } from '../core/socket';
 import { DemoTransport, isPrivateIPv4, WIFI_PRESETS, type DemoScenario } from '../core/transport';
+import { formatValue, type UnitSystem } from '../core/units';
 
 type Phase = 'home' | 'choose' | 'setup' | 'bleIntro' | 'bleScan' | 'bleConfirm' | 'connecting' | 'ready' | 'reading' | 'result';
 type Problem = 'connect' | 'bleConnect' | 'invalid' | 'closed' | BleProblem | null;
@@ -33,24 +34,25 @@ function Row({ label, value }: { label: string; value: string }) {
 function displayCodes(codes: string[] | null, t: Copy): string {
   return codes === null ? t.unknown : codes.length ? codes.join(', ') : t.none;
 }
-function displayNumber(value: number | null, unit: string, t: Copy, digits?: number, signed = false): string {
+/** Temperatures, speeds and distances follow the chosen units; a value with fixed decimals (percent, volts) is shown as read. */
+function displayNumber(value: number | null, unit: string, t: Copy, units: UnitSystem, digits?: number, signed = false): string {
   if (value === null) return t.unknown;
-  const text = digits === undefined ? value.toLocaleString()
-    : value.toLocaleString(undefined, { minimumFractionDigits: digits, maximumFractionDigits: digits });
+  if (digits === undefined) return formatValue(value, unit, units);
+  const text = value.toLocaleString(undefined, { minimumFractionDigits: digits, maximumFractionDigits: digits });
   return `${signed && value > 0 ? '+' : ''}${text} ${unit}`.trim();
 }
 /** A reading the vehicle says it does not have is named as such, not shown as a failed read. */
-function displayHistory(result: Observations, name: OptionalReading, unit: string, t: Copy, digits?: number, signed = false): string {
-  return result.notOffered.includes(name) ? t.notOffered : displayNumber(result[name], unit, t, digits, signed);
+function displayHistory(result: Observations, name: OptionalReading, unit: string, t: Copy, units: UnitSystem, digits?: number, signed = false): string {
+  return result.notOffered.includes(name) ? t.notOffered : displayNumber(result[name], unit, t, units, digits, signed);
 }
 /** The extra current values, in the order of the screen and the workshop note. */
-function liveRows(result: Observations, t: Copy): [string, string][] {
+function liveRows(result: Observations, t: Copy, units: UnitSystem): [string, string][] {
   return [
-    [t.vehicleSpeed, displayHistory(result, 'vehicleSpeed', 'km/h', t)],
-    [t.intakeTemp, displayHistory(result, 'intakeTemp', '°C', t)],
-    [t.fuelTrimShort, displayHistory(result, 'fuelTrimShort', '%', t, 1, true)],
-    [t.fuelTrimLong, displayHistory(result, 'fuelTrimLong', '%', t, 1, true)],
-    [t.moduleVoltage, displayHistory(result, 'moduleVoltage', 'V', t, 1)],
+    [t.vehicleSpeed, displayHistory(result, 'vehicleSpeed', 'km/h', t, units)],
+    [t.intakeTemp, displayHistory(result, 'intakeTemp', '°C', t, units)],
+    [t.fuelTrimShort, displayHistory(result, 'fuelTrimShort', '%', t, units, 1, true)],
+    [t.fuelTrimLong, displayHistory(result, 'fuelTrimLong', '%', t, units, 1, true)],
+    [t.moduleVoltage, displayHistory(result, 'moduleVoltage', 'V', t, units, 1)],
   ];
 }
 function displayMonitorCount(result: Observations, t: Copy): string {
@@ -66,7 +68,7 @@ function displayUnfinished(result: Observations, t: Copy, language: Language, se
 function codesOf(result: Observations): string[] {
   return distinctCodes([result.stored, result.pending, result.permanent], result.freezeCode);
 }
-function makeNote(result: Observations, earlier: Observations | null, buyer: boolean, t: Copy, language: Language): string {
+function makeNote(result: Observations, earlier: Observations | null, buyer: boolean, t: Copy, language: Language, units: UnitSystem): string {
   return [result.simulated ? t.noteSimulation : t.noteReal,
     `${t.noteTime}: ${new Date(result.collectedAt).toLocaleString()}`,
     `${t.warning}: ${result.milOn === null ? t.unknown : result.milOn ? t.on : t.off}`,
@@ -76,14 +78,14 @@ function makeNote(result: Observations, earlier: Observations | null, buyer: boo
       const lines = describeCodeLines(code, language);
       return lines ? [`${t.codesTitle}: ${code} = ${lines.join(' / ')}`] : [];
     }),
-    `${t.current}: ${t.engine} ${displayNumber(result.rpm, 'rpm', t)}, ${t.coolant} ${displayNumber(result.coolant, '°C', t)}, ${liveRows(result, t).map(([label, value]) => `${label} ${value}`).join(', ')}`,
+    `${t.current}: ${t.engine} ${displayNumber(result.rpm, 'rpm', t, units)}, ${t.coolant} ${displayNumber(result.coolant, '°C', t, units)}, ${liveRows(result, t, units).map(([label, value]) => `${label} ${value}`).join(', ')}`,
     result.freezeStored === false ? `${t.freeze}: ${t.freezeNone}`
-      : `${t.freeze}: ${t.freezeCode}: ${result.freezeCode ?? t.unknown}, ${t.engine} ${displayNumber(result.freezeRpm, 'rpm', t)}, ${t.coolant} ${displayNumber(result.freezeCoolant, '°C', t)}`,
+      : `${t.freeze}: ${t.freezeCode}: ${result.freezeCode ?? t.unknown}, ${t.engine} ${displayNumber(result.freezeRpm, 'rpm', t, units)}, ${t.coolant} ${displayNumber(result.freezeCoolant, '°C', t, units)}`,
     `${t.monitorsTitle}: ${t.monitorsDone} ${displayMonitorCount(result, t)}, ${t.monitorsPending}: ${displayUnfinished(result, t, language)}`,
-    `${t.sinceTitle}: ${t.permanent}: ${displayCodes(result.permanent, t)}, ${t.warmups} ${displayHistory(result, 'warmupsSinceClear', t.times, t)}, ${t.distanceSince} ${displayHistory(result, 'distanceSinceClear', 'km', t)}, ${t.distanceMil} ${displayHistory(result, 'distanceWithMil', 'km', t)}`,
+    `${t.sinceTitle}: ${t.permanent}: ${displayCodes(result.permanent, t)}, ${t.warmups} ${displayHistory(result, 'warmupsSinceClear', t.times, t, units)}, ${t.distanceSince} ${displayHistory(result, 'distanceSinceClear', 'km', t, units)}, ${t.distanceMil} ${displayHistory(result, 'distanceWithMil', 'km', t, units)}`,
     ...(earlier ? [`${t.compareTitle} (${t.comparePrevious}: ${new Date(earlier.collectedAt).toLocaleString()}):`,
       ...comparisonLines(compareObservations(earlier, result), language).map(line => `- ${line}`)] : []),
-    ...(buyer ? [`${t.buyerTitle}:`, ...buyerQuestions(result, language).map(line => `- ${line}`)] : []),
+    ...(buyer ? [`${t.buyerTitle}:`, ...buyerQuestions(result, language, units).map(line => `- ${line}`)] : []),
     ...(result.incomplete ? [t.noteIncomplete] : []), t.noteQuestion].join('\n');
 }
 
@@ -100,6 +102,7 @@ export default function HomeScreen() {
   // The reading before the one on screen, kept in memory only, separately for samples and for a vehicle.
   const [earlier, setEarlier] = useState<Observations | null>(null);
   const [buyer, setBuyer] = useState(false);
+  const [units, setUnits] = useState<UnitSystem>(deviceUnits);
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
   const lastReading = useRef<{ demo: Observations | null; device: Observations | null }>({ demo: null, device: null });
   const [nearby, setNearby] = useState<NearbyDevice[]>([]);
@@ -292,7 +295,7 @@ export default function HomeScreen() {
     if (!result) return;
     setShareStatus('');
     try {
-      const note = makeNote(result, earlier, buyer, t, language);
+      const note = makeNote(result, earlier, buyer, t, language, units);
       if (Platform.OS === 'web') {
         if (!globalThis.navigator?.clipboard) throw new Error('Clipboard unavailable');
         await globalThis.navigator.clipboard.writeText(note);
@@ -477,17 +480,17 @@ export default function HomeScreen() {
         </View>}
         <View style={styles.card}>
           <Text style={styles.cardIndex}>{cardIndex('NOW')}</Text><Text style={styles.cardTitle}>{t.current}</Text>
-          <Row label={t.engine} value={displayNumber(result.rpm, 'rpm', t)} />
-          <Row label={t.coolant} value={displayNumber(result.coolant, '°C', t)} />
-          {liveRows(result, t).map(([label, value]) => <Row key={label} label={label} value={value} />)}
+          <Row label={t.engine} value={displayNumber(result.rpm, 'rpm', t, units)} />
+          <Row label={t.coolant} value={displayNumber(result.coolant, '°C', t, units)} />
+          {liveRows(result, t, units).map(([label, value]) => <Row key={label} label={label} value={value} />)}
           <Text style={styles.cardHint}>{t.currentHint}</Text>
         </View>
         <View style={styles.card}>
           <Text style={styles.cardIndex}>{cardIndex('SNAPSHOT')}</Text><Text style={styles.cardTitle}>{t.freeze}</Text>
           <Row label={t.freezeCode} value={result.freezeStored === false ? t.freezeNone : result.freezeCode ?? t.unknown} />
           {result.freezeStored !== false && <>
-            <Row label={t.engine} value={displayNumber(result.freezeRpm, 'rpm', t)} />
-            <Row label={t.coolant} value={displayNumber(result.freezeCoolant, '°C', t)} />
+            <Row label={t.engine} value={displayNumber(result.freezeRpm, 'rpm', t, units)} />
+            <Row label={t.coolant} value={displayNumber(result.freezeCoolant, '°C', t, units)} />
           </>}
         </View>
         <View style={styles.card}>
@@ -499,17 +502,19 @@ export default function HomeScreen() {
         <View style={styles.card}>
           <Text style={styles.cardIndex}>{cardIndex('SINCE CLEARED')}</Text><Text style={styles.cardTitle}>{t.sinceTitle}</Text>
           <Row label={t.permanent} value={displayCodes(result.permanent, t)} />
-          <Row label={t.warmups} value={displayHistory(result, 'warmupsSinceClear', t.times, t)} />
-          <Row label={t.distanceSince} value={displayHistory(result, 'distanceSinceClear', 'km', t)} />
-          <Row label={t.distanceMil} value={displayHistory(result, 'distanceWithMil', 'km', t)} />
+          <Row label={t.warmups} value={displayHistory(result, 'warmupsSinceClear', t.times, t, units)} />
+          <Row label={t.distanceSince} value={displayHistory(result, 'distanceSinceClear', 'km', t, units)} />
+          <Row label={t.distanceMil} value={displayHistory(result, 'distanceWithMil', 'km', t, units)} />
           <Text style={styles.cardHint}>{t.sinceHint}</Text>
         </View>
         {buyer && <View style={styles.card} testID="buyer-questions">
           <Text style={styles.cardIndex}>{cardIndex('USED CAR')}</Text><Text style={styles.cardTitle}>{t.buyerTitle}</Text>
-          {buyerQuestions(result, language).map(line => <View key={line} style={styles.codeBlock}>
+          {buyerQuestions(result, language, units).map(line => <View key={line} style={styles.codeBlock}>
             <Text style={styles.codeLine}>{line}</Text>
           </View>)}
         </View>}
+        <Action label={units === 'metric' ? t.unitsImperial : t.unitsMetric} secondary testID="toggle-units"
+          onPress={() => { setUnits(units === 'metric' ? 'imperial' : 'metric'); setShareStatus(''); }} />
         <Action label={buyer ? t.buyerHide : t.buyerShow} onPress={() => setBuyer(!buyer)} secondary testID="toggle-buyer" />
         <Action label={t.share} onPress={() => void share()} testID="share-note" />
         <Text style={styles.footnote}>{t.shareHint}</Text>{!!shareStatus && <Text accessibilityLiveRegion="polite" style={styles.footnote}>{shareStatus}</Text>}

@@ -141,6 +141,25 @@ try {
       assert.equal(await page.getByText('Evaporative system', { exact: true }).count(), 1);
       assert.equal(await page.getByText('Area: auxiliary emission controls', { exact: true }).count(), 1);
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+      // Units: the device is not set to the United States, so the reading starts in km and °C.
+      assert.equal(await page.getByText('350 km', { exact: true }).count(), 1);
+      await page.getByTestId('toggle-units').click();
+      for (const value of ['0 mph', '217.5 mi', '79.5 mi']) {
+        assert.equal(await page.getByText(value, { exact: true }).count(), 1, `converted value ${value}`);
+      }
+      assert((await page.getByText('86 °F', { exact: true }).count()) >= 1, 'intake air temperature in °F');
+      assert.equal(await page.getByText(/\d (km|km\/h|°C)$/).count(), 0, 'no metric value is left on the screen');
+      assert.equal(await page.getByText('2,210 rpm', { exact: true }).count(), 1, 'engine speed is not converted');
+      assert.equal(await page.getByText('+3.1 %', { exact: true }).count(), 1, 'fuel trim is not converted');
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+      await page.getByTestId('share-note').click();
+      await page.getByText('Workshop note copied.').waitFor();
+      const milesNote = await page.evaluate(() => navigator.clipboard.readText());
+      assert(milesNote.includes('Distance driven 217.5 mi') && milesNote.includes('Vehicle speed 0 mph') && !/\d (km|°C)\b/.test(milesNote));
+      await page.screenshot({ path: `browser-artifacts/${name}-result-en-miles.png`, fullPage: true });
+      await page.getByTestId('toggle-units').click();
+      assert.equal(await page.getByText('350 km', { exact: true }).count(), 1);
+      assert.equal(await page.getByText('217.5 mi', { exact: true }).count(), 0);
       await page.screenshot({ path: `browser-artifacts/${name}-result-en.png`, fullPage: true });
       assert.deepEqual(errors, []);
     } finally { await context.close(); }
