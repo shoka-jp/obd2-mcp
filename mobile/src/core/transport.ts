@@ -27,8 +27,12 @@ export class RestrictedTransport implements Transport {
   }
 }
 
-/** warning: the warning light is on with a stored code. cleared: codes were cleared shortly before. */
-export type DemoScenario = 'warning' | 'cleared';
+/**
+ * warning: the warning light is on with a stored code. cleared: codes were
+ * cleared shortly before. afterDrive: the cleared car read again after a
+ * test drive.
+ */
+export type DemoScenario = 'warning' | 'cleared' | 'afterDrive';
 
 /** Fictional responses, deliberately separate from the real connection. */
 export class DemoTransport implements Transport {
@@ -52,6 +56,12 @@ export class DemoTransport implements Transport {
       '010C': '41 0C 0B B0', '0105': '41 05 81', '020200': '42 02 00 00 00',
       '0A': '4A 01 04 20', '0121': '41 21 00 00', '0130': '41 30 01', '0131': '41 31 00 0C',
     };
+    // The cleared car after a test drive: the fault is detected again as a
+    // pending code, the oxygen sensor monitor has finished, and the counters
+    // since the clear have gone up (two warm-ups, 31 km).
+    const afterDrive: Record<string, string> = {
+      ...cleared, '0101': '41 01 00 07 E5 05', '07': '47 01 04 20', '0130': '41 30 02', '0131': '41 31 00 1F',
+    };
     const warning: Record<string, string> = {
       '0101': '41 01 81 07 E5 04', '03': '43 01 04 20', '07': '47 00',
       '010C': '41 0C 0B B0', '0105': '41 05 81',
@@ -59,7 +69,8 @@ export class DemoTransport implements Transport {
       '020500': '42 05 00 80',
       '0A': '4A 01 04 20', '0121': '41 21 00 80', '0130': '41 30 12', '0131': '41 31 01 5E',
     };
-    return adapter[command] ?? (this.scenario === 'cleared' ? cleared : warning)[command] ?? 'NO DATA';
+    const car = this.scenario === 'cleared' ? cleared : this.scenario === 'afterDrive' ? afterDrive : warning;
+    return adapter[command] ?? car[command] ?? 'NO DATA';
   }
 }
 

@@ -39,6 +39,16 @@ test('a fault that returns after driving shows as new codes and finished monitor
   assert.equal(comparison.clearedBetween, false);
 });
 
+test('the sample read again after a test drive shows a new pending code and a finished monitor, not a clear', async () => {
+  const comparison = compareObservations(await sample('cleared'), await sample('afterDrive'));
+  assert.equal(comparison.milChange, null);
+  assert.deepEqual(comparison.codes, [{ list: 'pending', added: ['P0420'], gone: [] }]);
+  assert.deepEqual(comparison.monitorsCompleted, ['oxygen_sensor']);
+  assert.deepEqual(comparison.monitorsReset, []);
+  assert.equal(comparison.clearedBetween, false);
+  assert.deepEqual(comparisonLines(comparison, 'ja'), ['保留中のコードに新しく出たもの：P0420', '完了に変わった自己診断：O2センサー']);
+});
+
 test('two identical readings report no difference', async () => {
   const comparison = compareObservations(await sample('warning'), await sample('warning'));
   assert.equal(comparison.changed, false);

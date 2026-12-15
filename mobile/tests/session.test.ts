@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
-import { PhoneSession } from '../src/core/session';
+import { PhoneSession, READ_STAGES } from '../src/core/session';
 import { DemoTransport, isPrivateIPv4, RestrictedTransport, WifiTransport, type SocketLike } from '../src/core/transport';
 import type { Transport } from '../src/core/vendor/transport';
 
@@ -83,6 +83,18 @@ test('the cleared sample has no stored code or freeze frame but keeps the perman
   assert.equal(result.distanceWithMil, 0);
   assert.equal(result.incomplete, false);
   await session.close();
+});
+
+test('a reading reports every stage once, in order, including the stages it skips', async () => {
+  for (const scenario of ['warning', 'cleared'] as const) {
+    const session = new PhoneSession(new DemoTransport(scenario), true);
+    await session.connect();
+    const seen: number[] = [];
+    await session.read((done, total) => { assert.equal(total, READ_STAGES); seen.push(done); });
+    assert.deepEqual(seen, Array.from({ length: READ_STAGES }, (_, index) => index + 1));
+    await session.read();
+    await session.close();
+  }
 });
 
 test('an unanswered freeze frame is unknown, not "none stored"', async () => {

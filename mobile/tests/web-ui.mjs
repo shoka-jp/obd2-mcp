@@ -89,6 +89,16 @@ try {
       assert(buyerNote.includes('中古車を見るときに聞くこと:') && buyerNote.includes('前回の読み取りとの違い'));
       await page.getByTestId('toggle-buyer').click();
       assert.equal(await page.getByTestId('buyer-questions').count(), 0);
+      await page.getByTestId('try-demo-after-drive').click();
+      await page.getByText(/試乗のあとにもう一度読み取った想定/).waitFor();
+      const afterDrive = page.getByTestId('comparison');
+      assert.equal(await afterDrive.getByText('保留中のコードに新しく出たもの：P0420').count(), 1);
+      assert.equal(await afterDrive.getByText('完了に変わった自己診断：O2センサー').count(), 1);
+      assert.equal(await afterDrive.getByText(/あいだにコードが消されたと考えられる変化です/).count(), 0);
+      assert.equal(await page.getByTestId('try-demo-after-drive').count(), 0);
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+      await page.screenshot({ path: `browser-artifacts/${name}-result-after-drive.png`, fullPage: true });
+      assert.deepEqual(requests, [], 'The third sample must not send network requests either');
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
       await page.screenshot({ path: `browser-artifacts/${name}-result-cleared.png`, fullPage: true });
       assert.deepEqual(requests, [], 'The second sample must not send network requests either');

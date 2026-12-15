@@ -87,6 +87,7 @@ export default function HomeScreen() {
   // The reading before the one on screen, kept in memory only, separately for samples and for a vehicle.
   const [earlier, setEarlier] = useState<Observations | null>(null);
   const [buyer, setBuyer] = useState(false);
+  const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
   const lastReading = useRef<{ demo: Observations | null; device: Observations | null }>({ demo: null, device: null });
   const [nearby, setNearby] = useState<NearbyDevice[]>([]);
   const [selected, setSelected] = useState<NearbyDevice | null>(null);
@@ -183,9 +184,12 @@ export default function HomeScreen() {
     const attempt = ++generation.current;
     setProblem(null);
     setShareStatus('');
+    setProgress(null);
     setPhase('reading');
     try {
-      const observations = await session.current.read();
+      const observations = await session.current.read((done, total) => {
+        if (attempt === generation.current) setProgress({ done, total });
+      });
       if (attempt === generation.current) {
         setEarlier(lastReading.current.device);
         lastReading.current.device = observations;
@@ -417,6 +421,7 @@ export default function HomeScreen() {
       {(phase === 'connecting' || phase === 'reading') && <>
         <Text style={styles.sectionKicker}>02  /  ONE MOMENT</Text>
         <Text accessibilityRole="header" accessibilityLiveRegion="polite" style={styles.title}>{phase === 'connecting' ? t.connecting : t.reading}</Text>
+        {phase === 'reading' && progress && <Text style={styles.body} testID="read-progress">{t.progress}: {progress.done} / {progress.total}</Text>}
         <View style={styles.notice}><Text style={styles.noticeText}>{t.safety}</Text></View>
         <Action label={t.cancel} onPress={() => reset()} secondary />
       </>}
@@ -433,6 +438,7 @@ export default function HomeScreen() {
         <Text accessibilityRole="header" style={styles.title}>{t.resultTitle}</Text><Text style={styles.body}>{t.resultIntro}</Text>
         {result.simulated && <View style={styles.notice}><Text style={styles.noticeText}>{t.noteSimulation}</Text></View>}
         {result.simulated && sample === 'cleared' && <Text style={styles.body}>{t.sampleClearedNote}</Text>}
+        {result.simulated && sample === 'afterDrive' && <Text style={styles.body}>{t.sampleAfterDriveNote}</Text>}
         {result.incomplete && <View style={styles.notice}><Text style={styles.noticeText}>{t.incomplete}</Text></View>}
         {earlier && <View style={styles.card} testID="comparison">
           <Text style={styles.cardIndex}>{cardIndex('COMPARED')}</Text><Text style={styles.cardTitle}>{t.compareTitle}</Text>
@@ -492,6 +498,8 @@ export default function HomeScreen() {
         <Action label={buyer ? t.buyerHide : t.buyerShow} onPress={() => setBuyer(!buyer)} secondary testID="toggle-buyer" />
         <Action label={t.share} onPress={() => void share()} testID="share-note" />
         <Text style={styles.footnote}>{t.shareHint}</Text>{!!shareStatus && <Text accessibilityLiveRegion="polite" style={styles.footnote}>{shareStatus}</Text>}
+        {result.simulated && sample === 'cleared' && <Action label={t.afterDriveButton} secondary testID="try-demo-after-drive"
+          onPress={() => { reset(); void start('demo', 'afterDrive'); }} />}
         {!result.simulated && <Action label={t.readAgain} onPress={() => void read()} secondary />}
         <Action label={result.simulated ? t.sampleAgain : t.finish} onPress={() => reset()} secondary />
         <Text style={styles.footnote}>{t.help}</Text>

@@ -35,6 +35,9 @@ export type Observations = {
   incomplete: boolean;
 };
 
+/** The stages of one reading, for a progress display. Skipped stages still count. */
+export const READ_STAGES = 13;
+
 /** Read-only phone experience. Missing or inconsistent results stay unknown. */
 export class PhoneSession {
   private readonly elm: Elm327;
@@ -51,11 +54,13 @@ export class PhoneSession {
     }
   }
 
-  async read(): Promise<Observations> {
+  async read(onProgress?: (done: number, total: number) => void): Promise<Observations> {
     if (this.reading) throw new Error('A read is already in progress.');
     this.reading = true;
     try {
     let incomplete = false;
+    let done = 0;
+    const stage = <T,>(value: T): T => { onProgress?.(++done, READ_STAGES); return value; };
     const optional = async <T,>(read: () => Promise<T>): Promise<T | null> => {
       try { return await read(); }
       catch { incomplete = true; return null; }
@@ -71,7 +76,7 @@ export class PhoneSession {
       if (result.length < min) throw new Error('Incomplete response.');
       return result;
     };
-    const status = await optional(() => bytes('0101', '4101', 4));
+    const status = stage(await optional(() => bytes('0101', '4101', 4)));
     const reportedCount = status ? status[0] & 0x7f : null;
     const milOn = status ? (status[0] & 0x80) !== 0 : null;
     const codes = async (request: string, prefix: string) => {
@@ -80,31 +85,31 @@ export class PhoneSession {
       if (payload.length === 0) throw new Error('Incomplete code response.');
       return parseDtcPayload(payload);
     };
-    let stored = await optional(() => codes('03', '43'));
-    const pending = await optional(() => codes('07', '47'));
+    let stored = stage(await optional(() => codes('03', '43')));
+    const pending = stage(await optional(() => codes('07', '47')));
     if (reportedCount !== null && reportedCount > 0 && (!stored || stored.length < reportedCount)) {
       stored = null;
       incomplete = true;
     }
-    const rpmBytes = await optional(() => bytes('010C', '410C', 2));
-    const coolantBytes = await optional(() => bytes('0105', '4105', 1));
-    const freeze = await optional(() => bytes('020200', '420200', 2));
+    const rpmBytes = stage(await optional(() => bytes('010C', '410C', 2)));
+    const coolantBytes = stage(await optional(() => bytes('0105', '4105', 1)));
+    const freeze = stage(await optional(() => bytes('020200', '420200', 2)));
     const freezeCode = freeze ? decodeDtcPair(freeze[0], freeze[1]) : null;
-    const freezeRpmBytes = freezeCode ? await optional(() => bytes('020C00', '420C00', 2)) : null;
-    const freezeCoolantBytes = freezeCode ? await optional(() => bytes('020500', '420500', 1)) : null;
-    const permanent = await supplementary(() => codes('0A', '4A'));
+    const freezeRpmBytes = stage(freezeCode ? await optional(() => bytes('020C00', '420C00', 2)) : null);
+    const freezeCoolantBytes = stage(freezeCode ? await optional(() => bytes('020500', '420500', 1)) : null);
+    const permanent = stage(await supplementary(() => codes('0A', '4A')));
     // Ask only for the history readings the vehicle says it has. When it does
     // not say (no usable answer to the support request), try them as before.
-    const advertised = await this.advertisedPids();
+    const advertised = stage(await this.advertisedPids());
     const notOffered: HistoryReading[] = [];
     const history = async (name: HistoryReading, pid: number, min: number) => {
       if (advertised.get(pid) === false) { notOffered.push(name); return null; }
       const hex = pid.toString(16).toUpperCase().padStart(2, '0');
       return supplementary(() => bytes(`01${hex}`, `41${hex}`, min));
     };
-    const warmupBytes = await history('warmupsSinceClear', 0x30, 1);
-    const sinceClearBytes = await history('distanceSinceClear', 0x31, 2);
-    const withMilBytes = await history('distanceWithMil', 0x21, 2);
+    const warmupBytes = stage(await history('warmupsSinceClear', 0x30, 1));
+    const sinceClearBytes = stage(await history('distanceSinceClear', 0x31, 2));
+    const withMilBytes = stage(await history('distanceWithMil', 0x21, 2));
     return {
       simulated: this.simulated, collectedAt: new Date().toISOString(),
       milOn, reportedCount, stored, pending,
