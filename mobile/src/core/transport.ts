@@ -2,9 +2,11 @@ import type { Transport } from './vendor/transport';
 
 // These are the complete set of commands the phone app may send. In
 // particular, Mode 04 (clear codes) and Mode 09 (VIN) are not available.
+// Mode 0A only lists permanent codes; it cannot clear them.
 const READ_ONLY_COMMANDS: ReadonlySet<string> = new Set([
   'ATZ', 'ATE0', 'ATL0', 'ATS0', 'ATH0', 'ATSP0', 'ATI',
   '0101', '03', '07', '010C', '0105', '020200', '020C00', '020500',
+  '0A', '0121', '0130', '0131',
 ]);
 
 export function isReadOnlyCommand(command: string): boolean {
@@ -38,6 +40,7 @@ export class DemoTransport implements Transport {
       '010C': '41 0C 0B B0', '0105': '41 05 81',
       '020200': '42 02 00 04 20', '020C00': '42 0C 00 22 88',
       '020500': '42 05 00 80',
+      '0A': '4A 01 04 20', '0121': '41 21 00 80', '0130': '41 30 12', '0131': '41 31 01 5E',
     };
     return replies[command] ?? 'NO DATA';
   }

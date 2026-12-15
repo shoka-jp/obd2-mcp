@@ -42,12 +42,17 @@ try {
       await page.getByText('読み取り結果').waitFor();
       assert((await page.getByText('P0420', { exact: true }).count()) >= 1);
       assert.equal(await page.getByText('【サンプル・実車の記録ではありません】').count(), 1);
+      assert.equal(await page.getByText('7 / 8', { exact: true }).count(), 1);
+      assert.equal(await page.getByText('蒸発ガス系', { exact: true }).count(), 1);
+      assert.equal(await page.getByText('消去しても残るコード', { exact: true }).count(), 1);
+      assert.equal(await page.getByText('350 km', { exact: true }).count(), 1);
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
       await page.screenshot({ path: `browser-artifacts/${name}-result.png`, fullPage: true });
       await page.getByTestId('share-note').click();
       await page.getByText('相談メモをコピーしました。').waitFor();
       const copied = await page.evaluate(() => navigator.clipboard.readText());
       assert(copied.includes('サンプル') && copied.includes('P0420') && copied.includes('2,210 rpm'));
+      assert(copied.includes('完了した項目 7 / 8') && copied.includes('蒸発ガス系') && copied.includes('暖機の回数 18 回'));
       assert(!copied.includes('1HGFC2F59GA000042'));
       assert.deepEqual(requests, [], 'Sample reading and copying must not send network requests');
       await page.getByRole('button', { name: '別の方法を選ぶ' }).click();
@@ -73,6 +78,9 @@ try {
       await page.getByTestId('try-demo').click();
       await page.getByText('Your results').waitFor();
       assert.equal(await page.getByText('[SAMPLE — NOT A REAL VEHICLE RECORD]').count(), 1);
+      assert.equal(await page.getByText('Evaporative system', { exact: true }).count(), 1);
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+      await page.screenshot({ path: `browser-artifacts/${name}-result-en.png`, fullPage: true });
       assert.deepEqual(errors, []);
     } finally { await context.close(); }
     console.log(`${name}: sample, privacy, connection limits and language switching passed`);

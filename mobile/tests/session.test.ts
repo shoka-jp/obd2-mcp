@@ -35,6 +35,12 @@ test('sample read shows fictional recorded and current values and never requests
   assert.equal(result.freezeCode, 'P0420');
   assert.equal(result.freezeRpm, 2210);
   assert.equal(result.freezeCoolant, 88);
+  assert.deepEqual(result.monitors?.incomplete, ['evaporative_system']);
+  assert.equal(result.monitors?.supported.length, 8);
+  assert.deepEqual(result.permanent, ['P0420']);
+  assert.equal(result.warmupsSinceClear, 18);
+  assert.equal(result.distanceSinceClear, 350);
+  assert.equal(result.distanceWithMil, 128);
   assert.equal(result.incomplete, false);
   assert(!commands.includes('04'));
   assert(!commands.includes('0902'));
@@ -55,6 +61,53 @@ test('unavailable or contradictory code responses never become a clean result', 
   assert.equal(result.pending, null);
   assert.equal(result.incomplete, true);
   assert.equal(result.simulated, false);
+  await session.close();
+});
+
+test('history readings a vehicle does not offer stay unknown without hiding the rest', async () => {
+  const mock = new DemoTransport();
+  const transport: Transport = {
+    open: () => mock.open(), close: () => mock.close(), describe: () => mock.describe(),
+    sendRaw: command => ['0A', '0121', '0130', '0131'].includes(command) ? Promise.resolve('NO DATA') : mock.sendRaw(command),
+  };
+  const session = new PhoneSession(transport, false);
+  await session.connect();
+  const result = await session.read();
+  assert.equal(result.permanent, null);
+  assert.equal(result.warmupsSinceClear, null);
+  assert.equal(result.distanceSinceClear, null);
+  assert.equal(result.distanceWithMil, null);
+  assert.deepEqual(result.stored, ['P0420']);
+  assert.equal(result.incomplete, false);
+  await session.close();
+});
+
+test('a permanent-code answer without any code bytes is unknown, and an explicit zero count is an empty list', async () => {
+  for (const [reply, expected] of [['4A', null], ['4A 00', []]] as const) {
+    const mock = new DemoTransport();
+    const transport: Transport = {
+      open: () => mock.open(), close: () => mock.close(), describe: () => mock.describe(),
+      sendRaw: command => command === '0A' ? Promise.resolve(reply) : mock.sendRaw(command),
+    };
+    const session = new PhoneSession(transport, false);
+    await session.connect();
+    assert.deepEqual((await session.read()).permanent, expected);
+    await session.close();
+  }
+});
+
+test('a missing status response leaves the self-checks unknown', async () => {
+  const mock = new DemoTransport();
+  const transport: Transport = {
+    open: () => mock.open(), close: () => mock.close(), describe: () => mock.describe(),
+    sendRaw: command => command === '0101' ? Promise.resolve('NO DATA') : mock.sendRaw(command),
+  };
+  const session = new PhoneSession(transport, false);
+  await session.connect();
+  const result = await session.read();
+  assert.equal(result.monitors, null);
+  assert.equal(result.milOn, null);
+  assert.equal(result.incomplete, true);
   await session.close();
 });
 

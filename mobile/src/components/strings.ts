@@ -1,3 +1,5 @@
+import type { MonitorName } from '../core/monitors';
+
 export const messages = {
   ja: {
     brand: 'CAR CHECK  /  車のチェック', beta: '試作版', title: '車の記録を、\nわかりやすく。',
@@ -34,6 +36,11 @@ export const messages = {
     unknown: '取得できませんでした', warning: '警告灯', on: '点灯', off: '消灯', stored: '保存されたコード',
     pending: '保留中のコード', none: '今回の取得では0件', current: '現在の値', engine: 'エンジン回転数',
     coolant: '冷却水温', freeze: '記録されたときの値', freezeCode: '記録のきっかけとなったコード',
+    monitorsTitle: '車の自己診断', monitorsDone: '完了した項目', monitorsPending: 'まだ終わっていない項目', monitorsNone: 'なし', listSeparator: '、',
+    monitorsHint: 'コードを消した直後やバッテリーを外したあとは、終わっていない項目が増えます。終わっていないこと自体は故障ではありません。',
+    sinceTitle: 'コードが消されてからの記録', permanent: '消去しても残るコード', warmups: '暖機の回数', times: '回',
+    distanceSince: '走った距離', distanceMil: '警告灯が点いたまま走った距離',
+    sinceHint: '直前にコードが消されていないかを確かめる手がかりです。小さい値だけで不具合や隠しごとは決められません（バッテリー交換でも0に戻ります）。対応していない車では取得できませんが、「記録なし」という意味ではありません。',
     share: '整備相談メモを共有', shareHint: '共有先は次の画面で選びます。車台番号は含まれません。', copied: '相談メモをコピーしました。', shareError: '共有できませんでした。もう一度お試しください。',
     readAgain: 'もう一度読み取る', finish: '終わる', sampleAgain: '別の方法を選ぶ',
     errorTitle: '接続できませんでした', errorBody: 'Wi-Fiの接続先と診断機のIPアドレス・ポートを確認し、最初からやり直してください。対応する診断機・車両でも、組み合わせによって利用できない場合があります。',
@@ -79,6 +86,11 @@ export const messages = {
     unknown: 'Not available', warning: 'Warning light', on: 'On', off: 'Off', stored: 'Stored codes',
     pending: 'Pending codes', none: 'None returned in this reading', current: 'Current values', engine: 'Engine speed',
     coolant: 'Coolant temperature', freeze: 'When the code was recorded', freezeCode: 'Code associated with the record',
+    monitorsTitle: 'The car’s own self-checks', monitorsDone: 'Completed', monitorsPending: 'Not finished yet', monitorsNone: 'None', listSeparator: ', ',
+    monitorsHint: 'Self-checks start again after codes are cleared or the battery is disconnected. An unfinished check is not a fault by itself.',
+    sinceTitle: 'Since codes were last cleared', permanent: 'Permanent codes', warmups: 'Warm-ups', times: '',
+    distanceSince: 'Distance driven', distanceMil: 'Distance with the warning light on',
+    sinceHint: 'These help show whether codes were cleared recently. Small values alone do not prove a fault or anything hidden (a battery change also resets them). Many vehicles do not offer these readings; “not available” does not mean “nothing recorded”.',
     share: 'Share workshop note', shareHint: 'Choose a recipient on the next screen. The VIN is not included.', copied: 'Workshop note copied.', shareError: 'Could not share. Please try again.',
     readAgain: 'Read again', finish: 'Done', sampleAgain: 'Choose another option',
     errorTitle: 'Could not connect', errorBody: 'Check your Wi-Fi connection and the adapter’s IP address and port, then start again. Compatibility varies by adapter and vehicle.',
@@ -92,3 +104,20 @@ export const messages = {
 };
 
 export type Language = keyof typeof messages;
+
+export const monitorNames: Record<Language, Record<MonitorName, string>> = {
+  ja: {
+    misfire: '失火', fuel_system: '燃料系', components: '電装部品全般', catalyst: '触媒', heated_catalyst: '加熱式触媒',
+    evaporative_system: '蒸発ガス系', secondary_air_system: '二次空気系', ac_refrigerant: 'エアコン冷媒',
+    oxygen_sensor: 'O2センサー', oxygen_sensor_heater: 'O2センサーのヒーター', egr_system: 'EGR系',
+    nmhc_catalyst: 'NMHC触媒', nox_scr: 'NOx後処理', boost_pressure: '過給圧', exhaust_gas_sensor: '排気ガスセンサー',
+    pm_filter: 'PMフィルター', egr_vvt_system: 'EGR・可変バルブ系',
+  },
+  en: {
+    misfire: 'Misfire', fuel_system: 'Fuel system', components: 'Components', catalyst: 'Catalyst', heated_catalyst: 'Heated catalyst',
+    evaporative_system: 'Evaporative system', secondary_air_system: 'Secondary air system', ac_refrigerant: 'A/C refrigerant',
+    oxygen_sensor: 'Oxygen sensor', oxygen_sensor_heater: 'Oxygen sensor heater', egr_system: 'EGR system',
+    nmhc_catalyst: 'NMHC catalyst', nox_scr: 'NOx aftertreatment', boost_pressure: 'Boost pressure', exhaust_gas_sensor: 'Exhaust gas sensor',
+    pm_filter: 'Particulate filter', egr_vvt_system: 'EGR and variable valve timing',
+  },
+};

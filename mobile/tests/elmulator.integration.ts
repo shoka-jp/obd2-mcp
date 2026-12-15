@@ -65,6 +65,14 @@ test('reads independent emulator responses over TCP with split writes', async t 
   assert.equal(result.freezeCode, 'P0300');
   assert.equal(result.freezeRpm, 1750);
   assert.equal(result.freezeCoolant, 80);
+  // C = 0x65 and D = 0x04 in the fixture: the evaporative system monitor has not finished.
+  assert.deepEqual(result.monitors?.incomplete, ['evaporative_system']);
+  assert.equal(result.monitors?.supported.length, 7);
+  assert.deepEqual(result.permanent, ['P0300']);
+  assert.equal(result.warmupsSinceClear, 5);
+  assert.equal(result.distanceSinceClear, 42);
+  // The fixture has no answer for the distance with the warning light on.
+  assert.equal(result.distanceWithMil, null);
   assert.equal(result.incomplete, false);
 });
 
@@ -81,5 +89,7 @@ test('unrecognized header-bearing responses stay unknown', async t => {
   assert.equal(result.pending, null);
   assert.equal(result.rpm, null);
   assert.equal(result.coolant, null);
+  assert.equal(result.monitors, null);
+  assert.equal(result.permanent, null);
   assert.equal(result.incomplete, true);
 });

@@ -65,7 +65,7 @@ In short, for the `read_diagnostic_report` entries that follow: with the default
 
 - `code_info` (in `read_dtcs`, `read_permanent_dtcs`, `read_freeze_frame` and the diagnostic report) and `obd2://code/{code}` add `area` for SAE-defined codes in well-known ranges: the group the code's range belongs to, such as `ignition system or misfire` for P03xx, `transmission` for P07xx–P09xx or `lost communication with a control module` for U01xx–U02xx. It is a group of codes, not the meaning of one code; individual code meanings are still not bundled. Manufacturer-defined codes and ranges not in the list get no `area` instead of a guess. The ranges follow the commonly published SAE J2012 grouping and were not checked against the text of the standard itself.
 
-- Add an Android/iPhone phone-app source prototype in `mobile/` with a fictional sample, read-only Wi-Fi and Bluetooth LE adapter flows, and a shareable workshop note. It is not part of the npm package or the `.mcpb` extension, is not distributed in the app stores, and has not been tested with a physical phone, adapter or vehicle.
+- Add an Android/iPhone phone-app source prototype in `mobile/` with a fictional sample, read-only Wi-Fi and Bluetooth LE adapter flows, and a shareable workshop note. Besides codes, current values and the freeze frame, a reading shows how many readiness monitors have finished and, where the vehicle offers them, permanent codes and the warm-ups and distance since codes were last cleared. It is not part of the npm package or the `.mcpb` extension, is not distributed in the app stores, and has not been tested with a physical phone, adapter or vehicle.
 
 ### Changed
 

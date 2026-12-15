@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ComponentRef } from 'react';
 import { AppState, Platform, Pressable, ScrollView, Share, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { messages, type Language } from '../components/strings';
+import { messages, monitorNames, type Language } from '../components/strings';
 import { createBleScanner } from '../core/ble';
 import { BleSetupError, sortNearby, type BleProblem, type BleScanner, type NearbyDevice } from '../core/bleDiscovery';
 import { PhoneSession, type Observations } from '../core/session';
@@ -29,9 +29,18 @@ function displayCodes(codes: string[] | null, t: Copy): string {
   return codes === null ? t.unknown : codes.length ? codes.join(', ') : t.none;
 }
 function displayNumber(value: number | null, unit: string, t: Copy): string {
-  return value === null ? t.unknown : `${value.toLocaleString()} ${unit}`;
+  return value === null ? t.unknown : `${value.toLocaleString()} ${unit}`.trim();
 }
-function makeNote(result: Observations, t: Copy): string {
+function displayMonitorCount(result: Observations, t: Copy): string {
+  const m = result.monitors;
+  return m === null ? t.unknown : `${m.supported.length - m.incomplete.length} / ${m.supported.length}`;
+}
+function displayUnfinished(result: Observations, t: Copy, language: Language): string {
+  const m = result.monitors;
+  if (m === null) return t.unknown;
+  return m.incomplete.length ? m.incomplete.map(name => monitorNames[language][name]).join(t.listSeparator) : t.monitorsNone;
+}
+function makeNote(result: Observations, t: Copy, language: Language): string {
   return [result.simulated ? t.noteSimulation : t.noteReal,
     `${t.noteTime}: ${new Date(result.collectedAt).toLocaleString()}`,
     `${t.warning}: ${result.milOn === null ? t.unknown : result.milOn ? t.on : t.off}`,
@@ -39,6 +48,8 @@ function makeNote(result: Observations, t: Copy): string {
     `${t.pending}: ${displayCodes(result.pending, t)}`,
     `${t.current}: ${t.engine} ${displayNumber(result.rpm, 'rpm', t)}, ${t.coolant} ${displayNumber(result.coolant, '°C', t)}`,
     `${t.freeze}: ${t.freezeCode}: ${result.freezeCode ?? t.unknown}, ${t.engine} ${displayNumber(result.freezeRpm, 'rpm', t)}, ${t.coolant} ${displayNumber(result.freezeCoolant, '°C', t)}`,
+    `${t.monitorsTitle}: ${t.monitorsDone} ${displayMonitorCount(result, t)}, ${t.monitorsPending}: ${displayUnfinished(result, t, language)}`,
+    `${t.sinceTitle}: ${t.permanent}: ${displayCodes(result.permanent, t)}, ${t.warmups} ${displayNumber(result.warmupsSinceClear, t.times, t)}, ${t.distanceSince} ${displayNumber(result.distanceSinceClear, 'km', t)}, ${t.distanceMil} ${displayNumber(result.distanceWithMil, 'km', t)}`,
     ...(result.incomplete ? [t.noteIncomplete] : []), t.noteQuestion].join('\n');
 }
 
@@ -230,7 +241,7 @@ export default function HomeScreen() {
     if (!result) return;
     setShareStatus('');
     try {
-      const note = makeNote(result, t);
+      const note = makeNote(result, t, language);
       if (Platform.OS === 'web') {
         if (!globalThis.navigator?.clipboard) throw new Error('Clipboard unavailable');
         await globalThis.navigator.clipboard.writeText(note);
@@ -387,6 +398,20 @@ export default function HomeScreen() {
           <Row label={t.engine} value={displayNumber(result.freezeRpm, 'rpm', t)} />
           <Row label={t.coolant} value={displayNumber(result.freezeCoolant, '°C', t)} />
         </View>
+        <View style={styles.card}>
+          <Text style={styles.cardIndex}>04  /  SELF-CHECKS</Text><Text style={styles.cardTitle}>{t.monitorsTitle}</Text>
+          <Row label={t.monitorsDone} value={displayMonitorCount(result, t)} />
+          <Row label={t.monitorsPending} value={displayUnfinished(result, t, language)} />
+          <Text style={styles.cardHint}>{t.monitorsHint}</Text>
+        </View>
+        <View style={styles.card}>
+          <Text style={styles.cardIndex}>05  /  SINCE CLEARED</Text><Text style={styles.cardTitle}>{t.sinceTitle}</Text>
+          <Row label={t.permanent} value={displayCodes(result.permanent, t)} />
+          <Row label={t.warmups} value={displayNumber(result.warmupsSinceClear, t.times, t)} />
+          <Row label={t.distanceSince} value={displayNumber(result.distanceSinceClear, 'km', t)} />
+          <Row label={t.distanceMil} value={displayNumber(result.distanceWithMil, 'km', t)} />
+          <Text style={styles.cardHint}>{t.sinceHint}</Text>
+        </View>
         <Action label={t.share} onPress={() => void share()} testID="share-note" />
         <Text style={styles.footnote}>{t.shareHint}</Text>{!!shareStatus && <Text accessibilityLiveRegion="polite" style={styles.footnote}>{shareStatus}</Text>}
         {!result.simulated && <Action label={t.readAgain} onPress={() => void read()} secondary />}
@@ -427,6 +452,7 @@ const styles = StyleSheet.create({
   noticeText: { color: '#654b24', fontSize: 14, lineHeight: 23, fontWeight: '600' },
   smallNotice: { color: '#795422', fontSize: 13, lineHeight: 21, marginBottom: 6 },
   footnote: { color: '#58706c', fontSize: 13, lineHeight: 21, marginTop: 12 },
+  cardHint: { color: '#58706c', fontSize: 13, lineHeight: 21, borderTopWidth: 1, borderColor: '#edf2ee', paddingTop: 12 },
   step: { flexDirection: 'row', gap: 13, marginVertical: 8 },
   stepNumber: { color: '#228b77', fontWeight: '800', fontSize: 12, paddingTop: 4 },
   stepText: { color: '#304d4e', fontSize: 15, lineHeight: 24, flex: 1 },
@@ -439,6 +465,7 @@ const styles = StyleSheet.create({
   deviceChoose: { color: '#087968', fontWeight: '700', fontSize: 13 },
   error: { color: '#9b322d', fontSize: 14, lineHeight: 22, marginTop: 12 },
   row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12, borderTopWidth: 1, borderColor: '#edf2ee', paddingVertical: 13 },
+  // The label takes the room the value does not need, so short values do not force long labels to wrap.
   rowLabel: { color: '#536e6a', fontSize: 14, lineHeight: 21, flex: 1 },
-  rowValue: { color: '#183d3d', fontSize: 15, lineHeight: 22, fontWeight: '700', textAlign: 'right', flex: 1 },
+  rowValue: { color: '#183d3d', fontSize: 15, lineHeight: 22, fontWeight: '700', textAlign: 'right', flexShrink: 1, maxWidth: '62%' },
 });

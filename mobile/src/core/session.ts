@@ -1,6 +1,7 @@
 import { Elm327 } from './vendor/elm327';
 import { decodeDtcPair, parseDtcPayload } from './vendor/dtc';
 import type { Transport } from './vendor/transport';
+import { decodeMonitors, type MonitorSummary } from './monitors';
 import { RestrictedTransport } from './transport';
 
 export type Observations = {
@@ -15,6 +16,15 @@ export type Observations = {
   freezeCode: string | null;
   freezeRpm: number | null;
   freezeCoolant: number | null;
+  /** The car's self-tests since codes were last cleared, from the same response as the warning light. */
+  monitors: MonitorSummary | null;
+  /** Codes the car keeps after a clear until it confirms the repair. Many older cars do not answer. */
+  permanent: string[] | null;
+  warmupsSinceClear: number | null;
+  /** km */
+  distanceSinceClear: number | null;
+  /** km */
+  distanceWithMil: number | null;
   incomplete: boolean;
 };
 
@@ -43,6 +53,12 @@ export class PhoneSession {
       try { return await read(); }
       catch { incomplete = true; return null; }
     };
+    // Readings that many vehicles do not offer at all. They stay unknown
+    // when unanswered, without marking the rest of the reading incomplete.
+    const supplementary = async <T,>(read: () => Promise<T>): Promise<T | null> => {
+      try { return await read(); }
+      catch { return null; }
+    };
     const bytes = async (request: string, prefix: string, min: number) => {
       const result = await this.elm.obd(request, prefix);
       if (result.length < min) throw new Error('Incomplete response.');
@@ -69,6 +85,10 @@ export class PhoneSession {
     const freezeCode = freeze ? decodeDtcPair(freeze[0], freeze[1]) : null;
     const freezeRpmBytes = freezeCode ? await optional(() => bytes('020C00', '420C00', 2)) : null;
     const freezeCoolantBytes = freezeCode ? await optional(() => bytes('020500', '420500', 1)) : null;
+    const permanent = await supplementary(() => codes('0A', '4A'));
+    const warmupBytes = await supplementary(() => bytes('0130', '4130', 1));
+    const sinceClearBytes = await supplementary(() => bytes('0131', '4131', 2));
+    const withMilBytes = await supplementary(() => bytes('0121', '4121', 2));
     return {
       simulated: this.simulated, collectedAt: new Date().toISOString(),
       milOn, reportedCount, stored, pending,
@@ -77,6 +97,11 @@ export class PhoneSession {
       freezeCode,
       freezeRpm: freezeRpmBytes ? (freezeRpmBytes[0] * 256 + freezeRpmBytes[1]) / 4 : null,
       freezeCoolant: freezeCoolantBytes ? freezeCoolantBytes[0] - 40 : null,
+      monitors: status ? decodeMonitors(status) : null,
+      permanent,
+      warmupsSinceClear: warmupBytes ? warmupBytes[0] : null,
+      distanceSinceClear: sinceClearBytes ? sinceClearBytes[0] * 256 + sinceClearBytes[1] : null,
+      distanceWithMil: withMilBytes ? withMilBytes[0] * 256 + withMilBytes[1] : null,
       incomplete,
     };
     } finally {
