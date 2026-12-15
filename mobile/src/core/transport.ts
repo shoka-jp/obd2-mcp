@@ -6,7 +6,7 @@ import type { Transport } from './vendor/transport';
 const READ_ONLY_COMMANDS: ReadonlySet<string> = new Set([
   'ATZ', 'ATE0', 'ATL0', 'ATS0', 'ATH0', 'ATSP0', 'ATI',
   '0101', '03', '07', '010C', '0105', '020200', '020C00', '020500',
-  '0A', '0121', '0130', '0131',
+  '0A', '0121', '0130', '0131', '0100', '0120',
 ]);
 
 export function isReadOnlyCommand(command: string): boolean {
@@ -40,6 +40,8 @@ export class DemoTransport implements Transport {
     const adapter: Record<string, string> = {
       ATZ: 'ELM327 simulated', ATI: 'ELM327 simulated',
       ATE0: 'OK', ATL0: 'OK', ATS0: 'OK', ATH0: 'OK', ATSP0: 'OK',
+      // Support bitmaps: PIDs 01, 05, 0C and the next range; then 21, 30 and 31.
+      '0100': '41 00 88 10 00 01', '0120': '41 20 80 01 80 00',
     };
     // The same fictional car after its codes were cleared: nothing stored, the
     // warning light off and no freeze frame, but the permanent code remains

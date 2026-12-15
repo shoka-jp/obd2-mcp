@@ -42,6 +42,7 @@ test('sample read shows fictional recorded and current values and never requests
   assert.equal(result.warmupsSinceClear, 18);
   assert.equal(result.distanceSinceClear, 350);
   assert.equal(result.distanceWithMil, 128);
+  assert.deepEqual(result.notOffered, []);
   assert.equal(result.incomplete, false);
   assert(!commands.includes('04'));
   assert(!commands.includes('0902'));
@@ -115,6 +116,53 @@ test('history readings a vehicle does not offer stay unknown without hiding the 
   assert.deepEqual(result.stored, ['P0420']);
   assert.equal(result.incomplete, false);
   await session.close();
+});
+
+test('history readings the vehicle says it does not have are not requested and are named as not offered', async () => {
+  // The first reply advertises no range beyond PID 20; the second advertises PID 30 only.
+  const cases: [Record<string, string>, string[], string[]][] = [
+    [{ '0100': '41 00 88 10 00 00' }, ['warmupsSinceClear', 'distanceSinceClear', 'distanceWithMil'], []],
+    [{ '0120': '41 20 00 01 00 00' }, ['distanceSinceClear', 'distanceWithMil'], ['0130']],
+  ];
+  for (const [replies, skipped, sent] of cases) {
+    const mock = new DemoTransport();
+    const commands: string[] = [];
+    const transport: Transport = {
+      open: () => mock.open(), close: () => mock.close(), describe: () => mock.describe(),
+      sendRaw: command => { commands.push(command); return Promise.resolve(replies[command] ?? mock.sendRaw(command)); },
+    };
+    const session = new PhoneSession(transport, false);
+    await session.connect();
+    const result = await session.read();
+    assert.deepEqual(result.notOffered, skipped);
+    assert.deepEqual(commands.filter(command => ['0121', '0130', '0131'].includes(command)), sent);
+    assert.deepEqual(result.permanent, ['P0420']);
+    assert.equal(result.incomplete, false);
+    await session.close();
+  }
+});
+
+test('when the vehicle does not state its support, every history reading is still tried', async () => {
+  // No answer, a short bitmap, answers from two control modules, and a failed second range.
+  const cases: Record<string, string>[] = [{ '0100': 'NO DATA' }, { '0100': '41 00 88 10' },
+    { '0100': '41 00 88 10 00 01\r41 00 80 00 00 00' }, { '0120': 'NO DATA' }];
+  for (const replies of cases) {
+    const mock = new DemoTransport();
+    const commands: string[] = [];
+    const transport: Transport = {
+      open: () => mock.open(), close: () => mock.close(), describe: () => mock.describe(),
+      sendRaw: command => { commands.push(command); return Promise.resolve(replies[command] ?? mock.sendRaw(command)); },
+    };
+    const session = new PhoneSession(transport, false);
+    await session.connect();
+    const result = await session.read();
+    assert.deepEqual(result.notOffered, []);
+    assert.equal(result.warmupsSinceClear, 18);
+    assert.equal(result.distanceWithMil, 128);
+    assert.deepEqual(commands.filter(command => ['0121', '0130', '0131'].includes(command)), ['0130', '0131', '0121']);
+    assert.equal(result.incomplete, false);
+    await session.close();
+  }
 });
 
 test('a permanent-code answer without any code bytes is unknown, and an explicit zero count is an empty list', async () => {

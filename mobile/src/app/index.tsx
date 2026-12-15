@@ -9,7 +9,7 @@ import { messages, monitorNames, type Language } from '../components/strings';
 import { createBleScanner } from '../core/ble';
 import { BleSetupError, sortNearby, type BleProblem, type BleScanner, type NearbyDevice } from '../core/bleDiscovery';
 import { compareObservations } from '../core/compare';
-import { PhoneSession, type Observations } from '../core/session';
+import { PhoneSession, type HistoryReading, type Observations } from '../core/session';
 import { makeWifiTransport } from '../core/socket';
 import { DemoTransport, isPrivateIPv4, WIFI_PRESETS, type DemoScenario } from '../core/transport';
 
@@ -35,6 +35,10 @@ function displayCodes(codes: string[] | null, t: Copy): string {
 }
 function displayNumber(value: number | null, unit: string, t: Copy): string {
   return value === null ? t.unknown : `${value.toLocaleString()} ${unit}`.trim();
+}
+/** A history reading the vehicle says it does not have is named as such, not shown as a failed read. */
+function displayHistory(result: Observations, name: HistoryReading, unit: string, t: Copy): string {
+  return result.notOffered.includes(name) ? t.notOffered : displayNumber(result[name], unit, t);
 }
 function displayMonitorCount(result: Observations, t: Copy): string {
   const m = result.monitors;
@@ -63,7 +67,7 @@ function makeNote(result: Observations, earlier: Observations | null, buyer: boo
     result.freezeStored === false ? `${t.freeze}: ${t.freezeNone}`
       : `${t.freeze}: ${t.freezeCode}: ${result.freezeCode ?? t.unknown}, ${t.engine} ${displayNumber(result.freezeRpm, 'rpm', t)}, ${t.coolant} ${displayNumber(result.freezeCoolant, '°C', t)}`,
     `${t.monitorsTitle}: ${t.monitorsDone} ${displayMonitorCount(result, t)}, ${t.monitorsPending}: ${displayUnfinished(result, t, language)}`,
-    `${t.sinceTitle}: ${t.permanent}: ${displayCodes(result.permanent, t)}, ${t.warmups} ${displayNumber(result.warmupsSinceClear, t.times, t)}, ${t.distanceSince} ${displayNumber(result.distanceSinceClear, 'km', t)}, ${t.distanceMil} ${displayNumber(result.distanceWithMil, 'km', t)}`,
+    `${t.sinceTitle}: ${t.permanent}: ${displayCodes(result.permanent, t)}, ${t.warmups} ${displayHistory(result, 'warmupsSinceClear', t.times, t)}, ${t.distanceSince} ${displayHistory(result, 'distanceSinceClear', 'km', t)}, ${t.distanceMil} ${displayHistory(result, 'distanceWithMil', 'km', t)}`,
     ...(earlier ? [`${t.compareTitle} (${t.comparePrevious}: ${new Date(earlier.collectedAt).toLocaleString()}):`,
       ...comparisonLines(compareObservations(earlier, result), language).map(line => `- ${line}`)] : []),
     ...(buyer ? [`${t.buyerTitle}:`, ...buyerQuestions(result, language).map(line => `- ${line}`)] : []),
@@ -474,9 +478,9 @@ export default function HomeScreen() {
         <View style={styles.card}>
           <Text style={styles.cardIndex}>{cardIndex('SINCE CLEARED')}</Text><Text style={styles.cardTitle}>{t.sinceTitle}</Text>
           <Row label={t.permanent} value={displayCodes(result.permanent, t)} />
-          <Row label={t.warmups} value={displayNumber(result.warmupsSinceClear, t.times, t)} />
-          <Row label={t.distanceSince} value={displayNumber(result.distanceSinceClear, 'km', t)} />
-          <Row label={t.distanceMil} value={displayNumber(result.distanceWithMil, 'km', t)} />
+          <Row label={t.warmups} value={displayHistory(result, 'warmupsSinceClear', t.times, t)} />
+          <Row label={t.distanceSince} value={displayHistory(result, 'distanceSinceClear', 'km', t)} />
+          <Row label={t.distanceMil} value={displayHistory(result, 'distanceWithMil', 'km', t)} />
           <Text style={styles.cardHint}>{t.sinceHint}</Text>
         </View>
         {buyer && <View style={styles.card} testID="buyer-questions">

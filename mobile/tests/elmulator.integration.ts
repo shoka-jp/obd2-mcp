@@ -71,8 +71,9 @@ test('reads independent emulator responses over TCP with split writes', async t 
   assert.deepEqual(result.permanent, ['P0300']);
   assert.equal(result.warmupsSinceClear, 5);
   assert.equal(result.distanceSinceClear, 42);
-  // The fixture has no answer for the distance with the warning light on.
+  // The fixture's support bitmap does not list the distance with the warning light on, so it is not requested.
   assert.equal(result.distanceWithMil, null);
+  assert.deepEqual(result.notOffered, ['distanceWithMil']);
   assert.equal(result.incomplete, false);
 });
 

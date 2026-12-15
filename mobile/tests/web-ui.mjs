@@ -49,6 +49,7 @@ try {
       assert.equal(await page.getByText('蒸発ガス系', { exact: true }).count(), 1);
       assert.equal(await page.getByText('消去しても残るコード', { exact: true }).count(), 1);
       assert.equal(await page.getByText('350 km', { exact: true }).count(), 1);
+      assert.equal(await page.getByText('この車にはない項目です').count(), 0, 'The sample car offers every history reading');
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
       await page.screenshot({ path: `browser-artifacts/${name}-result.png`, fullPage: true });
       await page.getByTestId('share-note').click();
