@@ -13,6 +13,8 @@ export type Observations = {
   pending: string[] | null;
   rpm: number | null;
   coolant: number | null;
+  /** false when the car answered that no freeze frame is stored; null when it did not answer. */
+  freezeStored: boolean | null;
   freezeCode: string | null;
   freezeRpm: number | null;
   freezeCoolant: number | null;
@@ -94,6 +96,7 @@ export class PhoneSession {
       milOn, reportedCount, stored, pending,
       rpm: rpmBytes ? (rpmBytes[0] * 256 + rpmBytes[1]) / 4 : null,
       coolant: coolantBytes ? coolantBytes[0] - 40 : null,
+      freezeStored: freeze ? freezeCode !== null : null,
       freezeCode,
       freezeRpm: freezeRpmBytes ? (freezeRpmBytes[0] * 256 + freezeRpmBytes[1]) / 4 : null,
       freezeCoolant: freezeCoolantBytes ? freezeCoolantBytes[0] - 40 : null,

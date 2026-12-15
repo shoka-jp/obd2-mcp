@@ -27,22 +27,37 @@ export class RestrictedTransport implements Transport {
   }
 }
 
+/** warning: the warning light is on with a stored code. cleared: codes were cleared shortly before. */
+export type DemoScenario = 'warning' | 'cleared';
+
 /** Fictional responses, deliberately separate from the real connection. */
 export class DemoTransport implements Transport {
+  constructor(private readonly scenario: DemoScenario = 'warning') {}
   describe() { return 'simulated'; }
   async open() {}
   async close() {}
   async sendRaw(command: string): Promise<string> {
-    const replies: Record<string, string> = {
+    const adapter: Record<string, string> = {
       ATZ: 'ELM327 simulated', ATI: 'ELM327 simulated',
       ATE0: 'OK', ATL0: 'OK', ATS0: 'OK', ATH0: 'OK', ATSP0: 'OK',
+    };
+    // The same fictional car after its codes were cleared: nothing stored, the
+    // warning light off and no freeze frame, but the permanent code remains
+    // and the catalyst, evaporative system and oxygen sensor monitors have not
+    // run again (one warm-up and 12 km since the clear).
+    const cleared: Record<string, string> = {
+      '0101': '41 01 00 07 E5 25', '03': '43 00', '07': '47 00',
+      '010C': '41 0C 0B B0', '0105': '41 05 81', '020200': '42 02 00 00 00',
+      '0A': '4A 01 04 20', '0121': '41 21 00 00', '0130': '41 30 01', '0131': '41 31 00 0C',
+    };
+    const warning: Record<string, string> = {
       '0101': '41 01 81 07 E5 04', '03': '43 01 04 20', '07': '47 00',
       '010C': '41 0C 0B B0', '0105': '41 05 81',
       '020200': '42 02 00 04 20', '020C00': '42 0C 00 22 88',
       '020500': '42 05 00 80',
       '0A': '4A 01 04 20', '0121': '41 21 00 80', '0130': '41 30 12', '0131': '41 31 01 5E',
     };
-    return replies[command] ?? 'NO DATA';
+    return adapter[command] ?? (this.scenario === 'cleared' ? cleared : warning)[command] ?? 'NO DATA';
   }
 }
 

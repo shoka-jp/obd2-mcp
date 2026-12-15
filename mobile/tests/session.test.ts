@@ -32,6 +32,7 @@ test('sample read shows fictional recorded and current values and never requests
   assert.deepEqual(result.pending, []);
   assert.equal(result.rpm, 748);
   assert.equal(result.coolant, 89);
+  assert.equal(result.freezeStored, true);
   assert.equal(result.freezeCode, 'P0420');
   assert.equal(result.freezeRpm, 2210);
   assert.equal(result.freezeCoolant, 88);
@@ -61,6 +62,40 @@ test('unavailable or contradictory code responses never become a clean result', 
   assert.equal(result.pending, null);
   assert.equal(result.incomplete, true);
   assert.equal(result.simulated, false);
+  await session.close();
+});
+
+test('the cleared sample has no stored code or freeze frame but keeps the permanent code and unfinished monitors', async () => {
+  const session = new PhoneSession(new DemoTransport('cleared'), true);
+  await session.connect();
+  const result = await session.read();
+  assert.equal(result.milOn, false);
+  assert.deepEqual(result.stored, []);
+  assert.deepEqual(result.pending, []);
+  assert.equal(result.freezeStored, false);
+  assert.equal(result.freezeCode, null);
+  assert.equal(result.freezeRpm, null);
+  assert.deepEqual(result.permanent, ['P0420']);
+  assert.deepEqual(result.monitors?.incomplete, ['catalyst', 'evaporative_system', 'oxygen_sensor']);
+  assert.equal(result.warmupsSinceClear, 1);
+  assert.equal(result.distanceSinceClear, 12);
+  assert.equal(result.distanceWithMil, 0);
+  assert.equal(result.incomplete, false);
+  await session.close();
+});
+
+test('an unanswered freeze frame is unknown, not "none stored"', async () => {
+  const mock = new DemoTransport();
+  const transport: Transport = {
+    open: () => mock.open(), close: () => mock.close(), describe: () => mock.describe(),
+    sendRaw: command => command === '020200' ? Promise.resolve('NO DATA') : mock.sendRaw(command),
+  };
+  const session = new PhoneSession(transport, false);
+  await session.connect();
+  const result = await session.read();
+  assert.equal(result.freezeStored, null);
+  assert.equal(result.freezeCode, null);
+  assert.equal(result.incomplete, true);
   await session.close();
 });
 

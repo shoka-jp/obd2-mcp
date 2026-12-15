@@ -7,7 +7,7 @@ import { createBleScanner } from '../core/ble';
 import { BleSetupError, sortNearby, type BleProblem, type BleScanner, type NearbyDevice } from '../core/bleDiscovery';
 import { PhoneSession, type Observations } from '../core/session';
 import { makeWifiTransport } from '../core/socket';
-import { DemoTransport, isPrivateIPv4 } from '../core/transport';
+import { DemoTransport, isPrivateIPv4, type DemoScenario } from '../core/transport';
 
 type Phase = 'home' | 'choose' | 'setup' | 'bleIntro' | 'bleScan' | 'bleConfirm' | 'connecting' | 'ready' | 'reading' | 'result';
 type Problem = 'connect' | 'bleConnect' | 'invalid' | 'closed' | BleProblem | null;
@@ -36,10 +36,11 @@ function displayMonitorCount(result: Observations, t: Copy): string {
   const m = result.monitors;
   return m === null ? t.unknown : `${m.supported.length - m.incomplete.length} / ${m.supported.length}`;
 }
-function displayUnfinished(result: Observations, t: Copy, language: Language): string {
+/** The screen lists one monitor per line; the workshop note keeps them on one line. */
+function displayUnfinished(result: Observations, t: Copy, language: Language, separator: string = t.listSeparator): string {
   const m = result.monitors;
   if (m === null) return t.unknown;
-  return m.incomplete.length ? m.incomplete.map(name => monitorNames[language][name]).join(t.listSeparator) : t.monitorsNone;
+  return m.incomplete.length ? m.incomplete.map(name => monitorNames[language][name]).join(separator) : t.monitorsNone;
 }
 function codesOf(result: Observations): string[] {
   return distinctCodes([result.stored, result.pending, result.permanent], result.freezeCode);
@@ -55,7 +56,8 @@ function makeNote(result: Observations, t: Copy, language: Language): string {
       return lines ? [`${t.codesTitle}: ${code} = ${lines.join(' / ')}`] : [];
     }),
     `${t.current}: ${t.engine} ${displayNumber(result.rpm, 'rpm', t)}, ${t.coolant} ${displayNumber(result.coolant, '°C', t)}`,
-    `${t.freeze}: ${t.freezeCode}: ${result.freezeCode ?? t.unknown}, ${t.engine} ${displayNumber(result.freezeRpm, 'rpm', t)}, ${t.coolant} ${displayNumber(result.freezeCoolant, '°C', t)}`,
+    result.freezeStored === false ? `${t.freeze}: ${t.freezeNone}`
+      : `${t.freeze}: ${t.freezeCode}: ${result.freezeCode ?? t.unknown}, ${t.engine} ${displayNumber(result.freezeRpm, 'rpm', t)}, ${t.coolant} ${displayNumber(result.freezeCoolant, '°C', t)}`,
     `${t.monitorsTitle}: ${t.monitorsDone} ${displayMonitorCount(result, t)}, ${t.monitorsPending}: ${displayUnfinished(result, t, language)}`,
     `${t.sinceTitle}: ${t.permanent}: ${displayCodes(result.permanent, t)}, ${t.warmups} ${displayNumber(result.warmupsSinceClear, t.times, t)}, ${t.distanceSince} ${displayNumber(result.distanceSinceClear, 'km', t)}, ${t.distanceMil} ${displayNumber(result.distanceWithMil, 'km', t)}`,
     ...(result.incomplete ? [t.noteIncomplete] : []), t.noteQuestion].join('\n');
@@ -70,6 +72,7 @@ export default function HomeScreen() {
   const [port, setPort] = useState('35000');
   const [result, setResult] = useState<Observations | null>(null);
   const [shareStatus, setShareStatus] = useState('');
+  const [sample, setSample] = useState<DemoScenario>('warning');
   const [nearby, setNearby] = useState<NearbyDevice[]>([]);
   const [selected, setSelected] = useState<NearbyDevice | null>(null);
   const [scanning, setScanning] = useState(false);
@@ -120,7 +123,7 @@ export default function HomeScreen() {
   }, [reset]);
   useEffect(() => { scroll.current?.scrollTo({ y: 0, animated: false }); }, [phase]);
 
-  const start = async (mode: 'demo' | 'wifi' | 'ble') => {
+  const start = async (mode: 'demo' | 'wifi' | 'ble', scenario: DemoScenario = 'warning') => {
     if (busy.current) return;
     const numericPort = Number(port);
     if (mode === 'wifi' && (!isPrivateIPv4(host.trim()) || !/^\d+$/.test(port) || numericPort < 1 || numericPort > 65535)) {
@@ -137,7 +140,8 @@ export default function HomeScreen() {
     setPhase('connecting');
     let next: PhoneSession | null = null;
     try {
-      const transport = mode === 'demo' ? new DemoTransport() : mode === 'wifi'
+      if (mode === 'demo') setSample(scenario);
+      const transport = mode === 'demo' ? new DemoTransport(scenario) : mode === 'wifi'
         ? makeWifiTransport(host.trim(), numericPort) : scanner.current!.makeTransport(selected!.id);
       next = new PhoneSession(transport, mode === 'demo');
       session.current = next;
@@ -287,6 +291,7 @@ export default function HomeScreen() {
         <View style={styles.card}>
           <Text style={styles.cardIndex}>01  /  TRY</Text><Text accessibilityRole="header" style={styles.cardTitle}>{t.trialTitle}</Text>
           <Text style={styles.body}>{t.trialBody}</Text><Action label={t.trialButton} onPress={() => void start('demo')} testID="try-demo" />
+          <Action label={t.trialClearedButton} onPress={() => void start('demo', 'cleared')} secondary testID="try-demo-cleared" />
         </View>
         <View style={styles.card}>
           <Text style={styles.cardIndex}>02  /  CONNECT</Text><Text accessibilityRole="header" style={styles.cardTitle}>{t.realTitle}</Text>
@@ -392,6 +397,7 @@ export default function HomeScreen() {
         <Text style={styles.sectionKicker}>{result.simulated ? t.demoLabel : t.realLabel}</Text>
         <Text accessibilityRole="header" style={styles.title}>{t.resultTitle}</Text><Text style={styles.body}>{t.resultIntro}</Text>
         {result.simulated && <View style={styles.notice}><Text style={styles.noticeText}>{t.noteSimulation}</Text></View>}
+        {result.simulated && sample === 'cleared' && <Text style={styles.body}>{t.sampleClearedNote}</Text>}
         {result.incomplete && <View style={styles.notice}><Text style={styles.noticeText}>{t.incomplete}</Text></View>}
         <View style={styles.card}>
           <Text style={styles.cardIndex}>{cardIndex('RECORDS')}</Text>
@@ -414,14 +420,16 @@ export default function HomeScreen() {
         </View>
         <View style={styles.card}>
           <Text style={styles.cardIndex}>{cardIndex('SNAPSHOT')}</Text><Text style={styles.cardTitle}>{t.freeze}</Text>
-          <Row label={t.freezeCode} value={result.freezeCode ?? t.unknown} />
-          <Row label={t.engine} value={displayNumber(result.freezeRpm, 'rpm', t)} />
-          <Row label={t.coolant} value={displayNumber(result.freezeCoolant, '°C', t)} />
+          <Row label={t.freezeCode} value={result.freezeStored === false ? t.freezeNone : result.freezeCode ?? t.unknown} />
+          {result.freezeStored !== false && <>
+            <Row label={t.engine} value={displayNumber(result.freezeRpm, 'rpm', t)} />
+            <Row label={t.coolant} value={displayNumber(result.freezeCoolant, '°C', t)} />
+          </>}
         </View>
         <View style={styles.card}>
           <Text style={styles.cardIndex}>{cardIndex('SELF-CHECKS')}</Text><Text style={styles.cardTitle}>{t.monitorsTitle}</Text>
           <Row label={t.monitorsDone} value={displayMonitorCount(result, t)} />
-          <Row label={t.monitorsPending} value={displayUnfinished(result, t, language)} />
+          <Row label={t.monitorsPending} value={displayUnfinished(result, t, language, '\n')} />
           <Text style={styles.cardHint}>{t.monitorsHint}</Text>
         </View>
         <View style={styles.card}>
