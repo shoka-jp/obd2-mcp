@@ -45,6 +45,7 @@ try {
       assert.equal(await page.getByText('7 / 8', { exact: true }).count(), 1);
       assert.equal(await page.getByText('規格で決められたコード（どのメーカーでも同じ意味）', { exact: true }).count(), 1);
       assert.equal(await page.getByText('06  /  SINCE CLEARED', { exact: true }).count(), 1);
+      assert.equal(await page.getByTestId('comparison').count(), 0, 'The first reading has nothing to compare with');
       assert.equal(await page.getByText('蒸発ガス系', { exact: true }).count(), 1);
       assert.equal(await page.getByText('消去しても残るコード', { exact: true }).count(), 1);
       assert.equal(await page.getByText('350 km', { exact: true }).count(), 1);
@@ -68,6 +69,12 @@ try {
       assert.equal(await page.getByText('12 km', { exact: true }).count(), 1);
       assert.equal(await page.getByText('【サンプル・実車の記録ではありません】').count(), 1);
       assert.equal(await page.getByText(/見に行く直前にコードが消された中古車を想定/).count(), 1);
+      const comparison = page.getByTestId('comparison');
+      assert.equal(await comparison.getByText('警告灯が消灯に変わりました。').count(), 1);
+      assert.equal(await comparison.getByText('保存されたコードからなくなったもの：P0420').count(), 1);
+      assert.equal(await comparison.getByText('未完了に戻った自己診断：触媒、O2センサー').count(), 1);
+      assert.equal(await comparison.getByText(/あいだにコードが消されたと考えられる変化です/).count(), 1);
+      assert.equal(await page.getByText('01  /  COMPARED', { exact: true }).count(), 1);
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
       await page.screenshot({ path: `browser-artifacts/${name}-result-cleared.png`, fullPage: true });
       assert.deepEqual(requests, [], 'The second sample must not send network requests either');

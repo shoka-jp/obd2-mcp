@@ -2,9 +2,11 @@ import { useCallback, useEffect, useRef, useState, type ComponentRef } from 'rea
 import { AppState, Platform, Pressable, ScrollView, Share, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { describeCodeLines, distinctCodes } from '../components/codeText';
+import { comparisonLines } from '../components/compareText';
 import { messages, monitorNames, type Language } from '../components/strings';
 import { createBleScanner } from '../core/ble';
 import { BleSetupError, sortNearby, type BleProblem, type BleScanner, type NearbyDevice } from '../core/bleDiscovery';
+import { compareObservations } from '../core/compare';
 import { PhoneSession, type Observations } from '../core/session';
 import { makeWifiTransport } from '../core/socket';
 import { DemoTransport, isPrivateIPv4, type DemoScenario } from '../core/transport';
@@ -45,7 +47,7 @@ function displayUnfinished(result: Observations, t: Copy, language: Language, se
 function codesOf(result: Observations): string[] {
   return distinctCodes([result.stored, result.pending, result.permanent], result.freezeCode);
 }
-function makeNote(result: Observations, t: Copy, language: Language): string {
+function makeNote(result: Observations, earlier: Observations | null, t: Copy, language: Language): string {
   return [result.simulated ? t.noteSimulation : t.noteReal,
     `${t.noteTime}: ${new Date(result.collectedAt).toLocaleString()}`,
     `${t.warning}: ${result.milOn === null ? t.unknown : result.milOn ? t.on : t.off}`,
@@ -60,6 +62,8 @@ function makeNote(result: Observations, t: Copy, language: Language): string {
       : `${t.freeze}: ${t.freezeCode}: ${result.freezeCode ?? t.unknown}, ${t.engine} ${displayNumber(result.freezeRpm, 'rpm', t)}, ${t.coolant} ${displayNumber(result.freezeCoolant, '°C', t)}`,
     `${t.monitorsTitle}: ${t.monitorsDone} ${displayMonitorCount(result, t)}, ${t.monitorsPending}: ${displayUnfinished(result, t, language)}`,
     `${t.sinceTitle}: ${t.permanent}: ${displayCodes(result.permanent, t)}, ${t.warmups} ${displayNumber(result.warmupsSinceClear, t.times, t)}, ${t.distanceSince} ${displayNumber(result.distanceSinceClear, 'km', t)}, ${t.distanceMil} ${displayNumber(result.distanceWithMil, 'km', t)}`,
+    ...(earlier ? [`${t.compareTitle} (${t.comparePrevious}: ${new Date(earlier.collectedAt).toLocaleString()}):`,
+      ...comparisonLines(compareObservations(earlier, result), language).map(line => `- ${line}`)] : []),
     ...(result.incomplete ? [t.noteIncomplete] : []), t.noteQuestion].join('\n');
 }
 
@@ -73,6 +77,9 @@ export default function HomeScreen() {
   const [result, setResult] = useState<Observations | null>(null);
   const [shareStatus, setShareStatus] = useState('');
   const [sample, setSample] = useState<DemoScenario>('warning');
+  // The reading before the one on screen, kept in memory only, separately for samples and for a vehicle.
+  const [earlier, setEarlier] = useState<Observations | null>(null);
+  const lastReading = useRef<{ demo: Observations | null; device: Observations | null }>({ demo: null, device: null });
   const [nearby, setNearby] = useState<NearbyDevice[]>([]);
   const [selected, setSelected] = useState<NearbyDevice | null>(null);
   const [scanning, setScanning] = useState(false);
@@ -101,6 +108,7 @@ export default function HomeScreen() {
       ...(previousScanner ? [previousScanner.close()] : []),
     ]).then(() => undefined);
     setResult(null);
+    setEarlier(null);
     setNearby([]);
     setSelected(null);
     setScanning(false);
@@ -150,6 +158,8 @@ export default function HomeScreen() {
       if (mode === 'demo') {
         const observations = await next.read();
         if (attempt !== generation.current) { await next.close(); return; }
+        setEarlier(lastReading.current.demo);
+        lastReading.current.demo = observations;
         setResult(observations);
         setPhase('result');
       } else setPhase('ready');
@@ -168,7 +178,11 @@ export default function HomeScreen() {
     setPhase('reading');
     try {
       const observations = await session.current.read();
-      if (attempt === generation.current) { setResult(observations); setPhase('result'); }
+      if (attempt === generation.current) {
+        setEarlier(lastReading.current.device);
+        lastReading.current.device = observations;
+        setResult(observations); setPhase('result');
+      }
     } catch {
       if (attempt === generation.current) reset(connection.current === 'ble' ? 'bleIntro' : 'setup', connection.current === 'ble' ? 'bleConnect' : 'connect');
     } finally { if (attempt === generation.current) busy.current = false; }
@@ -253,7 +267,7 @@ export default function HomeScreen() {
     if (!result) return;
     setShareStatus('');
     try {
-      const note = makeNote(result, t, language);
+      const note = makeNote(result, earlier, t, language);
       if (Platform.OS === 'web') {
         if (!globalThis.navigator?.clipboard) throw new Error('Clipboard unavailable');
         await globalThis.navigator.clipboard.writeText(note);
@@ -262,9 +276,10 @@ export default function HomeScreen() {
     } catch { setShareStatus(t.shareError); }
   };
 
-  // Result cards are numbered in the order shown; the code-types card is left out when there are no codes.
+  // Result cards are numbered in the order shown. The comparison comes first when there is an earlier
+  // reading, and the code-types card is left out when there are no codes.
   const codes = result ? codesOf(result) : [];
-  const cards = ['RECORDS', ...(codes.length ? ['CODE TYPES'] : []), 'NOW', 'SNAPSHOT', 'SELF-CHECKS', 'SINCE CLEARED'];
+  const cards = [...(earlier ? ['COMPARED'] : []), 'RECORDS', ...(codes.length ? ['CODE TYPES'] : []), 'NOW', 'SNAPSHOT', 'SELF-CHECKS', 'SINCE CLEARED'];
   const cardIndex = (name: string) => `${String(cards.indexOf(name) + 1).padStart(2, '0')}  /  ${name}`;
   const bleProblem = problem === 'permission' ? t.permissionError : problem === 'poweredOff' ? t.poweredOffError
     : problem === 'unsupported' ? t.unsupportedError : problem === 'scan' ? t.scanError
@@ -399,6 +414,14 @@ export default function HomeScreen() {
         {result.simulated && <View style={styles.notice}><Text style={styles.noticeText}>{t.noteSimulation}</Text></View>}
         {result.simulated && sample === 'cleared' && <Text style={styles.body}>{t.sampleClearedNote}</Text>}
         {result.incomplete && <View style={styles.notice}><Text style={styles.noticeText}>{t.incomplete}</Text></View>}
+        {earlier && <View style={styles.card} testID="comparison">
+          <Text style={styles.cardIndex}>{cardIndex('COMPARED')}</Text><Text style={styles.cardTitle}>{t.compareTitle}</Text>
+          <Row label={t.comparePrevious} value={new Date(earlier.collectedAt).toLocaleTimeString()} />
+          {comparisonLines(compareObservations(earlier, result), language).map(line => <View key={line} style={styles.codeBlock}>
+            <Text style={styles.codeLine}>{line}</Text>
+          </View>)}
+          <Text style={styles.cardHint}>{t.compareHint}</Text>
+        </View>}
         <View style={styles.card}>
           <Text style={styles.cardIndex}>{cardIndex('RECORDS')}</Text>
           <Row label={t.warning} value={result.milOn === null ? t.unknown : result.milOn ? t.on : t.off} />
