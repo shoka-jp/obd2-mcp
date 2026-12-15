@@ -61,6 +61,16 @@ export class DemoTransport implements Transport {
   }
 }
 
+/**
+ * Factory addresses of common Wi-Fi adapters, the same ones the server tries
+ * (WIFI_ADDRESSES in src/discover.ts). They are examples to start from, not a
+ * compatibility list; nothing is connected until the user asks.
+ */
+export const WIFI_PRESETS = [
+  { host: '192.168.0.10', port: 35000, note: 'presetClone' },
+  { host: '192.168.0.74', port: 23, note: 'presetObdlink' },
+] as const;
+
 export function isPrivateIPv4(host: string): boolean {
   const parts = host.split('.');
   if (parts.length !== 4 || parts.some(part => !/^(0|[1-9]\d{0,2})$/.test(part))) return false;

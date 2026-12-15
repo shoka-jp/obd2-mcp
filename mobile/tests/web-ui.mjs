@@ -26,7 +26,7 @@ const browser = await chromium.launch({ headless: true,
 try {
   await mkdir('browser-artifacts', { recursive: true });
   for (const [name, width, height] of [['iphone', 390, 844], ['android', 360, 800]]) {
-    const context = await browser.newContext({ viewport: { width, height }, permissions: ['clipboard-read', 'clipboard-write'] });
+    const context = await browser.newContext({ viewport: { width, height }, locale: 'ja-JP', permissions: ['clipboard-read', 'clipboard-write'] });
     try {
       const page = await context.newPage();
       const errors = [];
@@ -90,6 +90,14 @@ try {
       await page.getByTestId('choose-wifi').click();
       assert.equal(await page.getByText('診断機の説明書にあるIPアドレスとポート番号を入力します。下の数値は一例です。').count(), 1);
       assert.equal(await page.getByTestId('connect-device').getAttribute('aria-disabled'), 'true');
+      assert.equal(await page.getByTestId('adapter-host').inputValue(), '192.168.0.10');
+      await page.getByTestId('preset-23').click();
+      assert.equal(await page.getByTestId('adapter-host').inputValue(), '192.168.0.74');
+      assert.equal(await page.getByTestId('adapter-port').inputValue(), '23');
+      await page.getByTestId('preset-35000').click();
+      assert.equal(await page.getByTestId('adapter-port').inputValue(), '35000');
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+      await page.screenshot({ path: `browser-artifacts/${name}-wifi.png`, fullPage: true });
       assert.equal(await page.getByText('このブラウザー版はサンプル専用です。実車接続にはスマホアプリの開発ビルドが必要です。').count(), 1);
       await page.getByRole('button', { name: '戻る' }).click();
       await page.getByRole('button', { name: '戻る' }).click();
@@ -109,6 +117,17 @@ try {
     } finally { await context.close(); }
     console.log(`${name}: sample, privacy, connection limits and language switching passed`);
   }
+  // A device set to another language starts in English; Japanese stays one tap away.
+  const english = await browser.newContext({ viewport: { width: 360, height: 800 }, locale: 'es-ES' });
+  try {
+    const page = await english.newPage();
+    await page.goto(base, { waitUntil: 'networkidle' });
+    await page.getByTestId('try-demo').waitFor();
+    assert.equal(await page.getByText('Try it without a car').count(), 1);
+    await page.getByRole('button', { name: '日本語に切り替える' }).click();
+    assert.equal(await page.getByText('まずは、車なしで体験').count(), 1);
+  } finally { await english.close(); }
+  console.log('start language follows the device language');
 } finally {
   await browser.close();
   await new Promise(resolveClose => server.close(resolveClose));

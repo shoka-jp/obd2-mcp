@@ -3,9 +3,9 @@ name: Phone prototype checks
 on:
   push:
     branches: [main]
-    paths: ['mobile/**', 'src/elm327.ts', 'src/dtc.ts', 'src/dtc-info.ts', '.github/workflows/mobile.yml']
+    paths: ['mobile/**', 'src/elm327.ts', 'src/dtc.ts', 'src/dtc-info.ts', 'src/discover.ts', '.github/workflows/mobile.yml']
   pull_request:
-    paths: ['mobile/**', 'src/elm327.ts', 'src/dtc.ts', 'src/dtc-info.ts', '.github/workflows/mobile.yml']
+    paths: ['mobile/**', 'src/elm327.ts', 'src/dtc.ts', 'src/dtc-info.ts', 'src/discover.ts', '.github/workflows/mobile.yml']
   workflow_dispatch:
 
 permissions:

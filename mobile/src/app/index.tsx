@@ -3,13 +3,14 @@ import { AppState, Platform, Pressable, ScrollView, Share, StyleSheet, Text, Tex
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { describeCodeLines, distinctCodes } from '../components/codeText';
 import { comparisonLines } from '../components/compareText';
+import { deviceLanguage } from '../components/locale';
 import { messages, monitorNames, type Language } from '../components/strings';
 import { createBleScanner } from '../core/ble';
 import { BleSetupError, sortNearby, type BleProblem, type BleScanner, type NearbyDevice } from '../core/bleDiscovery';
 import { compareObservations } from '../core/compare';
 import { PhoneSession, type Observations } from '../core/session';
 import { makeWifiTransport } from '../core/socket';
-import { DemoTransport, isPrivateIPv4, type DemoScenario } from '../core/transport';
+import { DemoTransport, isPrivateIPv4, WIFI_PRESETS, type DemoScenario } from '../core/transport';
 
 type Phase = 'home' | 'choose' | 'setup' | 'bleIntro' | 'bleScan' | 'bleConfirm' | 'connecting' | 'ready' | 'reading' | 'result';
 type Problem = 'connect' | 'bleConnect' | 'invalid' | 'closed' | BleProblem | null;
@@ -68,7 +69,7 @@ function makeNote(result: Observations, earlier: Observations | null, t: Copy, l
 }
 
 export default function HomeScreen() {
-  const [language, setLanguage] = useState<Language>('ja');
+  const [language, setLanguage] = useState<Language>(deviceLanguage);
   const t = messages[language];
   const [phase, setPhase] = useState<Phase>('home');
   const [problem, setProblem] = useState<Problem>(null);
@@ -339,6 +340,18 @@ export default function HomeScreen() {
           <Text style={styles.stepNumber}>0{index + 1}</Text><Text style={styles.stepText}>{text}</Text>
         </View>)}
         <View style={styles.card}>
+          <Text style={styles.inputLabel}>{t.presetTitle}</Text>
+          {WIFI_PRESETS.map(preset => {
+            const chosen = host.trim() === preset.host && port === String(preset.port);
+            return <Pressable key={preset.host} accessibilityRole="button" accessibilityState={{ selected: chosen }}
+              accessibilityLabel={`${t[preset.note]} ${preset.host} ${preset.port}`} testID={`preset-${preset.port}`}
+              onPress={() => { setHost(preset.host); setPort(String(preset.port)); setProblem(null); }}
+              style={({ pressed }) => [styles.preset, chosen && styles.presetChosen, pressed && styles.pressed]}>
+              <Text style={styles.presetValue}>{preset.host} : {preset.port}</Text>
+              <Text style={styles.presetNote}>{t[preset.note]}</Text>
+            </Pressable>;
+          })}
+          <Text style={styles.presetHint}>{t.presetHint}</Text>
           <Text style={styles.inputLabel}>{t.address}</Text>
           <TextInput accessibilityLabel={t.address} style={styles.input} value={host} onChangeText={setHost}
             autoCapitalize="none" autoCorrect={false} keyboardType="numbers-and-punctuation" testID="adapter-host" />
@@ -512,6 +525,11 @@ const styles = StyleSheet.create({
   stepText: { color: '#304d4e', fontSize: 15, lineHeight: 24, flex: 1 },
   inputLabel: { color: '#264c4c', fontWeight: '700', fontSize: 14, marginTop: 8, marginBottom: 6 },
   input: { backgroundColor: '#f6faf8', borderWidth: 1, borderColor: '#b9ceca', borderRadius: 10, minHeight: 48, paddingHorizontal: 12, color: '#193b42', fontSize: 16 },
+  preset: { minHeight: 48, borderWidth: 1, borderColor: '#b9ceca', borderRadius: 10, paddingHorizontal: 12, paddingVertical: 9, marginBottom: 8, backgroundColor: '#f6faf8' },
+  presetChosen: { borderColor: '#087968', borderWidth: 2, backgroundColor: '#ecf5f0' },
+  presetValue: { color: '#193b42', fontSize: 15, fontWeight: '700' },
+  presetNote: { color: '#58706c', fontSize: 13, lineHeight: 20 },
+  presetHint: { color: '#58706c', fontSize: 13, lineHeight: 21, marginBottom: 6 },
   device: { backgroundColor: '#fff', borderWidth: 1, borderColor: '#dfe8e3', borderRadius: 14, padding: 16, marginBottom: 10, flexDirection: 'row', alignItems: 'center', gap: 10 },
   deviceName: { color: '#193b42', fontWeight: '700', fontSize: 16, flex: 1 },
   deviceRight: { alignItems: 'flex-end', gap: 4 },

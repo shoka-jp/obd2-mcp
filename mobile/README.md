@@ -39,7 +39,10 @@ Android 12+ asks for nearby-device access. On Android 11 and earlier, BLE
 scanning requires location permission; the app does not obtain or derive the
 phone's location. Scanning and device connections stop when the app goes to
 the background. The Wi-Fi IP and port are examples, not compatibility
-guarantees. Some phones may lose Internet access while on an adapter's Wi-Fi.
+guarantees; the two factory settings offered on the Wi-Fi screen are the same
+addresses the server tries, and the adapter's own instructions take priority.
+The app starts in Japanese on a device set to Japanese and in English
+otherwise; the switch at the top changes it. Some phones may lose Internet access while on an adapter's Wi-Fi.
 iPhone may ask for Bluetooth or local-network access. Use only devices and
 networks you trust.
 
@@ -111,7 +114,7 @@ Android・iPhone向けの**ソースコード段階の試作**です。ストア
 
 Bluetooth LEは試作段階で、機器を検索後、利用者が自分の診断機を選んで確認してから接続します。従来型BluetoothやUSBは未対応です。BLEと従来型Bluetoothは別方式のため、診断機の説明書でBLEへの対応を確認してください。Android 12以降では付近のデバイスの許可、Android 11以前では検索に位置情報の許可が必要ですが、アプリは位置情報を取得・推定しません。アプリを離れると検索・接続を終了します。
 
-IPアドレスとポートは機器ごとに異なり、表示例は対応を保証しません。診断機のWi-Fi接続中はインターネットが使えない場合があり、iPhoneではBluetoothやローカルネットワークへのアクセス許可が必要になることがあります。信頼できる機器とネットワークで使用してください。
+IPアドレスとポートは機器ごとに異なり、表示例は対応を保証しません。Wi-Fiの画面で選べる2つの初期設定はサーバーが試すものと同じアドレスで、機器の説明書の値を優先してください。端末の言語が日本語なら日本語、それ以外は英語で始まり、画面上部で切り替えられます。診断機のWi-Fi接続中はインターネットが使えない場合があり、iPhoneではBluetoothやローカルネットワークへのアクセス許可が必要になることがあります。信頼できる機器とネットワークで使用してください。
 
 現在のExpo/React Nativeの標準設定はAndroid SDK 36を対象とします。SDK 37以降を対象にする前に、Android 17のローカルネットワーク権限の要求と拒否時の動作を実装・検証してください。
 
