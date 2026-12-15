@@ -1,6 +1,6 @@
 import type { Observations } from '../core/session';
 import { formatValue, type UnitSystem } from '../core/units';
-import { monitorNames, type Language } from './strings';
+import { messages, monitorNames, type Language } from './strings';
 
 // Questions for a used-car viewing, built only from what a reading shows.
 // The wording follows the server's used_car_check prompt: everything is a
@@ -34,6 +34,20 @@ const text = {
     reread: 'After the test drive, park and read again to compare with this reading. One drive may not finish every self-check.',
     inspection: 'A reading without codes is not a clean bill of health. Worn suspension, rust, transmission wear and accident repairs set no code. Ask a professional for a pre-purchase inspection.',
   },
+  // Spanish: a translation of the English lines, not reviewed by a native speaker.
+  es: {
+    permission: 'Lee el coche solo con el permiso del vendedor y no borres códigos en un coche que no es tuyo.',
+    codes: (codes: string) => `Códigos registrados: ${codes}. Pregunta desde cuándo aparecen y si se revisó o se reparó.`,
+    milDistance: (distance: string) => `El coche registró ${distance} recorridos con el testigo encendido. Pregunta qué se hizo en ese tiempo.`,
+    permanent: (codes: string) => `Códigos permanentes: ${codes}. El coche detectó esta avería y todavía no ha confirmado que esté resuelta (o no se reparó, o se reparó hace poco y aún no se ha conducido lo suficiente). Pide los registros de reparación de ese sistema.`,
+    clearedWhy: 'No hay ningún código almacenado, pero queda un código permanente. Pregunta cuándo y por qué se borraron los códigos, incluido un cambio de batería.',
+    monitors: (names: string) => `Algunas autocomprobaciones no han terminado (${names}). Pregunta si hace poco se borraron los códigos, se desconectó la batería o se hizo una reparación. Un cambio de batería también las reinicia, y algunos coches dejan normalmente una sin terminar (a menudo el sistema evaporativo), así que esto por sí solo no es un problema.`,
+    counters: (parts: string) => `Desde el último borrado de códigos el coche registró ${parts}. Cuanto más bajos son los números, más reciente fue el borrado (o la desconexión de la batería).`,
+    warmups: (n: number) => `${n.toLocaleString()} calentamiento${n === 1 ? '' : 's'}`, distance: (distance: string) => distance, join: ' y ',
+    permanentUnknown: 'No se pudieron leer los códigos permanentes. Muchos vehículos fabricados antes de 2010 aproximadamente no los ofrecen. Esto no significa que no haya ninguno.',
+    reread: 'Después de la prueba de conducción, aparca y lee de nuevo para comparar con esta lectura. Puede que un solo trayecto no termine todas las autocomprobaciones.',
+    inspection: 'Una lectura sin códigos no garantiza que el coche esté en buen estado. El desgaste de la suspensión, el óxido, el desgaste de la caja de cambios y las reparaciones de accidentes no registran ningún código. Pide a un profesional una inspección previa a la compra.',
+  },
 };
 
 export function buyerQuestions(result: Observations, language: Language, units: UnitSystem = 'metric'): string[] {
@@ -48,7 +62,7 @@ export function buyerQuestions(result: Observations, language: Language, units: 
     if (result.stored !== null && result.stored.length === 0) lines.push(t.clearedWhy);
   }
   if (result.monitors && result.monitors.incomplete.length) {
-    lines.push(t.monitors(result.monitors.incomplete.map(name => monitorNames[language][name]).join(language === 'ja' ? '、' : ', ')));
+    lines.push(t.monitors(result.monitors.incomplete.map(name => monitorNames[language][name]).join(messages[language].listSeparator)));
   }
   const counters = [
     ...(result.warmupsSinceClear !== null ? [t.warmups(result.warmupsSinceClear)] : []),

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { areasJa, describeCodeLines, distinctCodes } from '../src/components/codeText';
+import { areasEs, areasJa, describeCodeLines, distinctCodes } from '../src/components/codeText';
 import { describeDtc } from '../src/core/vendor/dtc-info';
 
 test('a standard code is described by system, who defines it and its area, in both languages', () => {
@@ -18,7 +18,7 @@ test('a manufacturer-defined code gets no area, and text that is not a code gets
   assert.equal(describeCodeLines('X0420', 'ja'), null);
 });
 
-test('every area the shared parser can return has Japanese text', () => {
+test('every area the shared parser can return has Japanese and Spanish text', () => {
   const hex = '0123456789ABCDEF';
   const areas = new Set<string>();
   for (const letter of 'PCBU') for (const type of '0123') for (const third of hex) {
@@ -27,6 +27,15 @@ test('every area the shared parser can return has Japanese text', () => {
   }
   assert(areas.size > 5);
   for (const area of areas) assert(areasJa[area], `Missing Japanese text for "${area}"`);
+  for (const area of areas) assert(areasEs[area], `Missing Spanish text for "${area}"`);
+  assert.deepEqual(Object.keys(areasEs), Object.keys(areasJa));
+});
+
+test('a code is described in Spanish with the same three lines', () => {
+  assert.deepEqual(describeCodeLines('P0420', 'es'), ['Tren motriz (motor, transmisión)',
+    'Definido por la norma (el mismo significado en todas las marcas)', 'Área: controles auxiliares de emisiones']);
+  assert.equal(describeCodeLines('P1234', 'es')?.[1], 'Definido por el fabricante (consulta la información de esta marca y modelo)');
+  assert.equal(describeCodeLines('X0420', 'es'), null);
 });
 
 test('codes that appear in several lists are described once, in screen order', () => {

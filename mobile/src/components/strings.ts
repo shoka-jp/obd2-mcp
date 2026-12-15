@@ -1,6 +1,7 @@
 import type { MonitorName } from '../core/monitors';
+import { es, monitorNamesEs } from './stringsEs';
 
-export const messages = {
+const jaEn = {
   ja: {
     brand: 'CAR CHECK  /  車のチェック', beta: '試作版', title: '車の記録を、\nわかりやすく。',
     intro: '警告灯が気になったときに。車の記録を読み、整備士に相談するためのメモを作ります。',
@@ -141,6 +142,9 @@ export const messages = {
   },
 };
 
+/** Japanese and English are written here; Spanish (stringsEs.ts) must have every key they have. */
+export const messages = { ...jaEn, es: es satisfies Record<keyof typeof jaEn.en, string> };
+
 export type Language = keyof typeof messages;
 
 export const monitorNames: Record<Language, Record<MonitorName, string>> = {
@@ -158,4 +162,5 @@ export const monitorNames: Record<Language, Record<MonitorName, string>> = {
     nmhc_catalyst: 'NMHC catalyst', nox_scr: 'NOx aftertreatment', boost_pressure: 'Boost pressure', exhaust_gas_sensor: 'Exhaust gas sensor',
     pm_filter: 'Particulate filter', egr_vvt_system: 'EGR and variable valve timing',
   },
+  es: monitorNamesEs,
 };

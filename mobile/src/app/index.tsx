@@ -4,7 +4,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { buyerQuestions } from '../components/buyerText';
 import { describeCodeLines, distinctCodes } from '../components/codeText';
 import { comparisonLines } from '../components/compareText';
-import { deviceLanguage, deviceUnits } from '../components/locale';
+import { deviceLanguage, deviceUnits, languageSwitch, nextLanguage } from '../components/locale';
 import { messages, monitorNames, type Language } from '../components/strings';
 import { createBleScanner } from '../core/ble';
 import { BleSetupError, sortNearby, type BleProblem, type BleScanner, type NearbyDevice } from '../core/bleDiscovery';
@@ -316,9 +316,9 @@ export default function HomeScreen() {
   return <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
     <View style={styles.topbar}>
       <Text style={styles.brand}>{t.brand}</Text>
-      <Pressable accessibilityRole="button" accessibilityLabel={language === 'ja' ? 'Switch to English' : '日本語に切り替える'}
-        onPress={() => setLanguage(language === 'ja' ? 'en' : 'ja')} style={styles.language}>
-        <Text style={styles.languageText}>{language === 'ja' ? 'EN' : '日本語'}</Text>
+      <Pressable accessibilityRole="button" accessibilityLabel={languageSwitch[nextLanguage(language)].hint} testID="switch-language"
+        onPress={() => setLanguage(nextLanguage(language))} style={styles.language}>
+        <Text style={styles.languageText}>{languageSwitch[nextLanguage(language)].label}</Text>
       </Pressable>
     </View>
     <ScrollView ref={scroll} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">

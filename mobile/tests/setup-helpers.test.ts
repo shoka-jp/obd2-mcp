@@ -3,12 +3,25 @@ import { readFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
-import { pickLanguage } from '../src/components/locale';
+import { LANGUAGES, languageSwitch, nextLanguage, pickLanguage } from '../src/components/locale';
 import { isPrivateIPv4, WIFI_PRESETS } from '../src/core/transport';
 
-test('the app starts in Japanese only for a Japanese device language', () => {
+test('the app starts in Japanese or Spanish only for a device set to that language', () => {
   for (const locale of ['ja', 'ja-JP', 'ja_JP', 'JA-jp', 'ja-JP-u-ca-japanese']) assert.equal(pickLanguage(locale), 'ja');
-  for (const locale of ['en-US', 'es-ES', 'jam', 'zh-Hant-TW', '', undefined, null, 42]) assert.equal(pickLanguage(locale), 'en');
+  for (const locale of ['es', 'es-ES', 'es_MX', 'ES-us', 'es-419']) assert.equal(pickLanguage(locale), 'es');
+  for (const locale of ['en-US', 'jam', 'est', 'eu-ES', 'zh-Hant-TW', '', undefined, null, 42]) assert.equal(pickLanguage(locale), 'en');
+});
+
+test('the language switch reaches every language and names the next one in that language', () => {
+  const seen = new Set<string>();
+  let language = LANGUAGES[0];
+  for (let i = 0; i < LANGUAGES.length; i++) { seen.add(language); language = nextLanguage(language); }
+  assert.equal(seen.size, LANGUAGES.length);
+  assert.equal(language, LANGUAGES[0]);
+  assert.deepEqual([nextLanguage('ja'), nextLanguage('en'), nextLanguage('es')], ['en', 'es', 'ja']);
+  assert.equal(languageSwitch.es.hint, 'Cambiar a español');
+  assert.equal(languageSwitch.en.hint, 'Switch to English');
+  assert.equal(languageSwitch.ja.hint, '日本語に切り替える');
 });
 
 test('the Wi-Fi presets are the factory addresses the server tries, and all are private addresses', async () => {

@@ -165,17 +165,49 @@ try {
     } finally { await context.close(); }
     console.log(`${name}: sample, privacy, connection limits and language switching passed`);
   }
-  // A device set to another language starts in English; Japanese stays one tap away.
-  const english = await browser.newContext({ viewport: { width: 360, height: 800 }, locale: 'es-ES' });
+  // A device set to Spanish starts in Spanish, and the whole sample reads in Spanish at phone width.
+  const spanish = await browser.newContext({ viewport: { width: 360, height: 800 }, locale: 'es-ES', permissions: ['clipboard-read', 'clipboard-write'] });
   try {
-    const page = await english.newPage();
+    const page = await spanish.newPage();
+    const errors = [];
+    page.on('pageerror', error => errors.push(error.message));
+    await page.goto(base, { waitUntil: 'networkidle' });
+    await page.getByTestId('try-demo').waitFor();
+    assert.equal(await page.getByText('Pruébalo sin coche').count(), 1);
+    assert.equal(await page.getByText('Esta app no pide el VIN ni borra códigos. Los resultados no se envían hasta que eliges compartirlos.').count(), 1);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+    await page.screenshot({ path: 'browser-artifacts/android-home-es.png', fullPage: true });
+    await page.getByTestId('try-demo').click();
+    await page.getByText('Tus resultados').waitFor();
+    assert.equal(await page.getByText('[EJEMPLO — NO ES UN REGISTRO DE UN VEHÍCULO REAL]').count(), 1);
+    assert.equal(await page.getByText('Sistema evaporativo (EVAP)', { exact: true }).count(), 1);
+    assert.equal(await page.getByText('Área: controles auxiliares de emisiones', { exact: true }).count(), 1);
+    assert.equal(await page.getByText('350 km', { exact: true }).count(), 1);
+    assert.equal(await page.getByText(/El número por sí solo no dice si algo va mal/).count(), 1);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+    await page.getByTestId('share-note').click();
+    await page.getByText('Nota para el taller copiada.').waitFor();
+    const note = await page.evaluate(() => navigator.clipboard.readText());
+    assert(note.includes('[EJEMPLO — NO ES UN REGISTRO DE UN VEHÍCULO REAL]') && note.includes('P0420') && note.includes('no determinen la pieza averiada solo por el código'));
+    await page.screenshot({ path: 'browser-artifacts/android-result-es.png', fullPage: true });
+    // The switch goes on to Japanese, then English, then back to Spanish.
+    await page.getByRole('button', { name: '日本語に切り替える' }).click();
+    assert.equal(await page.getByText('読み取り結果').count(), 1);
+    await page.getByRole('button', { name: 'Switch to English' }).click();
+    assert.equal(await page.getByText('Your results').count(), 1);
+    await page.getByRole('button', { name: 'Cambiar a español' }).click();
+    assert.equal(await page.getByText('Tus resultados').count(), 1);
+    assert.deepEqual(errors, []);
+  } finally { await spanish.close(); }
+  // A device set to any other language starts in English.
+  const other = await browser.newContext({ viewport: { width: 360, height: 800 }, locale: 'fr-FR' });
+  try {
+    const page = await other.newPage();
     await page.goto(base, { waitUntil: 'networkidle' });
     await page.getByTestId('try-demo').waitFor();
     assert.equal(await page.getByText('Try it without a car').count(), 1);
-    await page.getByRole('button', { name: '日本語に切り替える' }).click();
-    assert.equal(await page.getByText('まずは、車なしで体験').count(), 1);
-  } finally { await english.close(); }
-  console.log('start language follows the device language');
+  } finally { await other.close(); }
+  console.log('start language follows the device language; Spanish sample and language switch passed');
 } finally {
   await browser.close();
   await new Promise(resolveClose => server.close(resolveClose));

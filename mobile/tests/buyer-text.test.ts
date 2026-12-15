@@ -24,6 +24,20 @@ test('a recently cleared car leads to questions about the clear, the permanent c
   assert.match(lines.at(-2)!, /After the test drive/);
 });
 
+test('the Spanish questions keep the permission, the cautions and the inspection advice', async () => {
+  const lines = buyerQuestions(await sample('cleared'), 'es');
+  assert.equal(lines.length, buyerQuestions(await sample('cleared'), 'en').length);
+  assert.match(lines[0], /permiso del vendedor.*no borres códigos/);
+  assert(lines.some(line => line.startsWith('Códigos permanentes: P0420.') && line.includes('registros de reparación')));
+  assert(lines.some(line => line.startsWith('No hay ningún código almacenado, pero queda un código permanente.')));
+  assert(lines.some(line => line.includes('(Catalizador, Sistema evaporativo (EVAP), Sonda de oxígeno)') && line.includes('por sí solo no es un problema')));
+  assert(lines.some(line => line.includes('1 calentamiento y 12 km')));
+  assert.match(lines.at(-1)!, /no garantiza.*inspección previa a la compra/);
+  const warning = buyerQuestions(await sample('warning'), 'es');
+  assert(warning.some(line => line.startsWith('Códigos registrados: P0420.')));
+  assert(warning.some(line => line.includes('128 km recorridos con el testigo encendido')));
+});
+
 test('a stored code and distance with the light on become questions, without the "why cleared" one', async () => {
   const lines = buyerQuestions(await sample('warning'), 'ja');
   assert(lines.some(line => line.startsWith('コード P0420 が記録されています。')));

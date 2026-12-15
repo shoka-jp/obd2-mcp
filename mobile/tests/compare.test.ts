@@ -28,6 +28,12 @@ test('codes cleared between two readings show as a cleared light, a missing code
   assert(lines.includes('Stored codes: no longer listed: P0420'));
   assert(lines.includes('Self-checks that went back to unfinished: Catalyst, Oxygen sensor'));
   assert(comparisonLines(comparison, 'ja').includes('保存されたコードからなくなったもの：P0420'));
+  const spanish = comparisonLines(comparison, 'es');
+  assert.equal(spanish.length, lines.length);
+  assert.match(spanish[0], /los códigos se borraron entre las dos lecturas/);
+  assert(spanish.includes('El testigo se ha apagado.'));
+  assert(spanish.includes('Códigos almacenados: ya no aparecen: P0420'));
+  assert(spanish.includes('Autocomprobaciones que volvieron a quedar sin terminar: Catalizador, Sonda de oxígeno'));
 });
 
 test('a fault that returns after driving shows as new codes and finished monitors, not as a clear', async () => {
