@@ -9,6 +9,7 @@ import type { Transport } from '../src/core/vendor/transport';
 const SERVER_NAMES = {
   vehicleSpeed: 'vehicle_speed', intakeTemp: 'intake_air_temp', fuelTrimShort: 'stft_b1',
   fuelTrimLong: 'ltft_b1', moduleVoltage: 'module_voltage',
+  engineLoad: 'engine_load', throttle: 'throttle', fuelLevel: 'fuel_level', ambientTemp: 'ambient_temp',
 } as const;
 const request = (pid: number) => `01${pid.toString(16).toUpperCase().padStart(2, '0')}`;
 
@@ -51,6 +52,10 @@ test('the three samples show fictional current values, with the learned fuel tri
     assert.equal(result.intakeTemp, 30);
     assert.deepEqual([result.fuelTrimShort, result.fuelTrimLong], expected[scenario]);
     assert.equal(result.moduleVoltage, 14.1);
+    assert.equal(result.engineLoad, (0x40 * 100) / 255);
+    assert.equal(result.throttle, (0x26 * 100) / 255);
+    assert.equal(result.fuelLevel, (0x9e * 100) / 255);
+    assert.equal(result.ambientTemp, 18);
     assert.deepEqual(result.notOffered, []);
     assert.equal(result.incomplete, false);
     await session.close();
@@ -58,13 +63,16 @@ test('the three samples show fictional current values, with the learned fuel tri
 });
 
 test('an extra current value the vehicle lists but does not answer stays unknown without hiding the rest', async () => {
-  const { session } = tracedSession({ '010D': 'NO DATA', '0106': '41 06', '0142': '41 42 37' });
+  const { session } = tracedSession({ '010D': 'NO DATA', '0106': '41 06', '0142': '41 42 37', '012F': 'NO DATA', '0146': '41 46' });
   await session.connect();
   const result = await session.read();
   assert.equal(result.vehicleSpeed, null);
   assert.equal(result.fuelTrimShort, null);
   assert.equal(result.moduleVoltage, null);
+  assert.equal(result.fuelLevel, null);
+  assert.equal(result.ambientTemp, null);
   assert.equal(result.intakeTemp, 30);
+  assert.equal(result.throttle, (0x26 * 100) / 255);
   assert.equal(result.fuelTrimLong, 3.125);
   assert.deepEqual(result.notOffered, []);
   assert.deepEqual(result.stored, ['P0420']);
@@ -89,6 +97,31 @@ test('the module voltage is asked for only when the vehicle lists it or does not
     assert.equal(commands.includes('0140'), !('0120' in replies));
     assert.equal(result.moduleVoltage, voltage);
     assert.equal(result.notOffered.includes('moduleVoltage'), !asked);
+    assert.equal(result.incomplete, false);
+    await session.close();
+  }
+});
+
+test('the fuel tank level and outside air temperature are asked for only when the vehicle lists them or does not say', async () => {
+  // Listed; PID 2F not listed; the 41-60 range not listed; that range listed without PID 46; the first support request unanswered.
+  const cases: [Record<string, string>, boolean, boolean][] = [
+    [{}, true, true],
+    [{ '0120': '41 20 80 01 80 01' }, false, true],
+    [{ '0120': '41 20 80 03 80 00' }, true, false],
+    [{ '0140': '41 40 40 00 00 00' }, true, false],
+    [{ '0100': 'NO DATA' }, true, true],
+  ];
+  for (const [replies, fuelAsked, ambientAsked] of cases) {
+    const { session, commands } = tracedSession(replies);
+    await session.connect();
+    const result = await session.read();
+    assert.equal(commands.includes('012F'), fuelAsked, JSON.stringify(replies));
+    assert.equal(commands.includes('0146'), ambientAsked, JSON.stringify(replies));
+    assert.equal(result.fuelLevel, fuelAsked ? (0x9e * 100) / 255 : null);
+    assert.equal(result.ambientTemp, ambientAsked ? 18 : null);
+    assert.equal(result.notOffered.includes('fuelLevel'), !fuelAsked);
+    assert.equal(result.notOffered.includes('ambientTemp'), !ambientAsked);
+    assert.deepEqual(result.stored, ['P0420']);
     assert.equal(result.incomplete, false);
     await session.close();
   }

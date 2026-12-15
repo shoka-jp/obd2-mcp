@@ -78,7 +78,10 @@ test('reads independent emulator responses over TCP with split writes', async t 
   assert.equal(result.intakeTemp, 20);
   assert.equal(result.fuelTrimShort, null);
   assert.equal(result.moduleVoltage, null);
-  assert.deepEqual(result.notOffered, ['distanceWithMil', 'fuelTrimShort', 'fuelTrimLong', 'moduleVoltage']);
+  // It lists the engine load (0x33 is 20 %), but not the throttle position, fuel tank level or outside air temperature.
+  assert.equal(result.engineLoad, 20);
+  assert.equal(result.throttle, null);
+  assert.deepEqual(result.notOffered, ['distanceWithMil', 'fuelTrimShort', 'fuelTrimLong', 'moduleVoltage', 'throttle', 'fuelLevel', 'ambientTemp']);
   assert.equal(result.incomplete, false);
 });
 

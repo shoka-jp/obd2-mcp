@@ -49,10 +49,14 @@ function displayHistory(result: Observations, name: OptionalReading, unit: strin
 function liveRows(result: Observations, t: Copy, units: UnitSystem): [string, string][] {
   return [
     [t.vehicleSpeed, displayHistory(result, 'vehicleSpeed', 'km/h', t, units)],
+    [t.engineLoad, displayHistory(result, 'engineLoad', '%', t, units, 1)],
+    [t.throttle, displayHistory(result, 'throttle', '%', t, units, 1)],
     [t.intakeTemp, displayHistory(result, 'intakeTemp', '°C', t, units)],
+    [t.ambientTemp, displayHistory(result, 'ambientTemp', '°C', t, units)],
     [t.fuelTrimShort, displayHistory(result, 'fuelTrimShort', '%', t, units, 1, true)],
     [t.fuelTrimLong, displayHistory(result, 'fuelTrimLong', '%', t, units, 1, true)],
     [t.moduleVoltage, displayHistory(result, 'moduleVoltage', 'V', t, units, 1)],
+    [t.fuelLevel, displayHistory(result, 'fuelLevel', '%', t, units, 1)],
   ];
 }
 function displayMonitorCount(result: Observations, t: Copy): string {

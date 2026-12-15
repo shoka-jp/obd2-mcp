@@ -46,6 +46,7 @@ export const es = {
   unknown: 'No disponible', notOffered: 'Este vehículo no lo ofrece', warning: 'Testigo de avería', on: 'Encendido', off: 'Apagado', stored: 'Códigos almacenados',
   pending: 'Códigos pendientes', none: 'Ninguno en esta lectura', current: 'Valores actuales', engine: 'Régimen del motor',
   coolant: 'Temperatura del refrigerante', vehicleSpeed: 'Velocidad del vehículo', intakeTemp: 'Temperatura del aire de admisión', fuelTrimShort: 'Ajuste de combustible (corto plazo)', fuelTrimLong: 'Ajuste de combustible (largo plazo)', moduleVoltage: 'Tensión del módulo de control',
+  engineLoad: 'Carga del motor', throttle: 'Posición del acelerador', fuelLevel: 'Nivel de combustible', ambientTemp: 'Temperatura exterior',
   currentHint: 'El ajuste de combustible indica cuánto combustible añade o quita el motor. El número por sí solo no dice si algo va mal.',
   freeze: 'Cuando se registró el código', freezeCode: 'Código asociado al registro',
   monitorsTitle: 'Autocomprobaciones del coche', monitorsDone: 'Completadas', monitorsPending: 'Sin terminar', monitorsNone: 'Ninguna', listSeparator: ', ',

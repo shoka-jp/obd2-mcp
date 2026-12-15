@@ -1,10 +1,12 @@
 /** Current values beyond engine speed and coolant temperature; each is one Mode 01 PID. */
-export type LiveReading = 'vehicleSpeed' | 'intakeTemp' | 'fuelTrimShort' | 'fuelTrimLong' | 'moduleVoltage';
+export type LiveReading = 'vehicleSpeed' | 'intakeTemp' | 'fuelTrimShort' | 'fuelTrimLong' | 'moduleVoltage'
+  | 'engineLoad' | 'throttle' | 'fuelLevel' | 'ambientTemp';
 
 /**
  * The same formulas as the server's src/pids.ts (vehicle_speed,
- * intake_air_temp, stft_b1, ltft_b1 and module_voltage); a test compares the
- * two over every possible response. Units: km/h, °C, %, %, V.
+ * intake_air_temp, stft_b1, ltft_b1, module_voltage, engine_load, throttle,
+ * fuel_level and ambient_temp); a test compares the two over every possible
+ * response. Units: km/h, °C, %, %, V, %, %, %, °C.
  */
 export const LIVE_READINGS: readonly { name: LiveReading; pid: number; bytes: number; decode(b: number[]): number }[] = [
   { name: 'vehicleSpeed', pid: 0x0d, bytes: 1, decode: b => b[0] },
@@ -12,4 +14,8 @@ export const LIVE_READINGS: readonly { name: LiveReading; pid: number; bytes: nu
   { name: 'fuelTrimShort', pid: 0x06, bytes: 1, decode: b => ((b[0] - 128) * 100) / 128 },
   { name: 'fuelTrimLong', pid: 0x07, bytes: 1, decode: b => ((b[0] - 128) * 100) / 128 },
   { name: 'moduleVoltage', pid: 0x42, bytes: 2, decode: b => (b[0] * 256 + b[1]) / 1000 },
+  { name: 'engineLoad', pid: 0x04, bytes: 1, decode: b => (b[0] * 100) / 255 },
+  { name: 'throttle', pid: 0x11, bytes: 1, decode: b => (b[0] * 100) / 255 },
+  { name: 'fuelLevel', pid: 0x2f, bytes: 1, decode: b => (b[0] * 100) / 255 },
+  { name: 'ambientTemp', pid: 0x46, bytes: 1, decode: b => b[0] - 40 },
 ];

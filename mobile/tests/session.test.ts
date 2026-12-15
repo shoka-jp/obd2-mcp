@@ -47,6 +47,10 @@ test('sample read shows fictional recorded and current values and never requests
   assert.equal(result.fuelTrimShort, 0.78125);
   assert.equal(result.fuelTrimLong, 3.125);
   assert.equal(result.moduleVoltage, 14.1);
+  assert.equal(result.engineLoad, (0x40 * 100) / 255);
+  assert.equal(result.throttle, (0x26 * 100) / 255);
+  assert.equal(result.fuelLevel, (0x9e * 100) / 255);
+  assert.equal(result.ambientTemp, 18);
   assert.deepEqual(result.notOffered, []);
   assert.equal(result.incomplete, false);
   assert(!commands.includes('04'));
@@ -141,8 +145,10 @@ test('readings the vehicle says it does not have are not requested and are named
   const live = ['010D', '010F', '0106', '0107'];
   const cases: [Record<string, string>, string[], string[]][] = [
     [{ '0100': '41 00 88 10 00 00' }, ['warmupsSinceClear', 'distanceSinceClear', 'distanceWithMil',
-      'vehicleSpeed', 'intakeTemp', 'fuelTrimShort', 'fuelTrimLong', 'moduleVoltage'], []],
-    [{ '0120': '41 20 00 01 00 00' }, ['distanceSinceClear', 'distanceWithMil', 'moduleVoltage'], ['0130', ...live]],
+      'vehicleSpeed', 'intakeTemp', 'fuelTrimShort', 'fuelTrimLong', 'moduleVoltage',
+      'engineLoad', 'throttle', 'fuelLevel', 'ambientTemp'], []],
+    [{ '0120': '41 20 00 01 00 00' }, ['distanceSinceClear', 'distanceWithMil', 'moduleVoltage', 'fuelLevel', 'ambientTemp'],
+      ['0130', ...live, '0104', '0111']],
   ];
   for (const [replies, skipped, sent] of cases) {
     const mock = new DemoTransport();
@@ -155,7 +161,7 @@ test('readings the vehicle says it does not have are not requested and are named
     await session.connect();
     const result = await session.read();
     assert.deepEqual(result.notOffered, skipped);
-    assert.deepEqual(commands.filter(command => ['0121', '0130', '0131', ...live, '0142', '0140'].includes(command)), sent);
+    assert.deepEqual(commands.filter(command => ['0121', '0130', '0131', ...live, '0142', '0140', '0104', '0111', '012F', '0146'].includes(command)), sent);
     assert.deepEqual(result.permanent, ['P0420']);
     assert.equal(result.incomplete, false);
     await session.close();

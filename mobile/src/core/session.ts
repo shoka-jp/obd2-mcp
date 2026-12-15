@@ -44,6 +44,14 @@ export type Observations = {
   fuelTrimLong: number | null;
   /** V */
   moduleVoltage: number | null;
+  /** %, calculated by the engine computer */
+  engineLoad: number | null;
+  /** %, throttle position */
+  throttle: number | null;
+  /** %, as the vehicle reports its fuel tank level */
+  fuelLevel: number | null;
+  /** °C, outside air */
+  ambientTemp: number | null;
   /** Readings the vehicle itself says it does not have. They were not requested. */
   notOffered: OptionalReading[];
   incomplete: boolean;
