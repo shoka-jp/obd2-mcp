@@ -52,6 +52,8 @@ obd2-mcp is listed in the [official MCP Registry](https://registry.modelcontextp
 
 **Comparing OBD-II MCP servers?** [Choosing an OBD-II MCP server](./docs/alternatives.md) says plainly where obd2-mcp fits (no Python, one-file install, a simulated car, read-only by default) and where another project may suit you better (Bluetooth LE adapters, UDS or manufacturer-specific data).
 
+**Phone app prototype:** [Android/iPhone source and development status](./mobile/README.md). It is source code only: it is not in the app stores and has not been tested with a physical phone, adapter or vehicle.
+
 ## Claude Desktop: install as an extension
 
 Each [GitHub release](https://github.com/shoka-jp/obd2-mcp/releases/latest) from v0.4.0 includes `obd2-mcp-<version>.mcpb`, a Claude Desktop extension. It needs no Git, build step or JSON editing:
