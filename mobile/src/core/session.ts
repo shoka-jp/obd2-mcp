@@ -29,6 +29,12 @@ export type Observations = {
   freezeSpeed: number | null;
   /** %, calculated engine load as recorded with the code */
   freezeLoad: number | null;
+  /** °C, intake air as recorded with the code */
+  freezeIntakeTemp: number | null;
+  /** %, short-term fuel trim (bank 1) as recorded with the code */
+  freezeTrimShort: number | null;
+  /** %, long-term fuel trim (bank 1) as recorded with the code */
+  freezeTrimLong: number | null;
   /** The car's self-tests since codes were last cleared, from the same response as the warning light. */
   monitors: MonitorSummary | null;
   /** Codes the car keeps after a clear until it confirms the repair. Many older cars do not answer. */

@@ -92,10 +92,12 @@ try {
       }
       // The values recorded with the code are a separate card and are always shown.
       const frozen = page.getByTestId('freeze-frame');
-      for (const [label, value] of [['エンジン回転数', '2,210 rpm'], ['冷却水温', '88 °C'], ['車速', '62 km/h'], ['エンジン負荷', '45.1 %']]) {
+      for (const [label, value] of [['エンジン回転数', '2,210 rpm'], ['冷却水温', '88 °C'], ['車速', '62 km/h'], ['エンジン負荷', '45.1 %'],
+        ['吸気温度', '34 °C'], ['燃料補正（短期）', '+2.3 %'], ['燃料補正（長期）', '+4.7 %']]) {
         assert.equal(await frozen.getByText(label, { exact: true }).count(), 1, `recorded ${label}`);
         assert.equal(await frozen.getByText(value, { exact: true }).count(), 1, `recorded value ${value}`);
       }
+      assert.equal(await frozen.getByText(/今の値ではありません/).count(), 1);
       await page.screenshot({ path: `browser-artifacts/${name}-result-main-values.png`, fullPage: true });
       await liveToggle.click();
       assert.equal(await liveToggle.getAttribute('aria-expanded'), 'true');
@@ -248,6 +250,7 @@ try {
     assert.equal(await page.getByTestId('toggle-live').textContent(), 'Mostrar los demás valores (7)');
     assert.equal(await page.getByTestId('live-values').getByText('Carga del motor', { exact: false }).count(), 0);
     assert.equal(await page.getByTestId('freeze-frame').getByText('62 km/h', { exact: true }).count(), 1);
+    assert.equal(await page.getByTestId('freeze-frame').getByText(/no indica una avería/).count(), 1);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
     await page.getByTestId('share-note').click();
     await page.getByText('Nota para el taller copiada.').waitFor();

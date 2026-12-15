@@ -65,9 +65,13 @@ test('reads independent emulator responses over TCP with split writes', async t 
   assert.equal(result.freezeCode, 'P0300');
   assert.equal(result.freezeRpm, 1750);
   assert.equal(result.freezeCoolant, 80);
-  // The fixture's freeze frame holds the vehicle speed but no engine load.
+  // The fixture's freeze frame holds the vehicle speed and the intake air
+  // temperature but no engine load and no fuel trim.
   assert.equal(result.freezeSpeed, 48);
   assert.equal(result.freezeLoad, null);
+  assert.equal(result.freezeIntakeTemp, 20);
+  assert.equal(result.freezeTrimShort, null);
+  assert.equal(result.freezeTrimLong, null);
   // C = 0x65 and D = 0x04 in the fixture: the evaporative system monitor has not finished.
   assert.deepEqual(result.monitors?.incomplete, ['evaporative_system']);
   assert.equal(result.monitors?.supported.length, 7);

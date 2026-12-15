@@ -13,9 +13,11 @@ Wi-Fi ELM327-compatible adapter with a TCP interface or a Bluetooth Low Energy
 (BLE) adapter with a supported GATT layout. It shows stored and
 pending codes, the warning-light status, selected current values and freeze
 frame values when available (the code the record belongs to, engine speed
-and coolant temperature and, when the vehicle recorded them, vehicle speed
-and calculated engine load; a recorded value the vehicle does not return
-stays unknown). It also shows how many of the car's readiness
+and coolant temperature and, when the vehicle recorded them, vehicle speed,
+calculated engine load, intake air temperature and short- and long-term fuel
+trim; a recorded value the vehicle does not return stays unknown, and the
+screen notes that these are the values at that moment and that fuel trim by
+itself does not show a fault). It also shows how many of the car's readiness
 monitors (its own self-checks) have finished and, where the vehicle offers
 them, permanent codes and the warm-ups and distance since codes were last
 cleared. The current values are the engine speed and coolant temperature
@@ -149,7 +151,7 @@ The app icon is rendered from the companion Automotive AI Skills project logo.
 
 Android・iPhone向けの**ソースコード段階の試作**です。ストアでは配布しておらず、実際のスマホ・アダプター・車両での検証もまだです。通信ライブラリは新しいReact Native構成での互換性が未確認と報告されているため、配布前に両OSのビルドと実機確認が必要です。
 
-架空のサンプル3種類（警告灯が点いている車、コードが消された直後の同じ車、その車を試乗後にもう一度読んだ状態）を見たり、TCP対応のWi-Fi型または対応する通信方式のBluetooth LE型ELM327互換アダプターから、保存・保留コード、警告灯、取得できた現在値と記録時の値を読み取ったりする設計です。記録時の値は、記録のきっかけとなったコード、エンジン回転数、冷却水温と、車が記録していれば車速とエンジン負荷です（車が返さない値は「不明」のままにします）。車の自己診断（レディネスモニター）がいくつ完了しているかと、車が対応していれば、消去しても残るコード、前回のコード消去からの暖機回数と走行距離も表示します。現在値はエンジン回転数と冷却水温に加え、車が対応していれば車速、エンジン負荷、スロットル開度、吸気温度、外気温、燃料補正（短期・長期、バンク1）、制御装置の電圧、燃料残量、エンジン油温、エンジン始動からの時間も表示します（計算式はサーバーと同じです。燃料補正の数値だけでは故障かどうかは分かりません）。暖機回数、走行距離、追加の現在値は、車が「対応している」と答えた項目だけを問い合わせ、対応していない項目は取得失敗ではなく「この車にはない項目」と表示します。コードの下には、番号の付け方から分かること（系統、規格のコードかメーカーのコードか、よく知られた範囲の分野）を示しますが、コードの意味そのものではありません。試乗の前後などで同じ車をもう一度読み取ると、前回との違い（警告灯、出た・なくなったコード、完了した・未完了に戻った自己診断、あいだにコードが消されたと考えられるか）を最初に表示します。前回の記録はアプリを閉じるまでメモリー上にだけ残り、保存も送信もしません。希望すれば、中古車を見に行くときに売り手へ聞くことを、読み取れた内容だけから組み立てて表示します（サーバーの `used_car_check` プロンプトに沿った質問で、車の良し悪しの判定ではありません）。取得できない値は「不明」として扱い、整備士向けメモを端末の共有画面で共有できます。車台番号は取得せず、コード消去やAIへの自動送信も行いません。コードだけでは故障を確定できません。運転中は操作せず、安全に関わる作業は専門家に依頼してください。
+架空のサンプル3種類（警告灯が点いている車、コードが消された直後の同じ車、その車を試乗後にもう一度読んだ状態）を見たり、TCP対応のWi-Fi型または対応する通信方式のBluetooth LE型ELM327互換アダプターから、保存・保留コード、警告灯、取得できた現在値と記録時の値を読み取ったりする設計です。記録時の値は、記録のきっかけとなったコード、エンジン回転数、冷却水温と、車が記録していれば車速、エンジン負荷、吸気温度、燃料補正（短期・長期）です（車が返さない値は「不明」のままにします。画面には、記録された瞬間の値であること、燃料補正だけでは故障かどうかを決められないことを添えます）。車の自己診断（レディネスモニター）がいくつ完了しているかと、車が対応していれば、消去しても残るコード、前回のコード消去からの暖機回数と走行距離も表示します。現在値はエンジン回転数と冷却水温に加え、車が対応していれば車速、エンジン負荷、スロットル開度、吸気温度、外気温、燃料補正（短期・長期、バンク1）、制御装置の電圧、燃料残量、エンジン油温、エンジン始動からの時間も表示します（計算式はサーバーと同じです。燃料補正の数値だけでは故障かどうかは分かりません）。暖機回数、走行距離、追加の現在値は、車が「対応している」と答えた項目だけを問い合わせ、対応していない項目は取得失敗ではなく「この車にはない項目」と表示します。コードの下には、番号の付け方から分かること（系統、規格のコードかメーカーのコードか、よく知られた範囲の分野）を示しますが、コードの意味そのものではありません。試乗の前後などで同じ車をもう一度読み取ると、前回との違い（警告灯、出た・なくなったコード、完了した・未完了に戻った自己診断、あいだにコードが消されたと考えられるか）を最初に表示します。前回の記録はアプリを閉じるまでメモリー上にだけ残り、保存も送信もしません。希望すれば、中古車を見に行くときに売り手へ聞くことを、読み取れた内容だけから組み立てて表示します（サーバーの `used_car_check` プロンプトに沿った質問で、車の良し悪しの判定ではありません）。取得できない値は「不明」として扱い、整備士向けメモを端末の共有画面で共有できます。車台番号は取得せず、コード消去やAIへの自動送信も行いません。コードだけでは故障を確定できません。運転中は操作せず、安全に関わる作業は専門家に依頼してください。
 
 Bluetooth LEは試作段階で、機器を検索後、利用者が自分の診断機を選んで確認してから接続します。従来型BluetoothやUSBは未対応です。BLEと従来型Bluetoothは別方式のため、診断機の説明書でBLEへの対応を確認してください。Android 12以降では付近のデバイスの許可、Android 11以前では検索に位置情報の許可が必要ですが、アプリは位置情報を取得・推定しません。アプリを離れると検索・接続を終了します。
 

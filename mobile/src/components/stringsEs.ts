@@ -51,6 +51,7 @@ export const es = {
   liveMore: 'Mostrar los demás valores', liveFewer: 'Mostrar solo los valores principales',
   currentHint: 'El ajuste de combustible indica cuánto combustible añade o quita el motor. El número por sí solo no dice si algo va mal.',
   freeze: 'Cuando se registró el código', freezeCode: 'Código asociado al registro',
+  freezeHint: 'Son los valores del momento en que se registró el código, no los actuales. El ajuste de combustible por sí solo no indica una avería.',
   monitorsTitle: 'Autocomprobaciones del coche', monitorsDone: 'Completadas', monitorsPending: 'Sin terminar', monitorsNone: 'Ninguna', listSeparator: ', ',
   monitorsHint: 'Las autocomprobaciones empiezan de nuevo después de borrar los códigos o desconectar la batería. Que una no haya terminado no es una avería por sí mismo.',
   sinceTitle: 'Desde el último borrado de códigos', permanent: 'Códigos permanentes', warmups: 'Calentamientos', times: '',

@@ -86,6 +86,9 @@ function freezeRows(result: Observations, t: Copy, units: UnitSystem): [string, 
     [t.coolant, displayNumber(result.freezeCoolant, '°C', t, units)],
     [t.vehicleSpeed, displayNumber(result.freezeSpeed, 'km/h', t, units)],
     [t.engineLoad, displayNumber(result.freezeLoad, '%', t, units, 1)],
+    [t.intakeTemp, displayNumber(result.freezeIntakeTemp, '°C', t, units)],
+    [t.fuelTrimShort, displayNumber(result.freezeTrimShort, '%', t, units, 1, true)],
+    [t.fuelTrimLong, displayNumber(result.freezeTrimLong, '%', t, units, 1, true)],
   ];
 }
 function displayMonitorCount(result: Observations, t: Copy): string {
@@ -533,6 +536,7 @@ export default function HomeScreen() {
           <Text style={styles.cardIndex}>{cardIndex('SNAPSHOT')}</Text><Text style={styles.cardTitle}>{t.freeze}</Text>
           <Row label={t.freezeCode} value={result.freezeStored === false ? t.freezeNone : result.freezeCode ?? t.unknown} />
           {result.freezeStored !== false && freezeRows(result, t, units).map(([label, value]) => <Row key={label} label={label} value={value} />)}
+          {result.freezeStored !== false && <Text style={styles.cardHint}>{t.freezeHint}</Text>}
         </View>
         <View style={styles.card}>
           <Text style={styles.cardIndex}>{cardIndex('SELF-CHECKS')}</Text><Text style={styles.cardTitle}>{t.monitorsTitle}</Text>

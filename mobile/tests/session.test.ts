@@ -38,7 +38,10 @@ test('sample read shows fictional recorded and current values and never requests
   assert.equal(result.freezeCoolant, 88);
   assert.equal(result.freezeSpeed, 62);
   assert.equal(result.freezeLoad, (0x73 * 100) / 255);
-  assert(commands.includes('020D00') && commands.includes('020400'));
+  assert.equal(result.freezeIntakeTemp, 34);
+  assert.equal(result.freezeTrimShort, 2.34375);
+  assert.equal(result.freezeTrimLong, 4.6875);
+  for (const command of ['020D00', '020400', '020F00', '020600', '020700']) assert(commands.includes(command), command);
   assert.deepEqual(result.monitors?.incomplete, ['evaporative_system']);
   assert.equal(result.monitors?.supported.length, 8);
   assert.deepEqual(result.permanent, ['P0420']);
@@ -117,7 +120,7 @@ test('freeze frame values the vehicle did not record stay unknown without hiding
   const mock = new DemoTransport();
   const transport: Transport = {
     open: () => mock.open(), close: () => mock.close(), describe: () => mock.describe(),
-    sendRaw: command => command === '020D00' || command === '020400' ? Promise.resolve('NO DATA') : mock.sendRaw(command),
+    sendRaw: command => /^02(0D|04|0F|06|07)00$/.test(command) ? Promise.resolve('NO DATA') : mock.sendRaw(command),
   };
   const session = new PhoneSession(transport, false);
   await session.connect();
@@ -126,6 +129,9 @@ test('freeze frame values the vehicle did not record stay unknown without hiding
   assert.equal(result.freezeRpm, 2210);
   assert.equal(result.freezeSpeed, null);
   assert.equal(result.freezeLoad, null);
+  assert.equal(result.freezeIntakeTemp, null);
+  assert.equal(result.freezeTrimShort, null);
+  assert.equal(result.freezeTrimLong, null);
   assert.equal(result.incomplete, false);
   await session.close();
 });
@@ -146,6 +152,9 @@ test('freeze frame values are not requested when no freeze frame is stored or it
     const result = await session.read();
     assert.equal(result.freezeSpeed, null);
     assert.equal(result.freezeLoad, null);
+    assert.equal(result.freezeIntakeTemp, null);
+    assert.equal(result.freezeTrimShort, null);
+    assert.equal(result.freezeTrimLong, null);
     assert.deepEqual(commands.filter(command => /^02/.test(command)), ['020200']);
     await session.close();
   }

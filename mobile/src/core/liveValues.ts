@@ -24,14 +24,17 @@ export const LIVE_READINGS: readonly { name: LiveReading; pid: number; bytes: nu
 ];
 
 /** The values also read as the vehicle recorded them with a code (the freeze frame, Mode 02). */
-export type FreezeReading = 'freezeSpeed' | 'freezeLoad';
+export type FreezeReading = 'freezeSpeed' | 'freezeLoad' | 'freezeIntakeTemp' | 'freezeTrimShort' | 'freezeTrimLong';
 
 /**
  * Freeze frame values beyond engine speed and coolant temperature. Each is the
  * Mode 02 request for the PID of a current value above and uses its formula.
- * Units: km/h, %.
+ * Units: km/h, %, °C, %, %.
  */
 export const FREEZE_READINGS: readonly { name: FreezeReading; live: LiveReading }[] = [
   { name: 'freezeSpeed', live: 'vehicleSpeed' },
   { name: 'freezeLoad', live: 'engineLoad' },
+  { name: 'freezeIntakeTemp', live: 'intakeTemp' },
+  { name: 'freezeTrimShort', live: 'fuelTrimShort' },
+  { name: 'freezeTrimLong', live: 'fuelTrimLong' },
 ];

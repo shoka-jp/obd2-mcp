@@ -23,6 +23,7 @@ test('the Spanish text keeps the safety, privacy and "not a verdict" statements'
   assert.match(es.realBody, /No se ha verificado con vehículos ni adaptadores reales/);
   assert.match(es.resultIntro, /no identifica la causa ni la pieza/);
   assert.match(es.incomplete, /no significa que todo esté bien/);
+  assert.match(es.freezeHint, /por sí solo no indica una avería/);
   assert.match(es.help, /frenos, combustible, alta tensión.*profesional cualificado/);
   assert.match(es.noteSimulation, /NO ES UN REGISTRO DE UN VEHÍCULO REAL/);
   assert.equal(es.title.split('\n').length, messages.en.title.split('\n').length);

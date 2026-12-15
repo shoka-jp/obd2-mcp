@@ -12,6 +12,7 @@ const READ_ONLY_COMMANDS: ReadonlySet<string> = new Set([
   '0104', '0111', '012F', '0146',
   '015C', '011F',
   '020D00', '020400',
+  '020F00', '020600', '020700',
 ]);
 
 export function isReadOnlyCommand(command: string): boolean {
@@ -84,6 +85,8 @@ export class DemoTransport implements Transport {
       '020500': '42 05 00 80',
       // Recorded while driving: 62 km/h at an engine load of 45.1 %.
       '020D00': '42 0D 00 3E', '020400': '42 04 00 73',
+      // Intake air 34 °C, short-term fuel trim +2.3 %, long-term +4.7 %.
+      '020F00': '42 0F 00 4A', '020600': '42 06 00 83', '020700': '42 07 00 86',
       '0A': '4A 01 04 20', '0121': '41 21 00 80', '0130': '41 30 12', '0131': '41 31 01 5E',
       '0106': '41 06 81', '0107': '41 07 84',
     };

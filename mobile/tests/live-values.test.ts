@@ -51,7 +51,7 @@ test('the extra freeze frame values are Mode 02 requests for a current value\'s 
     assert(isReadOnlyCommand(`02${hex}00`), `02${hex}00 must be in the allowlist`);
   }
   // Frame 00 of the listed values only: no other frame, no other recorded value.
-  for (const command of ['020D01', '020D', '021100', '020600', '02']) assert(!isReadOnlyCommand(command));
+  for (const command of ['020D01', '020D', '021100', '020B00', '020601', '02']) assert(!isReadOnlyCommand(command));
 });
 
 test('the three samples show fictional current values, with the learned fuel trim back at zero after the clear', async () => {
