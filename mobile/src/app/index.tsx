@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ComponentRef } from 'react';
 import { AppState, Platform, Pressable, ScrollView, Share, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { buyerQuestions } from '../components/buyerText';
 import { describeCodeLines, distinctCodes } from '../components/codeText';
 import { comparisonLines } from '../components/compareText';
 import { deviceLanguage } from '../components/locale';
@@ -48,7 +49,7 @@ function displayUnfinished(result: Observations, t: Copy, language: Language, se
 function codesOf(result: Observations): string[] {
   return distinctCodes([result.stored, result.pending, result.permanent], result.freezeCode);
 }
-function makeNote(result: Observations, earlier: Observations | null, t: Copy, language: Language): string {
+function makeNote(result: Observations, earlier: Observations | null, buyer: boolean, t: Copy, language: Language): string {
   return [result.simulated ? t.noteSimulation : t.noteReal,
     `${t.noteTime}: ${new Date(result.collectedAt).toLocaleString()}`,
     `${t.warning}: ${result.milOn === null ? t.unknown : result.milOn ? t.on : t.off}`,
@@ -65,6 +66,7 @@ function makeNote(result: Observations, earlier: Observations | null, t: Copy, l
     `${t.sinceTitle}: ${t.permanent}: ${displayCodes(result.permanent, t)}, ${t.warmups} ${displayNumber(result.warmupsSinceClear, t.times, t)}, ${t.distanceSince} ${displayNumber(result.distanceSinceClear, 'km', t)}, ${t.distanceMil} ${displayNumber(result.distanceWithMil, 'km', t)}`,
     ...(earlier ? [`${t.compareTitle} (${t.comparePrevious}: ${new Date(earlier.collectedAt).toLocaleString()}):`,
       ...comparisonLines(compareObservations(earlier, result), language).map(line => `- ${line}`)] : []),
+    ...(buyer ? [`${t.buyerTitle}:`, ...buyerQuestions(result, language).map(line => `- ${line}`)] : []),
     ...(result.incomplete ? [t.noteIncomplete] : []), t.noteQuestion].join('\n');
 }
 
@@ -80,6 +82,7 @@ export default function HomeScreen() {
   const [sample, setSample] = useState<DemoScenario>('warning');
   // The reading before the one on screen, kept in memory only, separately for samples and for a vehicle.
   const [earlier, setEarlier] = useState<Observations | null>(null);
+  const [buyer, setBuyer] = useState(false);
   const lastReading = useRef<{ demo: Observations | null; device: Observations | null }>({ demo: null, device: null });
   const [nearby, setNearby] = useState<NearbyDevice[]>([]);
   const [selected, setSelected] = useState<NearbyDevice | null>(null);
@@ -268,7 +271,7 @@ export default function HomeScreen() {
     if (!result) return;
     setShareStatus('');
     try {
-      const note = makeNote(result, earlier, t, language);
+      const note = makeNote(result, earlier, buyer, t, language);
       if (Platform.OS === 'web') {
         if (!globalThis.navigator?.clipboard) throw new Error('Clipboard unavailable');
         await globalThis.navigator.clipboard.writeText(note);
@@ -280,7 +283,7 @@ export default function HomeScreen() {
   // Result cards are numbered in the order shown. The comparison comes first when there is an earlier
   // reading, and the code-types card is left out when there are no codes.
   const codes = result ? codesOf(result) : [];
-  const cards = [...(earlier ? ['COMPARED'] : []), 'RECORDS', ...(codes.length ? ['CODE TYPES'] : []), 'NOW', 'SNAPSHOT', 'SELF-CHECKS', 'SINCE CLEARED'];
+  const cards = [...(earlier ? ['COMPARED'] : []), 'RECORDS', ...(codes.length ? ['CODE TYPES'] : []), 'NOW', 'SNAPSHOT', 'SELF-CHECKS', 'SINCE CLEARED', 'USED CAR'];
   const cardIndex = (name: string) => `${String(cards.indexOf(name) + 1).padStart(2, '0')}  /  ${name}`;
   const bleProblem = problem === 'permission' ? t.permissionError : problem === 'poweredOff' ? t.poweredOffError
     : problem === 'unsupported' ? t.unsupportedError : problem === 'scan' ? t.scanError
@@ -476,6 +479,13 @@ export default function HomeScreen() {
           <Row label={t.distanceMil} value={displayNumber(result.distanceWithMil, 'km', t)} />
           <Text style={styles.cardHint}>{t.sinceHint}</Text>
         </View>
+        {buyer && <View style={styles.card} testID="buyer-questions">
+          <Text style={styles.cardIndex}>{cardIndex('USED CAR')}</Text><Text style={styles.cardTitle}>{t.buyerTitle}</Text>
+          {buyerQuestions(result, language).map(line => <View key={line} style={styles.codeBlock}>
+            <Text style={styles.codeLine}>{line}</Text>
+          </View>)}
+        </View>}
+        <Action label={buyer ? t.buyerHide : t.buyerShow} onPress={() => setBuyer(!buyer)} secondary testID="toggle-buyer" />
         <Action label={t.share} onPress={() => void share()} testID="share-note" />
         <Text style={styles.footnote}>{t.shareHint}</Text>{!!shareStatus && <Text accessibilityLiveRegion="polite" style={styles.footnote}>{shareStatus}</Text>}
         {!result.simulated && <Action label={t.readAgain} onPress={() => void read()} secondary />}
