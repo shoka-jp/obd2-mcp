@@ -10,6 +10,7 @@ const SERVER_NAMES = {
   vehicleSpeed: 'vehicle_speed', intakeTemp: 'intake_air_temp', fuelTrimShort: 'stft_b1',
   fuelTrimLong: 'ltft_b1', moduleVoltage: 'module_voltage',
   engineLoad: 'engine_load', throttle: 'throttle', fuelLevel: 'fuel_level', ambientTemp: 'ambient_temp',
+  oilTemp: 'oil_temp', runTime: 'run_time',
 } as const;
 const request = (pid: number) => `01${pid.toString(16).toUpperCase().padStart(2, '0')}`;
 
@@ -56,6 +57,8 @@ test('the three samples show fictional current values, with the learned fuel tri
     assert.equal(result.throttle, (0x26 * 100) / 255);
     assert.equal(result.fuelLevel, (0x9e * 100) / 255);
     assert.equal(result.ambientTemp, 18);
+    assert.equal(result.oilTemp, 85);
+    assert.equal(result.runTime, 366);
     assert.deepEqual(result.notOffered, []);
     assert.equal(result.incomplete, false);
     await session.close();
@@ -121,6 +124,31 @@ test('the fuel tank level and outside air temperature are asked for only when th
     assert.equal(result.ambientTemp, ambientAsked ? 18 : null);
     assert.equal(result.notOffered.includes('fuelLevel'), !fuelAsked);
     assert.equal(result.notOffered.includes('ambientTemp'), !ambientAsked);
+    assert.deepEqual(result.stored, ['P0420']);
+    assert.equal(result.incomplete, false);
+    await session.close();
+  }
+});
+
+test('the engine oil temperature and time since engine start are asked for only when the vehicle lists them or does not say', async () => {
+  // Listed; PID 1F not listed; PID 5C not listed; the first support request unanswered; listed but unanswered.
+  const cases: [Record<string, string>, boolean, boolean, number | null, number | null][] = [
+    [{}, true, true, 366, 85],
+    [{ '0100': '41 00 9E 1A 80 01' }, false, true, null, 85],
+    [{ '0140': '41 40 44 00 00 00' }, true, false, 366, null],
+    [{ '0100': 'NO DATA' }, true, true, 366, 85],
+    [{ '011F': '41 1F 01', '015C': 'NO DATA' }, true, true, null, null],
+  ];
+  for (const [replies, runAsked, oilAsked, runTime, oilTemp] of cases) {
+    const { session, commands } = tracedSession(replies);
+    await session.connect();
+    const result = await session.read();
+    assert.equal(commands.includes('011F'), runAsked, JSON.stringify(replies));
+    assert.equal(commands.includes('015C'), oilAsked, JSON.stringify(replies));
+    assert.equal(result.runTime, runTime);
+    assert.equal(result.oilTemp, oilTemp);
+    assert.equal(result.notOffered.includes('runTime'), !runAsked);
+    assert.equal(result.notOffered.includes('oilTemp'), !oilAsked);
     assert.deepEqual(result.stored, ['P0420']);
     assert.equal(result.incomplete, false);
     await session.close();

@@ -81,7 +81,10 @@ test('reads independent emulator responses over TCP with split writes', async t 
   // It lists the engine load (0x33 is 20 %), but not the throttle position, fuel tank level or outside air temperature.
   assert.equal(result.engineLoad, 20);
   assert.equal(result.throttle, null);
-  assert.deepEqual(result.notOffered, ['distanceWithMil', 'fuelTrimShort', 'fuelTrimLong', 'moduleVoltage', 'throttle', 'fuelLevel', 'ambientTemp']);
+  // It also lists the time since engine start (0x0078 is 120 s), but not the engine oil temperature.
+  assert.equal(result.runTime, 120);
+  assert.equal(result.oilTemp, null);
+  assert.deepEqual(result.notOffered, ['distanceWithMil', 'fuelTrimShort', 'fuelTrimLong', 'moduleVoltage', 'throttle', 'fuelLevel', 'ambientTemp', 'oilTemp']);
   assert.equal(result.incomplete, false);
 });
 

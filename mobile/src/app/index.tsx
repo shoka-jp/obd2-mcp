@@ -52,6 +52,14 @@ function displayNumber(value: number | null, unit: string, t: Copy, units: UnitS
 function displayHistory(result: Observations, name: OptionalReading, unit: string, t: Copy, units: UnitSystem, digits?: number, signed = false): string {
   return result.notOffered.includes(name) ? t.notOffered : displayNumber(result[name], unit, t, units, digits, signed);
 }
+/** Seconds since the engine was started, as minutes and seconds. */
+function displayRunTime(result: Observations, t: Copy): string {
+  if (result.notOffered.includes('runTime')) return t.notOffered;
+  if (result.runTime === null) return t.unknown;
+  const minutes = Math.floor(result.runTime / 60);
+  const seconds = `${result.runTime % 60} ${t.seconds}`;
+  return minutes ? `${minutes.toLocaleString()} ${t.minutes} ${seconds}` : seconds;
+}
 /** The extra current values, in the order of the screen and the workshop note. */
 function liveRows(result: Observations, t: Copy, units: UnitSystem): [string, string][] {
   return [
@@ -60,10 +68,12 @@ function liveRows(result: Observations, t: Copy, units: UnitSystem): [string, st
     [t.throttle, displayHistory(result, 'throttle', '%', t, units, 1)],
     [t.intakeTemp, displayHistory(result, 'intakeTemp', '°C', t, units)],
     [t.ambientTemp, displayHistory(result, 'ambientTemp', '°C', t, units)],
+    [t.oilTemp, displayHistory(result, 'oilTemp', '°C', t, units)],
     [t.fuelTrimShort, displayHistory(result, 'fuelTrimShort', '%', t, units, 1, true)],
     [t.fuelTrimLong, displayHistory(result, 'fuelTrimLong', '%', t, units, 1, true)],
     [t.moduleVoltage, displayHistory(result, 'moduleVoltage', 'V', t, units, 1)],
     [t.fuelLevel, displayHistory(result, 'fuelLevel', '%', t, units, 1)],
+    [t.runTime, displayRunTime(result, t)],
   ];
 }
 function displayMonitorCount(result: Observations, t: Copy): string {

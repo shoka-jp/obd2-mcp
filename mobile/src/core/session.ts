@@ -52,6 +52,10 @@ export type Observations = {
   fuelLevel: number | null;
   /** °C, outside air */
   ambientTemp: number | null;
+  /** °C, engine oil */
+  oilTemp: number | null;
+  /** s, since the engine was started */
+  runTime: number | null;
   /** Readings the vehicle itself says it does not have. They were not requested. */
   notOffered: OptionalReading[];
   incomplete: boolean;

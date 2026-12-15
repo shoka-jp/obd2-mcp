@@ -92,6 +92,7 @@ try {
       const copied = await page.evaluate(() => navigator.clipboard.readText());
       assert(copied.includes('サンプル') && copied.includes('P0420') && copied.includes('2,210 rpm') && copied.includes('燃料補正（長期） +3.1 %') && copied.includes('制御装置の電圧 14.1 V'));
       assert(copied.includes('エンジン負荷 25.1 %') && copied.includes('スロットル開度 14.9 %') && copied.includes('外気温 18 °C') && copied.includes('燃料残量 62.0 %'));
+      assert(copied.includes('エンジン油温 85 °C') && copied.includes('エンジン始動からの時間 6 分 6 秒'));
       assert(copied.includes('コードの種類: P0420 = パワートレイン'));
       assert(copied.includes('完了した項目 7 / 8') && copied.includes('蒸発ガス系') && copied.includes('暖機の回数 18 回'));
       assert(!copied.includes('1HGFC2F59GA000042'));
