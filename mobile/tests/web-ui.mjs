@@ -80,9 +80,26 @@ try {
       assert.equal(await page.getByText('蒸発ガス系', { exact: true }).count(), 1);
       assert.equal(await page.getByText('消去しても残るコード', { exact: true }).count(), 1);
       assert.equal(await page.getByText('350 km', { exact: true }).count(), 1);
-      for (const value of ['0 km/h', '30 °C', '+0.8 %', '+3.1 %', '14.1 V']) {
+      // The current-values card starts with the main rows; the others are shown when asked for.
+      for (const value of ['0 km/h', '+0.8 %', '+3.1 %', '14.1 V']) {
+        assert.equal(await page.getByText(value, { exact: true }).count(), 1, `main current value ${value}`);
+      }
+      const liveToggle = page.getByTestId('toggle-live');
+      assert.equal(await liveToggle.getAttribute('aria-expanded'), 'false');
+      assert.equal(await liveToggle.textContent(), 'ほかの値も表示 (7)');
+      for (const hidden of ['エンジン負荷', 'スロットル開度', '吸気温度', '外気温', 'エンジン油温', '燃料残量', 'エンジン始動からの時間']) {
+        assert.equal(await page.getByText(hidden, { exact: true }).count(), 0, `${hidden} is not shown until asked for`);
+      }
+      await page.screenshot({ path: `browser-artifacts/${name}-result-main-values.png`, fullPage: true });
+      await liveToggle.click();
+      assert.equal(await liveToggle.getAttribute('aria-expanded'), 'true');
+      assert.equal(await liveToggle.textContent(), '主な値だけ表示');
+      for (const value of ['0 km/h', '25.1 %', '14.9 %', '30 °C', '18 °C', '85 °C', '+0.8 %', '+3.1 %', '14.1 V', '62.0 %', '6 分 6 秒']) {
         assert.equal(await page.getByText(value, { exact: true }).count(), 1, `current value ${value}`);
       }
+      await liveToggle.click();
+      assert.equal(await page.getByText('エンジン負荷', { exact: true }).count(), 0, 'the other values can be put away again');
+      assert.equal(await page.getByText('14.1 V', { exact: true }).count(), 1);
       assert.equal(await page.getByText(/数値だけでは故障かどうかは分かりません/).count(), 1);
       assert.equal(await page.getByText('この車にはない項目です').count(), 0, 'The sample car offers every history reading');
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
@@ -90,6 +107,7 @@ try {
       await page.getByTestId('share-note').click();
       await page.getByText('相談メモをコピーしました。').waitFor();
       const copied = await page.evaluate(() => navigator.clipboard.readText());
+      // The workshop note carries every value, also while the screen shows the main ones only.
       assert(copied.includes('サンプル') && copied.includes('P0420') && copied.includes('2,210 rpm') && copied.includes('燃料補正（長期） +3.1 %') && copied.includes('制御装置の電圧 14.1 V'));
       assert(copied.includes('エンジン負荷 25.1 %') && copied.includes('スロットル開度 14.9 %') && copied.includes('外気温 18 °C') && copied.includes('燃料残量 62.0 %'));
       assert(copied.includes('エンジン油温 85 °C') && copied.includes('エンジン始動からの時間 6 分 6 秒'));
@@ -171,6 +189,9 @@ try {
       await page.getByTestId('try-demo').click();
       await page.getByText('Your results').waitFor();
       assert.equal(await page.getByText('[SAMPLE — NOT A REAL VEHICLE RECORD]').count(), 1);
+      assert.equal(await page.getByTestId('toggle-live').textContent(), 'Show the other values (7)');
+      await page.getByTestId('toggle-live').click();
+      assert.equal(await page.getByTestId('toggle-live').textContent(), 'Show the main values only');
       assert.equal(await page.getByText('Evaporative system', { exact: true }).count(), 1);
       assert.equal(await page.getByText('Area: auxiliary emission controls', { exact: true }).count(), 1);
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
@@ -217,6 +238,8 @@ try {
     assert.equal(await page.getByText('Área: controles auxiliares de emisiones', { exact: true }).count(), 1);
     assert.equal(await page.getByText('350 km', { exact: true }).count(), 1);
     assert.equal(await page.getByText(/El número por sí solo no dice si algo va mal/).count(), 1);
+    assert.equal(await page.getByTestId('toggle-live').textContent(), 'Mostrar los demás valores (7)');
+    assert.equal(await page.getByText('Carga del motor', { exact: false }).count(), 0);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
     await page.getByTestId('share-note').click();
     await page.getByText('Nota para el taller copiada.').waitFor();
@@ -288,6 +311,9 @@ try {
     // Every card is on the screen now: the comparison, the codes, the values and the used-car questions.
     assert.equal(await page.getByTestId('comparison').count(), 1);
     assert.equal(await page.getByTestId('buyer-questions').count(), 1);
+    assert.deepEqual(await layoutProblems(page), [], 'result with the main values only at twice the text size');
+    await page.getByTestId('toggle-live').click();
+    assert.equal(await page.getByText('エンジン始動からの時間', { exact: true }).count(), 1);
     for (const [language, title, hint] of [['ja', '読み取り結果', null], ['en', 'Your results', 'Switch to English'], ['es', 'Tus resultados', 'Cambiar a español']]) {
       if (hint) await page.getByRole('button', { name: hint }).click();
       await page.getByText(title).waitFor();

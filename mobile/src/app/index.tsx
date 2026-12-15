@@ -20,10 +20,10 @@ type Phase = 'home' | 'choose' | 'setup' | 'bleIntro' | 'bleScan' | 'bleConfirm'
 type Problem = 'connect' | 'bleConnect' | 'invalid' | 'closed' | BleProblem | null;
 type Copy = typeof messages.ja;
 
-function Action({ label, onPress, secondary = false, disabled = false, testID }:
-  { label: string; onPress(): void; secondary?: boolean; disabled?: boolean; testID?: string }) {
+function Action({ label, onPress, secondary = false, disabled = false, expanded, testID }:
+  { label: string; onPress(): void; secondary?: boolean; disabled?: boolean; expanded?: boolean; testID?: string }) {
   const styles = useStyles();
-  return <Pressable accessibilityRole="button" accessibilityState={{ disabled }} disabled={disabled}
+  return <Pressable accessibilityRole="button" accessibilityState={{ disabled }} aria-expanded={expanded} disabled={disabled}
     onPress={onPress} testID={testID}
     style={({ pressed }) => [styles.action, secondary && styles.actionSecondary, disabled && styles.disabled, pressed && styles.pressed]}>
     <Text style={[styles.actionText, secondary && styles.actionSecondaryText]}>{label}</Text>
@@ -60,20 +60,23 @@ function displayRunTime(result: Observations, t: Copy): string {
   const seconds = `${result.runTime % 60} ${t.seconds}`;
   return minutes ? `${minutes.toLocaleString()} ${t.minutes} ${seconds}` : seconds;
 }
-/** The extra current values, in the order of the screen and the workshop note. */
-function liveRows(result: Observations, t: Copy, units: UnitSystem): [string, string][] {
+/**
+ * The extra current values, in the order of the screen and the workshop note. The third entry is true for
+ * the few the screen shows before the others are asked for; the workshop note always carries all of them.
+ */
+function liveRows(result: Observations, t: Copy, units: UnitSystem): [string, string, boolean][] {
   return [
-    [t.vehicleSpeed, displayHistory(result, 'vehicleSpeed', 'km/h', t, units)],
-    [t.engineLoad, displayHistory(result, 'engineLoad', '%', t, units, 1)],
-    [t.throttle, displayHistory(result, 'throttle', '%', t, units, 1)],
-    [t.intakeTemp, displayHistory(result, 'intakeTemp', '°C', t, units)],
-    [t.ambientTemp, displayHistory(result, 'ambientTemp', '°C', t, units)],
-    [t.oilTemp, displayHistory(result, 'oilTemp', '°C', t, units)],
-    [t.fuelTrimShort, displayHistory(result, 'fuelTrimShort', '%', t, units, 1, true)],
-    [t.fuelTrimLong, displayHistory(result, 'fuelTrimLong', '%', t, units, 1, true)],
-    [t.moduleVoltage, displayHistory(result, 'moduleVoltage', 'V', t, units, 1)],
-    [t.fuelLevel, displayHistory(result, 'fuelLevel', '%', t, units, 1)],
-    [t.runTime, displayRunTime(result, t)],
+    [t.vehicleSpeed, displayHistory(result, 'vehicleSpeed', 'km/h', t, units), true],
+    [t.engineLoad, displayHistory(result, 'engineLoad', '%', t, units, 1), false],
+    [t.throttle, displayHistory(result, 'throttle', '%', t, units, 1), false],
+    [t.intakeTemp, displayHistory(result, 'intakeTemp', '°C', t, units), false],
+    [t.ambientTemp, displayHistory(result, 'ambientTemp', '°C', t, units), false],
+    [t.oilTemp, displayHistory(result, 'oilTemp', '°C', t, units), false],
+    [t.fuelTrimShort, displayHistory(result, 'fuelTrimShort', '%', t, units, 1, true), true],
+    [t.fuelTrimLong, displayHistory(result, 'fuelTrimLong', '%', t, units, 1, true), true],
+    [t.moduleVoltage, displayHistory(result, 'moduleVoltage', 'V', t, units, 1), true],
+    [t.fuelLevel, displayHistory(result, 'fuelLevel', '%', t, units, 1), false],
+    [t.runTime, displayRunTime(result, t), false],
   ];
 }
 function displayMonitorCount(result: Observations, t: Copy): string {
@@ -127,6 +130,8 @@ export default function HomeScreen() {
   const [earlier, setEarlier] = useState<Observations | null>(null);
   const [buyer, setBuyer] = useState(false);
   const [units, setUnits] = useState<UnitSystem>(deviceUnits);
+  // The current-values card starts with the main rows; the rest are one tap away.
+  const [allLive, setAllLive] = useState(false);
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
   const lastReading = useRef<{ demo: Observations | null; device: Observations | null }>({ demo: null, device: null });
   const [nearby, setNearby] = useState<NearbyDevice[]>([]);
@@ -332,6 +337,8 @@ export default function HomeScreen() {
   // reading, and the code-types card is left out when there are no codes.
   const codes = result ? codesOf(result) : [];
   const cards = [...(earlier ? ['COMPARED'] : []), 'RECORDS', ...(codes.length ? ['CODE TYPES'] : []), 'NOW', 'SNAPSHOT', 'SELF-CHECKS', 'SINCE CLEARED', 'USED CAR'];
+  const live = result ? liveRows(result, t, units) : [];
+  const moreLive = live.filter(([, , main]) => !main).length;
   const cardIndex = (name: string) => `${String(cards.indexOf(name) + 1).padStart(2, '0')}  /  ${name}`;
   const bleProblem = problem === 'permission' ? t.permissionError : problem === 'poweredOff' ? t.poweredOffError
     : problem === 'unsupported' ? t.unsupportedError : problem === 'scan' ? t.scanError
@@ -506,7 +513,11 @@ export default function HomeScreen() {
           <Text style={styles.cardIndex}>{cardIndex('NOW')}</Text><Text style={styles.cardTitle}>{t.current}</Text>
           <Row label={t.engine} value={displayNumber(result.rpm, 'rpm', t, units)} />
           <Row label={t.coolant} value={displayNumber(result.coolant, '°C', t, units)} />
-          {liveRows(result, t, units).map(([label, value]) => <Row key={label} label={label} value={value} />)}
+          {live.filter(([, , main]) => allLive || main).map(([label, value]) => <Row key={label} label={label} value={value} />)}
+          <View style={styles.cardAction}>
+            <Action label={allLive ? t.liveFewer : `${t.liveMore} (${moreLive})`} secondary expanded={allLive} testID="toggle-live"
+              onPress={() => setAllLive(!allLive)} />
+          </View>
           <Text style={styles.cardHint}>{t.currentHint}</Text>
         </View>
         <View style={styles.card}>
@@ -590,6 +601,7 @@ function makeStyles(c: Palette) {
     codeBlock: { borderTopWidth: 1, borderColor: c.hairline, paddingVertical: 13 },
     codeName: { color: c.strong, fontSize: 16, lineHeight: 23, fontWeight: '800', marginBottom: 4 },
     codeLine: { color: c.body, fontSize: 14, lineHeight: 22 },
+    cardAction: { borderTopWidth: 1, borderColor: c.hairline, paddingTop: 3, paddingBottom: 13 },
     cardHint: { color: c.muted, fontSize: 13, lineHeight: 21, borderTopWidth: 1, borderColor: c.hairline, paddingTop: 12 },
     step: { flexDirection: 'row', gap: 13, marginVertical: 8 },
     stepNumber: { color: c.accent, fontWeight: '800', fontSize: 12, paddingTop: 4 },
