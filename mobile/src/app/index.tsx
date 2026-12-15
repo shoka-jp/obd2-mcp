@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useRef, useState, type ComponentRef } from 'react';
-import { AppState, Platform, Pressable, ScrollView, Share, StyleSheet, Text, TextInput, useColorScheme, View } from 'react-native';
+import { AppState, Platform, Pressable, ScrollView, Share, StyleSheet, Text, TextInput, useColorScheme, useWindowDimensions, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { buyerQuestions } from '../components/buyerText';
 import { describeCodeLines, distinctCodes } from '../components/codeText';
 import { comparisonLines } from '../components/compareText';
 import { deviceLanguage, deviceUnits, languageSwitch, nextLanguage } from '../components/locale';
 import { messages, monitorNames, type Language } from '../components/strings';
+import { isLargeText, previewTextScale, scaleText } from '../components/textSize';
 import { palettes, schemeOf, type Palette } from '../components/theme';
 import { createBleScanner } from '../core/ble';
 import { BleSetupError, sortNearby, type BleProblem, type BleScanner, type NearbyDevice } from '../core/bleDiscovery';
@@ -29,8 +30,11 @@ function Action({ label, onPress, secondary = false, disabled = false, testID }:
   </Pressable>;
 }
 
+/** With larger text set on the device, the value goes under its label so that neither is squeezed into a narrow column. */
 function Row({ label, value }: { label: string; value: string }) {
   const styles = useStyles();
+  const large = isLargeText(useWindowDimensions().fontScale * previewScale);
+  if (large) return <View style={styles.rowStacked}><Text style={styles.rowLabelStacked}>{label}</Text><Text style={styles.rowValueStacked}>{value}</Text></View>;
   return <View style={styles.row}><Text style={styles.rowLabel}>{label}</Text><Text style={styles.rowValue}>{value}</Text></View>;
 }
 
@@ -538,8 +542,12 @@ export default function HomeScreen() {
   </SafeAreaView>;
 }
 
+// The browser preview can be opened with ?textScale=2 to show the layout of a phone set to larger text.
+const previewScale = Platform.OS === 'web'
+  ? previewTextScale((globalThis as { location?: { search?: unknown } }).location?.search) : 1;
+
 function makeStyles(c: Palette) {
-  return StyleSheet.create({
+  const styles = StyleSheet.create({
     safe: { flex: 1, backgroundColor: c.bg },
     topbar: { paddingHorizontal: 22, paddingVertical: 14, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
     brand: { color: c.strong, fontSize: 11, letterSpacing: 1, fontWeight: '800', flexShrink: 1 },
@@ -549,7 +557,7 @@ function makeStyles(c: Palette) {
     hero: { backgroundColor: c.hero, padding: 25, borderRadius: 24, marginBottom: 16 },
     heroTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
     eyebrow: { color: c.heroAccent, fontSize: 10, letterSpacing: 1.5, fontWeight: '800', flexShrink: 1 },
-    beta: { color: c.heroBadge, borderWidth: 1, borderColor: c.heroBadgeBorder, overflow: 'hidden', borderRadius: 20, paddingHorizontal: 9, paddingVertical: 4, fontSize: 11, fontWeight: '700' },
+    beta: { color: c.heroBadge, borderWidth: 1, borderColor: c.heroBadgeBorder, overflow: 'hidden', borderRadius: 20, paddingHorizontal: 9, paddingVertical: 4, fontSize: 11, fontWeight: '700', flexShrink: 0 },
     heroTitle: { color: c.heroTitle, fontSize: 27, lineHeight: 39, fontWeight: '800', marginTop: 22, letterSpacing: -0.4 },
     heroBody: { color: c.heroBody, fontSize: 15, lineHeight: 25, marginTop: 14 },
     heroLine: { marginTop: 24, flexDirection: 'row', alignItems: 'center', gap: 8 },
@@ -593,7 +601,15 @@ function makeStyles(c: Palette) {
     // The label takes the room the value does not need, so short values do not force long labels to wrap.
     rowLabel: { color: c.muted, fontSize: 14, lineHeight: 21, flex: 1 },
     rowValue: { color: c.strong, fontSize: 15, lineHeight: 22, fontWeight: '700', textAlign: 'right', flexShrink: 1, maxWidth: '62%' },
+    rowStacked: { borderTopWidth: 1, borderColor: c.hairline, paddingVertical: 13, gap: 4 },
+    rowLabelStacked: { color: c.muted, fontSize: 14, lineHeight: 21 },
+    rowValueStacked: { color: c.strong, fontSize: 15, lineHeight: 22, fontWeight: '700' },
   });
+  // A phone enlarges the text itself. Only the browser preview has to be told to.
+  if (previewScale === 1) return styles;
+  const scaled: Record<string, object> = {};
+  for (const [name, style] of Object.entries(styles)) scaled[name] = scaleText(style, previewScale);
+  return scaled as typeof styles;
 }
 // One style sheet per setting, built once. The colours are in ../components/theme.
 const sheets = { light: makeStyles(palettes.light), dark: makeStyles(palettes.dark) };

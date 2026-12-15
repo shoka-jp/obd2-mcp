@@ -23,6 +23,36 @@ const base = `http://127.0.0.1:${server.address().port}`;
 const browser = await chromium.launch({ headless: true,
   ...(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH ? { executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH } : {}),
   args: ['--no-sandbox'] });
+// True when a value of a result row starts on the same line as its label.
+const besideLabel = value => value.evaluate(node => {
+  const label = node.previousElementSibling.getBoundingClientRect(), own = node.getBoundingClientRect();
+  return Math.abs(label.top - own.top) <= 2 && label.right <= own.left + 1;
+});
+// Text that is cut off, runs off the screen or out of its button, or sits in a column too narrow to read.
+const layoutProblems = page => page.evaluate(() => {
+  const problems = [];
+  const short = node => (node.textContent ?? '').slice(0, 24);
+  if (document.documentElement.scrollWidth > innerWidth) problems.push('the page is wider than the screen');
+  for (const node of document.querySelectorAll('div[dir="auto"]')) {
+    const box = node.getBoundingClientRect();
+    if (!box.width) continue;
+    if (node.clientWidth && node.scrollWidth > node.clientWidth + 1) problems.push(`cut off: ${short(node)}`);
+    if (box.left < -1 || box.right > innerWidth + 1) problems.push(`off the screen: ${short(node)}`);
+    if ((node.textContent ?? '').length > 8 && box.width < innerWidth * 0.4) problems.push(`narrow column: ${short(node)}`);
+    // A short label squeezed until it breaks after every character, such as a badge beside a long heading.
+    const range = document.createRange();
+    range.selectNodeContents(node);
+    const lines = new Set([...range.getClientRects()].map(rect => Math.round(rect.top))).size;
+    const letters = (node.textContent ?? '').trim().length;
+    if (letters >= 2 && lines >= letters) problems.push(`one character per line: ${short(node)}`);
+    const button = node.closest('[role="button"]');
+    if (button) {
+      const outer = button.getBoundingClientRect();
+      if (box.left < outer.left - 1 || box.right > outer.right + 1 || box.top < outer.top - 1 || box.bottom > outer.bottom + 1) problems.push(`outside its button: ${short(node)}`);
+    }
+  }
+  return problems;
+});
 try {
   await mkdir('browser-artifacts', { recursive: true });
   for (const [name, width, height] of [['iphone', 390, 844], ['android', 360, 800]]) {
@@ -43,6 +73,7 @@ try {
       assert((await page.getByText('P0420', { exact: true }).count()) >= 1);
       assert.equal(await page.getByText('【サンプル・実車の記録ではありません】').count(), 1);
       assert.equal(await page.getByText('7 / 8', { exact: true }).count(), 1);
+      assert.equal(await besideLabel(page.getByText('7 / 8', { exact: true })), true, 'at the usual text size a value stands beside its label');
       assert.equal(await page.getByText('規格で決められたコード（どのメーカーでも同じ意味）', { exact: true }).count(), 1);
       assert.equal(await page.getByText('06  /  SINCE CLEARED', { exact: true }).count(), 1);
       assert.equal(await page.getByTestId('comparison').count(), 0, 'The first reading has nothing to compare with');
@@ -230,6 +261,56 @@ try {
     } finally { await context.close(); }
   }
   console.log('light and dark device settings passed');
+  // Larger text set on the device. A browser does not enlarge the fixed sizes of the preview, so the
+  // preview is opened with ?textScale=2, which gives the layout of a phone at that setting.
+  const largeText = await browser.newContext({ viewport: { width: 360, height: 800 }, locale: 'ja-JP' });
+  try {
+    const page = await largeText.newPage();
+    const errors = [];
+    page.on('pageerror', error => errors.push(error.message));
+    await page.goto(`${base}/?textScale=2`, { waitUntil: 'networkidle' });
+    await page.getByTestId('try-demo').waitFor();
+    assert.equal(await page.getByText('まずは、車なしで体験').evaluate(node => getComputedStyle(node).fontSize), '40px', 'the preview text is twice the usual size');
+    assert.deepEqual(await layoutProblems(page), [], 'home at twice the text size');
+    await page.screenshot({ path: 'browser-artifacts/android-home-large-text.png', fullPage: true });
+    await page.getByTestId('prepare-device').click();
+    await page.getByTestId('choose-wifi').click();
+    assert.deepEqual(await layoutProblems(page), [], 'Wi-Fi setup at twice the text size');
+    await page.getByRole('button', { name: '戻る' }).click();
+    await page.getByRole('button', { name: '戻る' }).click();
+    await page.getByTestId('try-demo-cleared').click();
+    await page.getByText('読み取り結果').waitFor();
+    await page.getByRole('button', { name: '別の方法を選ぶ' }).click();
+    await page.getByTestId('try-demo').click();
+    await page.getByText('読み取り結果').waitFor();
+    await page.getByTestId('toggle-buyer').click();
+    // Every card is on the screen now: the comparison, the codes, the values and the used-car questions.
+    assert.equal(await page.getByTestId('comparison').count(), 1);
+    assert.equal(await page.getByTestId('buyer-questions').count(), 1);
+    for (const [language, title, hint] of [['ja', '読み取り結果', null], ['en', 'Your results', 'Switch to English'], ['es', 'Tus resultados', 'Cambiar a español']]) {
+      if (hint) await page.getByRole('button', { name: hint }).click();
+      await page.getByText(title).waitFor();
+      const value = page.getByText('7 / 8', { exact: true });
+      assert.equal(await besideLabel(value), false, `${language}: with larger text a value does not stand beside its label`);
+      assert.equal(await value.evaluate(node => {
+        const label = node.previousElementSibling.getBoundingClientRect(), own = node.getBoundingClientRect();
+        return label.bottom <= own.top + 1 && Math.abs(label.left - own.left) <= 1;
+      }), true, `${language}: the value is under its label`);
+      assert.deepEqual(await layoutProblems(page), [], `${language}: result at twice the text size`);
+      assert.equal(await page.getByText('P0420', { exact: true }).count() >= 1, true);
+      await page.screenshot({ path: `browser-artifacts/android-result-large-text-${language}.png`, fullPage: true });
+    }
+    assert.deepEqual(errors, []);
+  } finally { await largeText.close(); }
+  // A scale outside 1 to 3 is ignored.
+  const ignored = await browser.newContext({ viewport: { width: 360, height: 800 }, locale: 'ja-JP' });
+  try {
+    const page = await ignored.newPage();
+    await page.goto(`${base}/?textScale=40`, { waitUntil: 'networkidle' });
+    await page.getByTestId('try-demo').waitFor();
+    assert.equal(await page.getByText('まずは、車なしで体験').evaluate(node => getComputedStyle(node).fontSize), '20px');
+  } finally { await ignored.close(); }
+  console.log('larger text: values go under their labels and nothing is cut off or off the screen');
   // A device set to any other language starts in English.
   const other = await browser.newContext({ viewport: { width: 360, height: 800 }, locale: 'fr-FR' });
   try {
