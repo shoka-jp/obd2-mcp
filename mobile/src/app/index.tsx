@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ComponentRef } from 'react';
 import { AppState, Platform, Pressable, ScrollView, Share, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { describeCodeLines, distinctCodes } from '../components/codeText';
 import { messages, monitorNames, type Language } from '../components/strings';
 import { createBleScanner } from '../core/ble';
 import { BleSetupError, sortNearby, type BleProblem, type BleScanner, type NearbyDevice } from '../core/bleDiscovery';
@@ -40,12 +41,19 @@ function displayUnfinished(result: Observations, t: Copy, language: Language): s
   if (m === null) return t.unknown;
   return m.incomplete.length ? m.incomplete.map(name => monitorNames[language][name]).join(t.listSeparator) : t.monitorsNone;
 }
+function codesOf(result: Observations): string[] {
+  return distinctCodes([result.stored, result.pending, result.permanent], result.freezeCode);
+}
 function makeNote(result: Observations, t: Copy, language: Language): string {
   return [result.simulated ? t.noteSimulation : t.noteReal,
     `${t.noteTime}: ${new Date(result.collectedAt).toLocaleString()}`,
     `${t.warning}: ${result.milOn === null ? t.unknown : result.milOn ? t.on : t.off}`,
     `${t.stored}: ${displayCodes(result.stored, t)}`,
     `${t.pending}: ${displayCodes(result.pending, t)}`,
+    ...codesOf(result).flatMap(code => {
+      const lines = describeCodeLines(code, language);
+      return lines ? [`${t.codesTitle}: ${code} = ${lines.join(' / ')}`] : [];
+    }),
     `${t.current}: ${t.engine} ${displayNumber(result.rpm, 'rpm', t)}, ${t.coolant} ${displayNumber(result.coolant, '°C', t)}`,
     `${t.freeze}: ${t.freezeCode}: ${result.freezeCode ?? t.unknown}, ${t.engine} ${displayNumber(result.freezeRpm, 'rpm', t)}, ${t.coolant} ${displayNumber(result.freezeCoolant, '°C', t)}`,
     `${t.monitorsTitle}: ${t.monitorsDone} ${displayMonitorCount(result, t)}, ${t.monitorsPending}: ${displayUnfinished(result, t, language)}`,
@@ -250,6 +258,10 @@ export default function HomeScreen() {
     } catch { setShareStatus(t.shareError); }
   };
 
+  // Result cards are numbered in the order shown; the code-types card is left out when there are no codes.
+  const codes = result ? codesOf(result) : [];
+  const cards = ['RECORDS', ...(codes.length ? ['CODE TYPES'] : []), 'NOW', 'SNAPSHOT', 'SELF-CHECKS', 'SINCE CLEARED'];
+  const cardIndex = (name: string) => `${String(cards.indexOf(name) + 1).padStart(2, '0')}  /  ${name}`;
   const bleProblem = problem === 'permission' ? t.permissionError : problem === 'poweredOff' ? t.poweredOffError
     : problem === 'unsupported' ? t.unsupportedError : problem === 'scan' ? t.scanError
       : problem === 'bleConnect' ? t.bleConnectError : null;
@@ -382,30 +394,38 @@ export default function HomeScreen() {
         {result.simulated && <View style={styles.notice}><Text style={styles.noticeText}>{t.noteSimulation}</Text></View>}
         {result.incomplete && <View style={styles.notice}><Text style={styles.noticeText}>{t.incomplete}</Text></View>}
         <View style={styles.card}>
-          <Text style={styles.cardIndex}>01  /  RECORDS</Text>
+          <Text style={styles.cardIndex}>{cardIndex('RECORDS')}</Text>
           <Row label={t.warning} value={result.milOn === null ? t.unknown : result.milOn ? t.on : t.off} />
           <Row label={t.stored} value={displayCodes(result.stored, t)} />
           <Row label={t.pending} value={displayCodes(result.pending, t)} />
         </View>
+        {codes.length > 0 && <View style={styles.card}>
+          <Text style={styles.cardIndex}>{cardIndex('CODE TYPES')}</Text><Text style={styles.cardTitle}>{t.codesTitle}</Text>
+          {codes.map(code => <View key={code} style={styles.codeBlock}>
+            <Text style={styles.codeName}>{code}</Text>
+            {(describeCodeLines(code, language) ?? [t.unknown]).map(line => <Text key={line} style={styles.codeLine}>{line}</Text>)}
+          </View>)}
+          <Text style={styles.cardHint}>{t.codesHint}</Text>
+        </View>}
         <View style={styles.card}>
-          <Text style={styles.cardIndex}>02  /  NOW</Text><Text style={styles.cardTitle}>{t.current}</Text>
+          <Text style={styles.cardIndex}>{cardIndex('NOW')}</Text><Text style={styles.cardTitle}>{t.current}</Text>
           <Row label={t.engine} value={displayNumber(result.rpm, 'rpm', t)} />
           <Row label={t.coolant} value={displayNumber(result.coolant, '°C', t)} />
         </View>
         <View style={styles.card}>
-          <Text style={styles.cardIndex}>03  /  SNAPSHOT</Text><Text style={styles.cardTitle}>{t.freeze}</Text>
+          <Text style={styles.cardIndex}>{cardIndex('SNAPSHOT')}</Text><Text style={styles.cardTitle}>{t.freeze}</Text>
           <Row label={t.freezeCode} value={result.freezeCode ?? t.unknown} />
           <Row label={t.engine} value={displayNumber(result.freezeRpm, 'rpm', t)} />
           <Row label={t.coolant} value={displayNumber(result.freezeCoolant, '°C', t)} />
         </View>
         <View style={styles.card}>
-          <Text style={styles.cardIndex}>04  /  SELF-CHECKS</Text><Text style={styles.cardTitle}>{t.monitorsTitle}</Text>
+          <Text style={styles.cardIndex}>{cardIndex('SELF-CHECKS')}</Text><Text style={styles.cardTitle}>{t.monitorsTitle}</Text>
           <Row label={t.monitorsDone} value={displayMonitorCount(result, t)} />
           <Row label={t.monitorsPending} value={displayUnfinished(result, t, language)} />
           <Text style={styles.cardHint}>{t.monitorsHint}</Text>
         </View>
         <View style={styles.card}>
-          <Text style={styles.cardIndex}>05  /  SINCE CLEARED</Text><Text style={styles.cardTitle}>{t.sinceTitle}</Text>
+          <Text style={styles.cardIndex}>{cardIndex('SINCE CLEARED')}</Text><Text style={styles.cardTitle}>{t.sinceTitle}</Text>
           <Row label={t.permanent} value={displayCodes(result.permanent, t)} />
           <Row label={t.warmups} value={displayNumber(result.warmupsSinceClear, t.times, t)} />
           <Row label={t.distanceSince} value={displayNumber(result.distanceSinceClear, 'km', t)} />
@@ -452,6 +472,9 @@ const styles = StyleSheet.create({
   noticeText: { color: '#654b24', fontSize: 14, lineHeight: 23, fontWeight: '600' },
   smallNotice: { color: '#795422', fontSize: 13, lineHeight: 21, marginBottom: 6 },
   footnote: { color: '#58706c', fontSize: 13, lineHeight: 21, marginTop: 12 },
+  codeBlock: { borderTopWidth: 1, borderColor: '#edf2ee', paddingVertical: 13 },
+  codeName: { color: '#183d3d', fontSize: 16, lineHeight: 23, fontWeight: '800', marginBottom: 4 },
+  codeLine: { color: '#425d60', fontSize: 14, lineHeight: 22 },
   cardHint: { color: '#58706c', fontSize: 13, lineHeight: 21, borderTopWidth: 1, borderColor: '#edf2ee', paddingTop: 12 },
   step: { flexDirection: 'row', gap: 13, marginVertical: 8 },
   stepNumber: { color: '#228b77', fontWeight: '800', fontSize: 12, paddingTop: 4 },

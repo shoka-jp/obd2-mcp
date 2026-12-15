@@ -8,9 +8,9 @@ import { PhoneSession } from '../src/core/session';
 import { DemoTransport, isPrivateIPv4, RestrictedTransport, WifiTransport, type SocketLike } from '../src/core/transport';
 import type { Transport } from '../src/core/vendor/transport';
 
-test('the phone and server share exactly the same ELM and DTC parsers', async () => {
+test('the phone and server share exactly the same ELM, DTC and code-format modules', async () => {
   const here = dirname(fileURLToPath(import.meta.url));
-  for (const name of ['elm327.ts', 'dtc.ts']) {
+  for (const name of ['elm327.ts', 'dtc.ts', 'dtc-info.ts']) {
     assert.equal(await readFile(resolve(here, '../../src', name), 'utf8'),
       await readFile(resolve(here, '../src/core/vendor', name), 'utf8'));
   }

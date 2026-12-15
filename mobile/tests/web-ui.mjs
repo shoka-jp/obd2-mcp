@@ -43,6 +43,8 @@ try {
       assert((await page.getByText('P0420', { exact: true }).count()) >= 1);
       assert.equal(await page.getByText('【サンプル・実車の記録ではありません】').count(), 1);
       assert.equal(await page.getByText('7 / 8', { exact: true }).count(), 1);
+      assert.equal(await page.getByText('規格で決められたコード（どのメーカーでも同じ意味）', { exact: true }).count(), 1);
+      assert.equal(await page.getByText('06  /  SINCE CLEARED', { exact: true }).count(), 1);
       assert.equal(await page.getByText('蒸発ガス系', { exact: true }).count(), 1);
       assert.equal(await page.getByText('消去しても残るコード', { exact: true }).count(), 1);
       assert.equal(await page.getByText('350 km', { exact: true }).count(), 1);
@@ -52,6 +54,7 @@ try {
       await page.getByText('相談メモをコピーしました。').waitFor();
       const copied = await page.evaluate(() => navigator.clipboard.readText());
       assert(copied.includes('サンプル') && copied.includes('P0420') && copied.includes('2,210 rpm'));
+      assert(copied.includes('コードの種類: P0420 = パワートレイン'));
       assert(copied.includes('完了した項目 7 / 8') && copied.includes('蒸発ガス系') && copied.includes('暖機の回数 18 回'));
       assert(!copied.includes('1HGFC2F59GA000042'));
       assert.deepEqual(requests, [], 'Sample reading and copying must not send network requests');
@@ -79,6 +82,7 @@ try {
       await page.getByText('Your results').waitFor();
       assert.equal(await page.getByText('[SAMPLE — NOT A REAL VEHICLE RECORD]').count(), 1);
       assert.equal(await page.getByText('Evaporative system', { exact: true }).count(), 1);
+      assert.equal(await page.getByText('Area: auxiliary emission controls', { exact: true }).count(), 1);
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
       await page.screenshot({ path: `browser-artifacts/${name}-result-en.png`, fullPage: true });
       assert.deepEqual(errors, []);
