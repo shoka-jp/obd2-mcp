@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { PIDS } from '../../src/pids';
-import { LIVE_READINGS } from '../src/core/liveValues';
+import { FREEZE_READINGS, LIVE_READINGS } from '../src/core/liveValues';
 import { PhoneSession, READ_STAGES } from '../src/core/session';
 import { DemoTransport, isReadOnlyCommand } from '../src/core/transport';
 import type { Transport } from '../src/core/vendor/transport';
@@ -25,7 +25,7 @@ function tracedSession(replies: Record<string, string>, scenario: 'warning' | 'c
 }
 
 test('the extra current values use the server\'s PID, length and formula for every possible response', () => {
-  assert.equal(READ_STAGES, 13 + LIVE_READINGS.length);
+  assert.equal(READ_STAGES, 13 + FREEZE_READINGS.length + LIVE_READINGS.length);
   for (const { name, pid, bytes, decode } of LIVE_READINGS) {
     const server = PIDS.find(def => def.name === SERVER_NAMES[name]);
     assert(server, `${name} has no counterpart in src/pids.ts`);
@@ -41,6 +41,17 @@ test('the extra current values use the server\'s PID, length and formula for eve
   }
   // Only Mode 01 requests were added; clearing and VIN stay unavailable.
   for (const command of ['04', '0902', '0902 ', '010D1', '0143']) assert(!isReadOnlyCommand(command));
+});
+
+test('the extra freeze frame values are Mode 02 requests for a current value\'s PID and nothing else', () => {
+  for (const { name, live } of FREEZE_READINGS) {
+    const reading = LIVE_READINGS.find(candidate => candidate.name === live);
+    assert(reading, `${name} has no current value to take its formula from`);
+    const hex = reading.pid.toString(16).toUpperCase().padStart(2, '0');
+    assert(isReadOnlyCommand(`02${hex}00`), `02${hex}00 must be in the allowlist`);
+  }
+  // Frame 00 of the listed values only: no other frame, no other recorded value.
+  for (const command of ['020D01', '020D', '021100', '020600', '02']) assert(!isReadOnlyCommand(command));
 });
 
 test('the three samples show fictional current values, with the learned fuel trim back at zero after the clear', async () => {

@@ -36,6 +36,9 @@ test('sample read shows fictional recorded and current values and never requests
   assert.equal(result.freezeCode, 'P0420');
   assert.equal(result.freezeRpm, 2210);
   assert.equal(result.freezeCoolant, 88);
+  assert.equal(result.freezeSpeed, 62);
+  assert.equal(result.freezeLoad, (0x73 * 100) / 255);
+  assert(commands.includes('020D00') && commands.includes('020400'));
   assert.deepEqual(result.monitors?.incomplete, ['evaporative_system']);
   assert.equal(result.monitors?.supported.length, 8);
   assert.deepEqual(result.permanent, ['P0420']);
@@ -87,6 +90,8 @@ test('the cleared sample has no stored code or freeze frame but keeps the perman
   assert.equal(result.freezeStored, false);
   assert.equal(result.freezeCode, null);
   assert.equal(result.freezeRpm, null);
+  assert.equal(result.freezeSpeed, null);
+  assert.equal(result.freezeLoad, null);
   assert.deepEqual(result.permanent, ['P0420']);
   assert.deepEqual(result.monitors?.incomplete, ['catalyst', 'evaporative_system', 'oxygen_sensor']);
   assert.equal(result.warmupsSinceClear, 1);
@@ -104,6 +109,44 @@ test('a reading reports every stage once, in order, including the stages it skip
     await session.read((done, total) => { assert.equal(total, READ_STAGES); seen.push(done); });
     assert.deepEqual(seen, Array.from({ length: READ_STAGES }, (_, index) => index + 1));
     await session.read();
+    await session.close();
+  }
+});
+
+test('freeze frame values the vehicle did not record stay unknown without hiding the rest', async () => {
+  const mock = new DemoTransport();
+  const transport: Transport = {
+    open: () => mock.open(), close: () => mock.close(), describe: () => mock.describe(),
+    sendRaw: command => command === '020D00' || command === '020400' ? Promise.resolve('NO DATA') : mock.sendRaw(command),
+  };
+  const session = new PhoneSession(transport, false);
+  await session.connect();
+  const result = await session.read();
+  assert.equal(result.freezeCode, 'P0420');
+  assert.equal(result.freezeRpm, 2210);
+  assert.equal(result.freezeSpeed, null);
+  assert.equal(result.freezeLoad, null);
+  assert.equal(result.incomplete, false);
+  await session.close();
+});
+
+test('freeze frame values are not requested when no freeze frame is stored or it did not answer', async () => {
+  for (const scenario of ['cleared', 'unanswered'] as const) {
+    const mock = new DemoTransport(scenario === 'cleared' ? 'cleared' : 'warning');
+    const commands: string[] = [];
+    const transport: Transport = {
+      open: () => mock.open(), close: () => mock.close(), describe: () => mock.describe(),
+      sendRaw: command => {
+        commands.push(command);
+        return scenario === 'unanswered' && command === '020200' ? Promise.resolve('NO DATA') : mock.sendRaw(command);
+      },
+    };
+    const session = new PhoneSession(transport, false);
+    await session.connect();
+    const result = await session.read();
+    assert.equal(result.freezeSpeed, null);
+    assert.equal(result.freezeLoad, null);
+    assert.deepEqual(commands.filter(command => /^02/.test(command)), ['020200']);
     await session.close();
   }
 });

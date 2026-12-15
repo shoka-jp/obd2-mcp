@@ -79,6 +79,15 @@ function liveRows(result: Observations, t: Copy, units: UnitSystem): [string, st
     [t.runTime, displayRunTime(result, t), false],
   ];
 }
+/** The values recorded with a code, in the order of the screen and the workshop note. */
+function freezeRows(result: Observations, t: Copy, units: UnitSystem): [string, string][] {
+  return [
+    [t.engine, displayNumber(result.freezeRpm, 'rpm', t, units)],
+    [t.coolant, displayNumber(result.freezeCoolant, '°C', t, units)],
+    [t.vehicleSpeed, displayNumber(result.freezeSpeed, 'km/h', t, units)],
+    [t.engineLoad, displayNumber(result.freezeLoad, '%', t, units, 1)],
+  ];
+}
 function displayMonitorCount(result: Observations, t: Copy): string {
   const m = result.monitors;
   return m === null ? t.unknown : `${m.supported.length - m.incomplete.length} / ${m.supported.length}`;
@@ -104,7 +113,7 @@ function makeNote(result: Observations, earlier: Observations | null, buyer: boo
     }),
     `${t.current}: ${t.engine} ${displayNumber(result.rpm, 'rpm', t, units)}, ${t.coolant} ${displayNumber(result.coolant, '°C', t, units)}, ${liveRows(result, t, units).map(([label, value]) => `${label} ${value}`).join(', ')}`,
     result.freezeStored === false ? `${t.freeze}: ${t.freezeNone}`
-      : `${t.freeze}: ${t.freezeCode}: ${result.freezeCode ?? t.unknown}, ${t.engine} ${displayNumber(result.freezeRpm, 'rpm', t, units)}, ${t.coolant} ${displayNumber(result.freezeCoolant, '°C', t, units)}`,
+      : `${t.freeze}: ${t.freezeCode}: ${result.freezeCode ?? t.unknown}, ${freezeRows(result, t, units).map(([label, value]) => `${label} ${value}`).join(', ')}`,
     `${t.monitorsTitle}: ${t.monitorsDone} ${displayMonitorCount(result, t)}, ${t.monitorsPending}: ${displayUnfinished(result, t, language)}`,
     `${t.sinceTitle}: ${t.permanent}: ${displayCodes(result.permanent, t)}, ${t.warmups} ${displayHistory(result, 'warmupsSinceClear', t.times, t, units)}, ${t.distanceSince} ${displayHistory(result, 'distanceSinceClear', 'km', t, units)}, ${t.distanceMil} ${displayHistory(result, 'distanceWithMil', 'km', t, units)}`,
     ...(earlier ? [`${t.compareTitle} (${t.comparePrevious}: ${new Date(earlier.collectedAt).toLocaleString()}):`,
@@ -509,7 +518,7 @@ export default function HomeScreen() {
           </View>)}
           <Text style={styles.cardHint}>{t.codesHint}</Text>
         </View>}
-        <View style={styles.card}>
+        <View style={styles.card} testID="live-values">
           <Text style={styles.cardIndex}>{cardIndex('NOW')}</Text><Text style={styles.cardTitle}>{t.current}</Text>
           <Row label={t.engine} value={displayNumber(result.rpm, 'rpm', t, units)} />
           <Row label={t.coolant} value={displayNumber(result.coolant, '°C', t, units)} />
@@ -520,13 +529,10 @@ export default function HomeScreen() {
           </View>
           <Text style={styles.cardHint}>{t.currentHint}</Text>
         </View>
-        <View style={styles.card}>
+        <View style={styles.card} testID="freeze-frame">
           <Text style={styles.cardIndex}>{cardIndex('SNAPSHOT')}</Text><Text style={styles.cardTitle}>{t.freeze}</Text>
           <Row label={t.freezeCode} value={result.freezeStored === false ? t.freezeNone : result.freezeCode ?? t.unknown} />
-          {result.freezeStored !== false && <>
-            <Row label={t.engine} value={displayNumber(result.freezeRpm, 'rpm', t, units)} />
-            <Row label={t.coolant} value={displayNumber(result.freezeCoolant, '°C', t, units)} />
-          </>}
+          {result.freezeStored !== false && freezeRows(result, t, units).map(([label, value]) => <Row key={label} label={label} value={value} />)}
         </View>
         <View style={styles.card}>
           <Text style={styles.cardIndex}>{cardIndex('SELF-CHECKS')}</Text><Text style={styles.cardTitle}>{t.monitorsTitle}</Text>

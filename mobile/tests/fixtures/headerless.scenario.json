@@ -17,6 +17,7 @@
     { "request": "020200", "response_chunks": ["42 02 00 03 00\r\r>"] },
     { "request": "020C00", "response_chunks": ["42 0C 00 1B 58\r\r>"] },
     { "request": "020500", "response_chunks": ["42 05 00 78\r\r>"] },
+    { "request": "020D00", "response_chunks": ["42 0D 00 30\r\r>"] },
     { "request": "0A", "response_chunks": ["4A 01 03 00\r\r>"] },
     { "request": "0100", "response_chunks": ["41 00 98 1A 00 03\r\r>"] },
     { "request": "011F", "response_chunks": ["41 1F 00 78\r\r>"] },

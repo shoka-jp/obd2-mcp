@@ -88,7 +88,13 @@ try {
       assert.equal(await liveToggle.getAttribute('aria-expanded'), 'false');
       assert.equal(await liveToggle.textContent(), 'ほかの値も表示 (7)');
       for (const hidden of ['エンジン負荷', 'スロットル開度', '吸気温度', '外気温', 'エンジン油温', '燃料残量', 'エンジン始動からの時間']) {
-        assert.equal(await page.getByText(hidden, { exact: true }).count(), 0, `${hidden} is not shown until asked for`);
+        assert.equal(await page.getByTestId('live-values').getByText(hidden, { exact: true }).count(), 0, `${hidden} is not shown until asked for`);
+      }
+      // The values recorded with the code are a separate card and are always shown.
+      const frozen = page.getByTestId('freeze-frame');
+      for (const [label, value] of [['エンジン回転数', '2,210 rpm'], ['冷却水温', '88 °C'], ['車速', '62 km/h'], ['エンジン負荷', '45.1 %']]) {
+        assert.equal(await frozen.getByText(label, { exact: true }).count(), 1, `recorded ${label}`);
+        assert.equal(await frozen.getByText(value, { exact: true }).count(), 1, `recorded value ${value}`);
       }
       await page.screenshot({ path: `browser-artifacts/${name}-result-main-values.png`, fullPage: true });
       await liveToggle.click();
@@ -98,7 +104,7 @@ try {
         assert.equal(await page.getByText(value, { exact: true }).count(), 1, `current value ${value}`);
       }
       await liveToggle.click();
-      assert.equal(await page.getByText('エンジン負荷', { exact: true }).count(), 0, 'the other values can be put away again');
+      assert.equal(await page.getByTestId('live-values').getByText('エンジン負荷', { exact: true }).count(), 0, 'the other values can be put away again');
       assert.equal(await page.getByText('14.1 V', { exact: true }).count(), 1);
       assert.equal(await page.getByText(/数値だけでは故障かどうかは分かりません/).count(), 1);
       assert.equal(await page.getByText('この車にはない項目です').count(), 0, 'The sample car offers every history reading');
@@ -111,6 +117,7 @@ try {
       assert(copied.includes('サンプル') && copied.includes('P0420') && copied.includes('2,210 rpm') && copied.includes('燃料補正（長期） +3.1 %') && copied.includes('制御装置の電圧 14.1 V'));
       assert(copied.includes('エンジン負荷 25.1 %') && copied.includes('スロットル開度 14.9 %') && copied.includes('外気温 18 °C') && copied.includes('燃料残量 62.0 %'));
       assert(copied.includes('エンジン油温 85 °C') && copied.includes('エンジン始動からの時間 6 分 6 秒'));
+      assert(copied.includes('冷却水温 88 °C, 車速 62 km/h, エンジン負荷 45.1 %'), 'the note carries the recorded speed and load');
       assert(copied.includes('コードの種類: P0420 = パワートレイン'));
       assert(copied.includes('完了した項目 7 / 8') && copied.includes('蒸発ガス系') && copied.includes('暖機の回数 18 回'));
       assert(!copied.includes('1HGFC2F59GA000042'));
@@ -198,7 +205,7 @@ try {
       // Units: the device is not set to the United States, so the reading starts in km and °C.
       assert.equal(await page.getByText('350 km', { exact: true }).count(), 1);
       await page.getByTestId('toggle-units').click();
-      for (const value of ['0 mph', '217.5 mi', '79.5 mi']) {
+      for (const value of ['0 mph', '38.5 mph', '217.5 mi', '79.5 mi']) {
         assert.equal(await page.getByText(value, { exact: true }).count(), 1, `converted value ${value}`);
       }
       assert((await page.getByText('86 °F', { exact: true }).count()) >= 1, 'intake air temperature in °F');
@@ -239,7 +246,8 @@ try {
     assert.equal(await page.getByText('350 km', { exact: true }).count(), 1);
     assert.equal(await page.getByText(/El número por sí solo no dice si algo va mal/).count(), 1);
     assert.equal(await page.getByTestId('toggle-live').textContent(), 'Mostrar los demás valores (7)');
-    assert.equal(await page.getByText('Carga del motor', { exact: false }).count(), 0);
+    assert.equal(await page.getByTestId('live-values').getByText('Carga del motor', { exact: false }).count(), 0);
+    assert.equal(await page.getByTestId('freeze-frame').getByText('62 km/h', { exact: true }).count(), 1);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
     await page.getByTestId('share-note').click();
     await page.getByText('Nota para el taller copiada.').waitFor();

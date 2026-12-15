@@ -1,7 +1,7 @@
 import { Elm327 } from './vendor/elm327';
 import { decodeDtcPair, parseDtcPayload } from './vendor/dtc';
 import type { Transport } from './vendor/transport';
-import { LIVE_READINGS, type LiveReading } from './liveValues';
+import { FREEZE_READINGS, LIVE_READINGS, type FreezeReading, type LiveReading } from './liveValues';
 import { decodeMonitors, type MonitorSummary } from './monitors';
 import { RestrictedTransport } from './transport';
 
@@ -25,6 +25,10 @@ export type Observations = {
   freezeCode: string | null;
   freezeRpm: number | null;
   freezeCoolant: number | null;
+  /** km/h, as recorded with the code. Unknown when the vehicle did not record or return it. */
+  freezeSpeed: number | null;
+  /** %, calculated engine load as recorded with the code */
+  freezeLoad: number | null;
   /** The car's self-tests since codes were last cleared, from the same response as the warning light. */
   monitors: MonitorSummary | null;
   /** Codes the car keeps after a clear until it confirms the repair. Many older cars do not answer. */
@@ -62,7 +66,7 @@ export type Observations = {
 };
 
 /** The stages of one reading, for a progress display. Skipped stages still count. */
-export const READ_STAGES = 13 + LIVE_READINGS.length;
+export const READ_STAGES = 13 + FREEZE_READINGS.length + LIVE_READINGS.length;
 
 /** Read-only phone experience. Missing or inconsistent results stay unknown. */
 export class PhoneSession {
@@ -123,6 +127,15 @@ export class PhoneSession {
     const freezeCode = freeze ? decodeDtcPair(freeze[0], freeze[1]) : null;
     const freezeRpmBytes = stage(freezeCode ? await optional(() => bytes('020C00', '420C00', 2)) : null);
     const freezeCoolantBytes = stage(freezeCode ? await optional(() => bytes('020500', '420500', 1)) : null);
+    // A freeze frame holds the values the vehicle chose to record, so one it
+    // does not return stays unknown without marking the reading incomplete.
+    const frozen = {} as Record<FreezeReading, number | null>;
+    for (const { name, live } of FREEZE_READINGS) {
+      const { pid, bytes: length, decode } = LIVE_READINGS.find(reading => reading.name === live)!;
+      const hex = pid.toString(16).toUpperCase().padStart(2, '0');
+      const answer = stage(freezeCode ? await supplementary(() => bytes(`02${hex}00`, `42${hex}00`, length)) : null);
+      frozen[name] = answer ? decode(answer) : null;
+    }
     const permanent = stage(await supplementary(() => codes('0A', '4A')));
     // Ask only for the history readings and extra current values the vehicle
     // says it has. When it does not say (no usable answer to the support
@@ -151,6 +164,7 @@ export class PhoneSession {
       freezeCode,
       freezeRpm: freezeRpmBytes ? (freezeRpmBytes[0] * 256 + freezeRpmBytes[1]) / 4 : null,
       freezeCoolant: freezeCoolantBytes ? freezeCoolantBytes[0] - 40 : null,
+      ...frozen,
       monitors: status ? decodeMonitors(status) : null,
       permanent,
       warmupsSinceClear: warmupBytes ? warmupBytes[0] : null,

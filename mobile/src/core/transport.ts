@@ -2,7 +2,8 @@ import type { Transport } from './vendor/transport';
 
 // These are the complete set of commands the phone app may send. In
 // particular, Mode 04 (clear codes) and Mode 09 (VIN) are not available.
-// Mode 0A only lists permanent codes; it cannot clear them.
+// Mode 0A only lists permanent codes; it cannot clear them. Mode 02 only
+// returns values the vehicle recorded with a code (the freeze frame).
 const READ_ONLY_COMMANDS: ReadonlySet<string> = new Set([
   'ATZ', 'ATE0', 'ATL0', 'ATS0', 'ATH0', 'ATSP0', 'ATI',
   '0101', '03', '07', '010C', '0105', '020200', '020C00', '020500',
@@ -10,6 +11,7 @@ const READ_ONLY_COMMANDS: ReadonlySet<string> = new Set([
   '010D', '010F', '0106', '0107', '0142', '0140',
   '0104', '0111', '012F', '0146',
   '015C', '011F',
+  '020D00', '020400',
 ]);
 
 export function isReadOnlyCommand(command: string): boolean {
@@ -80,6 +82,8 @@ export class DemoTransport implements Transport {
       '010C': '41 0C 0B B0', '0105': '41 05 81',
       '020200': '42 02 00 04 20', '020C00': '42 0C 00 22 88',
       '020500': '42 05 00 80',
+      // Recorded while driving: 62 km/h at an engine load of 45.1 %.
+      '020D00': '42 0D 00 3E', '020400': '42 04 00 73',
       '0A': '4A 01 04 20', '0121': '41 21 00 80', '0130': '41 30 12', '0131': '41 31 01 5E',
       '0106': '41 06 81', '0107': '41 07 84',
     };
