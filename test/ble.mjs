@@ -222,6 +222,15 @@ for (const [advertiseMs, doing, calls] of [[1500, 'scans', ['connect', 'cancel',
   });
 }
 
+test('every close() waits until the link is gone', async t => {
+  const adapter = device({ disconnectMs: 50 });
+  const ble = transport(t, central([adapter]));
+  await ble.open();
+  void ble.close();
+  await ble.close();
+  assert.equal(adapter.link, false);
+});
+
 test('closing just when the adapter was found does not connect to it', async t => {
   const adapter = device();
   const radio = central([adapter]);

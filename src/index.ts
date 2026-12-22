@@ -3,6 +3,7 @@ import { Console } from "node:console";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { Elm327 } from "./elm327.js";
 import { parseConnection } from "./connection.js";
+import { closeBle } from "./ble.js";
 import { buildServer } from "./server.js";
 import { runDemo } from "./demo.js";
 import { MOCK_SCENARIOS, type MockScenario } from "./mock.js";
@@ -78,7 +79,7 @@ async function main(): Promise<void> {
     process.stdout.on("error", () => resolve());
     server.server.onclose = resolve;
   });
-  await server.close().catch(() => undefined);
+  await Promise.allSettled([server.close(), closeBle()]);
   exit();
 }
 

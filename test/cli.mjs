@@ -111,13 +111,17 @@ async function startServer(t, connection, nodeOptions = []) {
     send({ id: ++id, method, params });
     return new Promise(resolve => waiting.set(id, resolve));
   };
-  const status = () => request("tools/call", { name: "connection_status", arguments: {} });
-  const left = async () => (await once(child, "close", { signal: AbortSignal.timeout(10000) }))[0];
+  const call = (name, args = {}) => request("tools/call", { name, arguments: args });
+  const soon = () => ({ signal: AbortSignal.timeout(10000) });
+  const logged = async text => { while (!stderr.includes(text)) await once(child.stderr, "data", soon()); };
+  const left = async () => (await once(child, "close", soon()))[0];
   const started = await request("initialize", { protocolVersion: "2024-11-05", capabilities: {}, clientInfo: { name: "cli-test", version: "0" } });
   assert.ok(started, `the server did not start: ${stderr}`);
   send({ method: "notifications/initialized" });
-  return { child, lines, send, status, left, stderr: () => stderr };
+  return { child, lines, send, call, logged, left, stderr: () => stderr };
 }
+
+const bluetooth = ["--import", new URL("./ble-library.mjs", import.meta.url).href];
 
 for (const [how, leave] of [
   ["closes stdin", ({ child }) => child.stdin.end()],
@@ -127,24 +131,30 @@ for (const [how, leave] of [
   // The SDK closes the connection itself.
   ["sends more than the SDK accepts", ({ child }) => child.stdin.write("x".repeat(11 * 1024 * 1024))],
 ]) {
-  test(`when the client ${how} during a call, the server leaves without finishing it`, async t => {
-    const adapter = net.createServer(socket => { // a WiFi adapter that never answers
-      socket.on("error", () => undefined);
-      socket.once("data", () => adapter.emit("asked"));
-    });
-    t.after(() => adapter.close());
-    await once(adapter.listen(0, "127.0.0.1"), "listening");
-    const server = await startServer(t, `tcp:127.0.0.1:${adapter.address().port}`);
-    void server.status(); // would wait 12 s for the adapter
-    await once(adapter, "asked", { signal: AbortSignal.timeout(10000) });
+  test(`when the client ${how} during a call, the server drops it, closes the adapter and leaves`, async t => {
+    const server = await startServer(t, "mock", bluetooth);
+    void server.call("use_adapter", { connection: "ble:000000000002" }); // would wait 12 s for an answer
+    await server.logged("fake 000000000002: connect\n");
     leave(server);
     assert.equal(await server.left(), 0);
+    assert.match(server.stderr(), /fake 000000000002: disconnect\n/);
   });
 }
 
+test("an open WiFi connection does not keep the server running without a client", async t => {
+  const adapter = net.createServer(socket => socket.on("error", () => undefined)).listen(0, "127.0.0.1");
+  t.after(() => adapter.close());
+  await once(adapter, "listening");
+  const server = await startServer(t, `tcp:127.0.0.1:${adapter.address().port}`);
+  void server.call("connection_status"); // this adapter never answers either
+  await once(adapter, "connection", { signal: AbortSignal.timeout(10000) });
+  server.child.stdin.end();
+  assert.equal(await server.left(), 0);
+});
+
 test("with the Bluetooth library, stdout carries MCP messages only, and the server closes the adapter and leaves", async t => {
-  const server = await startServer(t, `ble:${ID}`, ["--import", new URL("./ble-library.mjs", import.meta.url).href]);
-  assert.match(await server.status(), /ELM327 v2\.3/);
+  const server = await startServer(t, `ble:${ID}`, bluetooth);
+  assert.match(await server.call("connection_status"), /ELM327 v2\.3/);
   // A client that keeps stdin open is served for as long as it likes.
   await new Promise(resolve => setTimeout(resolve, 300));
   assert.equal(server.child.exitCode, null);
@@ -153,5 +163,5 @@ test("with the Bluetooth library, stdout carries MCP messages only, and the serv
   assert.equal(server.lines.length, 2);
   for (const line of server.lines) assert.equal(JSON.parse(line).jsonrpc, "2.0", line);
   assert.match(server.stderr(), /noble warning: adapter state unauthorized/);
-  assert.match(server.stderr(), /fake adapter: link closed/);
+  assert.match(server.stderr(), new RegExp(`fake ${ID}: disconnect\n`));
 });

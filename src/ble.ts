@@ -283,6 +283,14 @@ async function reserve(id: string, probe: boolean, signal: AbortSignal): Promise
   return use;
 }
 
+/** Connections and attempts of this process, also those of a search or a switch that is still running. */
+const opened = new Set<BleTransport>();
+
+/** For a process that ends: BlueZ would keep its links, and an adapter takes only one. */
+export async function closeBle(): Promise<void> {
+  await Promise.all([...opened].map(ble => ble.close()));
+}
+
 export class BleTransport extends StreamTransport {
   private link: BleLink | null = null;
   /** Gives up the current open(); aborted with the reason. */
@@ -305,6 +313,7 @@ export class BleTransport extends StreamTransport {
 
   async open(): Promise<void> {
     const gen = this.beginOpen();
+    opened.add(this);
     const attempt = (this.attempt = new AbortController());
     const timeoutMs = this.options.connectTimeoutMs ?? CONNECT_TIMEOUT_MS;
     const timer = setTimeout(() => attempt.abort(new Error(`Timed out after ${timeoutMs} ms connecting to the Bluetooth LE adapter. ${CONNECT_HELP}`)), timeoutMs);
@@ -404,11 +413,10 @@ export class BleTransport extends StreamTransport {
   }
 
   private async drop(): Promise<void> {
+    opened.delete(this);
     this.attempt.abort(new Error("Bluetooth LE adapter connection closed"));
-    const release = this.release;
-    this.release = null;
     this.link = null;
-    await release?.();
+    await this.release?.();
   }
 
   async close(): Promise<void> {
