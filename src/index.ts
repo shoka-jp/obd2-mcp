@@ -92,6 +92,7 @@ async function check(): Promise<void> {
   const kinds = ["USB", "Bluetooth", ...(wifi ? ["WiFi"] : []), ...(ble ? ["Bluetooth LE"] : [])];
   console.error(`Looking for the adapter (${kinds.slice(0, -1).join(", ")} and ${kinds[kinds.length - 1]})…`);
   const result = await findAdapters({ wifi, ble });
+  for (const note of result.notes ?? []) console.error(note);
   const found = result.found[0];
   if (!found) {
     console.log([

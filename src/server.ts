@@ -230,7 +230,7 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
 
   const fail = (err: unknown) => {
     const error = String(err instanceof Error ? err.message : err);
-    const hint = errorHint(error);
+    const hint = errorHint(error, session.elm.describe());
     return {
       content: [{ type: "text" as const, text: JSON.stringify({ error, ...(hint ? { hint } : {}) }) }],
       isError: true,
@@ -324,7 +324,7 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
     {
       title: "Find my OBD-II adapter",
       description:
-        "Find a USB, Bluetooth or WiFi ELM327 adapter automatically, so the user does not need to know a port name. Only ports that look like an adapter (a known USB-serial chip, or a Bluetooth serial port) are opened, briefly, to send the adapter's identification command (ATZ); nothing is sent to the vehicle. Takes a few seconds per port. A Bluetooth adapter must be paired in the operating system first, and the adapter must be plugged into the car with the ignition on. For a WiFi adapter, first have the user join the adapter's WiFi network, then call this with include_wifi true to also try the usual factory addresses; if it is not found, use use_adapter with the address in its manual. For an adapter that is Bluetooth LE only (often sold for iPhone; experimental), call this with include_ble true: it scans for nearby Bluetooth LE devices and contacts only those named like an adapter; it needs an extra package, and the error explains it when missing. If an adapter is found, ask the user before calling use_adapter with its connection value.",
+        "Find a USB, Bluetooth or WiFi ELM327 adapter automatically, so the user does not need to know a port name. Only ports that look like an adapter (a known USB-serial chip, or a Bluetooth serial port) are opened, briefly, to send the adapter's identification command (ATZ); nothing is sent to the vehicle. Takes a few seconds per port. A Bluetooth adapter must be paired in the operating system first, and the adapter must be plugged into the car with the ignition on. For a WiFi adapter, first have the user join the adapter's WiFi network, then call this with include_wifi true to also try the usual factory addresses; if it is not found, use use_adapter with the address in its manual. For an adapter that is Bluetooth LE only (often sold for iPhone; experimental), call this with include_ble true: it scans for nearby Bluetooth LE devices and contacts only those named like an adapter; it must not be paired, and it needs an extra package, which notes or the error explain when it is missing. If an adapter is found, ask the user before calling use_adapter with its connection value.",
       inputSchema: {
         include_wifi: z.boolean().optional().describe("Also try the usual WiFi adapter addresses (192.168.0.10:35000, 192.168.0.74:23). Only after the user has joined the adapter's WiFi network."),
         include_ble: z.boolean().optional().describe("Also scan for Bluetooth LE-only adapters nearby (experimental, needs the optional Bluetooth package). Only when the user has such an adapter or nothing else was found."),
@@ -336,12 +336,17 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
         const wifi = include_wifi === true;
         const ble = include_ble === true;
         const result = await (deps.findAdapters ?? (options => findAdapters(options)))({ wifi, ...(ble ? { ble } : {}) });
-        const first = result.found[0];
-        const next_step = first
-          ? `Found ${result.found.length} adapter(s). Ask the user, then call use_adapter with connection ${first.connection}${first.baud && first.baud !== 38400 ? ` and baud ${first.baud}` : ""}.`
-          : result.checked.length > 0
-            ? `No adapter answered. Check that it is plugged into the car, the ignition is ON, and (for Bluetooth) that it is paired and nearby${wifi ? "; for WiFi, that this computer is on the adapter's network and the address is in its manual" : ""}; then try again.`
-            : `No port looks like an OBD-II adapter. Plug in the USB adapter, or pair the Bluetooth adapter in the operating system settings, then try again. For a WiFi adapter, have the user join its WiFi network and call find_adapter with include_wifi true. A Bluetooth LE-only adapter (often sold for iPhone) never appears as a port on a computer: call find_adapter with include_ble true (experimental, needs an extra package; see docs/adapters.md).${ble ? " If skipped lists a Bluetooth LE device the user recognizes as the adapter, ask the user, then try it with use_adapter." : ""}`;
+        const inUse = result.found.find(r => r.status === "in_use");
+        const first = result.found.find(r => r.status === "elm327_found");
+        const failed = result.notes ? "A part of the search failed; notes gives the reason and what to do. " : "";
+        const bleStep = ble ? " A Bluetooth LE-only adapter must not be paired: keep it close to the computer and disconnect it from any phone app. If skipped lists a Bluetooth LE device the user recognizes as the adapter, ask the user, then try it with use_adapter." : "";
+        const next_step = inUse
+          ? `This session already uses ${inUse.connection}, so it was not checked again. If it stopped answering, call reconnect.${first ? ` To use ${first.connection} instead, ask the user, then call use_adapter.` : ""}`
+          : first
+            ? `Found ${result.found.length} adapter(s). Ask the user, then call use_adapter with connection ${first.connection}${first.baud && first.baud !== 38400 ? ` and baud ${first.baud}` : ""}.`
+            : result.checked.length > 0
+              ? `${failed}No adapter answered. Check that it is plugged into the car, the ignition is ON, and (for ${ble ? "classic " : ""}Bluetooth) that it is paired and nearby${wifi ? "; for WiFi, that this computer is on the adapter's network and the address is in its manual" : ""}; then try again.${bleStep}`
+              : `${failed}No port looks like an OBD-II adapter. Plug in the USB adapter, or pair the Bluetooth adapter in the operating system settings, then try again. For a WiFi adapter, have the user join its WiFi network and call find_adapter with include_wifi true.${bleStep || " A Bluetooth LE-only adapter (often sold for iPhone) never appears as a port on a computer: call find_adapter with include_ble true (experimental, needs an extra package; see docs/adapters.md)."}`;
         const payload = { ...result, current_connection: session.elm.describe(), next_step };
         return { content: [{ type: "text" as const, text: JSON.stringify(payload) }] };
       } catch (err) {
@@ -382,7 +387,7 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
       } catch (err) {
         await candidate.close().catch(() => undefined);
         const error = String(err instanceof Error ? err.message : err);
-        const hint = errorHint(error);
+        const hint = errorHint(error, candidate.describe());
         const payload = { error, ...(hint ? { hint } : {}), connected: false, current_connection: session.elm.describe(), note: "The previous connection is still in use." };
         return { content: [{ type: "text" as const, text: JSON.stringify(payload) }], isError: true };
       }

@@ -19,6 +19,8 @@ export const TROUBLESHOOTING = "https://github.com/shoka-jp/obd2-mcp/blob/main/d
 /** Used when the adapter did not answer and the error carries no hint of its own (for example a port that does not exist). */
 const NO_ADAPTER_NEXT_STEP =
   "Check the connection value with obd2-mcp --list-ports, or run obd2-mcp --check without --connection to look for the adapter.";
+const NO_BLE_ADAPTER_NEXT_STEP =
+  "Check that Bluetooth is on and the extra package is installed (docs/adapters.md), turn the ignition on, keep the adapter close to the computer and disconnect it from any phone app, or run obd2-mcp --check --ble to look for it.";
 
 export interface CheckTarget {
   transport: Transport;
@@ -30,14 +32,18 @@ export interface CheckTarget {
 
 type Step = { label: string; result: string; ms: number };
 
+/** Windows, network and POSIX paths and file: URLs. Folder names can contain spaces, so it rather removes too much than leave a part of the user's name. */
+const FILE_PATH = /(?:file:\/\/|\b[a-z]:[\\/]|\\\\|(?<![\w./])\/(?=[\w.@-]))(?:[^\n"'`<>|*?:]|'(?=\w))*/gi;
+
 /** Remove anything that could identify the computer, network or vehicle from an error text. */
 export function scrub(text: string): string {
   return text
     .replace(/(?:ble:)?\b[0-9a-f]{2}(?:[:-][0-9a-f]{2}){5}\b/gi, "<device>")
-    .replace(/ble:[0-9a-f-]+|\b[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}\b/gi, "<device>")
+    .replace(/ble:[0-9a-f-]+|\bperipheral [0-9a-f]{12,}|\b[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}\b/gi, "<device>")
     .replace(/\b(?:\d{1,3}\.){3}\d{1,3}(?::\d+)?\b/g, "<address>")
     .replace(/\[[0-9a-f:]+\](?::\d+)?/gi, "<address>")
     .replace(/(?:serial:)?(?:\/dev\/[\w.-]+|COM\d+)(?:@\d+)?/gi, "<port>")
+    .replace(FILE_PATH, "<path>")
     .replace(/\b[A-HJ-NPR-Z0-9]{17}\b/g, "<VIN>")
     .replace(/\s+/g, " ")
     .trim()
@@ -122,7 +128,7 @@ export async function runCheck(target: CheckTarget, now: () => number = () => Da
   const seconds = (ms: number) => `${(ms / 1000).toFixed(1)} s`;
   // A plain next step under the table. The hints are fixed texts (see hints.ts), so they carry no port name or address of this computer.
   const nextStep = !adapterAnswered
-    ? [`**The adapter did not answer, so the other steps could not run.** What to try: ${firstHint ?? NO_ADAPTER_NEXT_STEP} More: ${TROUBLESHOOTING}`, ""]
+    ? [`**The adapter did not answer, so the other steps could not run.** What to try: ${firstHint ?? (target.kind === "ble" ? NO_BLE_ADAPTER_NEXT_STEP : NO_ADAPTER_NEXT_STEP)} More: ${TROUBLESHOOTING}`, ""]
     : firstHint
       ? [`What to try for the first failed step: ${firstHint} More: ${TROUBLESHOOTING}`, ""]
       : [];

@@ -219,6 +219,25 @@ test('find_adapter passes include_ble and explains unrecognized devices', async 
   assert.match(data.next_step, /If skipped lists a Bluetooth LE device the user recognizes/);
 });
 
+test('find_adapter explains a Bluetooth LE search: skipped devices, no pairing, the adapter in use and failed parts', async t => {
+  let result;
+  const { call } = await session(t, { findAdapters: async () => ({ found: [], checked: [], skipped: [], ...result }) });
+  const next = async () => (await call('find_adapter', { include_ble: true })).data;
+  const silent = { connection: 'ble:000000000001', description: 'OBDII', reason: 'test', status: 'error', detail: 'Timed out' };
+  result = { checked: [silent], skipped: [{ connection: 'ble:000000000002', description: 'Unnamed Bluetooth LE device' }], notes: ['The "serialport" package is not installed'] };
+  let data = await next();
+  assert.match(data.next_step, /^A part of the search failed; notes gives the reason.*No adapter answered.*Bluetooth LE-only adapter must not be paired.*If skipped lists a Bluetooth LE device the user recognizes/);
+  assert.deepEqual(data.notes, result.notes);
+
+  const inUse = { connection: 'ble:d2e2f3010203', description: 'IOS-Vlink', reason: 'test', status: 'in_use' };
+  result = { found: [inUse], checked: [inUse] };
+  data = await next();
+  assert.match(data.next_step, /^This session already uses ble:d2e2f3010203, so it was not checked again\. If it stopped answering, call reconnect\.$/);
+  const usb = { connection: 'serial:COM5', description: null, reason: 'test', status: 'elm327_found', adapter: 'ELM327 v1.5', baud: 38400 };
+  result = { found: [usb, inUse], checked: [usb, inUse] };
+  assert.match((await next()).next_step, /already uses ble:d2e2f3010203.*To use serial:COM5 instead, ask the user, then call use_adapter\.$/);
+});
+
 test('use_adapter refuses a Bluetooth LE device name', async t => {
   const { call } = await session(t);
   const { response, data } = await call('use_adapter', { connection: 'ble:IOS-Vlink' });

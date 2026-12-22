@@ -15,6 +15,10 @@ const POWER_TIMEOUT_MS = 5000;
 const SCAN_TIMEOUT_MS = 12000;
 const CONNECT_TIMEOUT_MS = 25000;
 const CLOSE_TIMEOUT_MS = 2000;
+/** BlueZ itself waits 2 s before it drops a link, so a disconnect needs clearly more. */
+const DISCONNECT_TIMEOUT_MS = 6000;
+/** After this time a closed link counts as gone, even if the library never reports it. */
+const LINK_GONE_TIMEOUT_MS = 20000;
 /** Payload of the smallest BLE packet; longer commands are split. */
 const CHUNK_BYTES = 20;
 
@@ -36,6 +40,7 @@ export interface BlePeripheral {
   state: string;
   advertisement?: { localName?: string; serviceUuids?: string[] };
   on(event: "disconnect", listener: () => void): unknown;
+  once(event: "connect", listener: (error?: Error | null) => void): unknown;
   removeListener(event: "disconnect", listener: () => void): unknown;
   connectAsync(): Promise<void>;
   cancelConnect(): void;
@@ -43,6 +48,8 @@ export interface BlePeripheral {
   discoverAllServicesAndCharacteristicsAsync(): Promise<{ services: BleService[] }>;
 }
 export interface BleCentral {
+  /** For example "poweredOff", "unauthorized" or "unsupported". */
+  state?: string;
   waitForPoweredOnAsync(timeout?: number): Promise<void>;
   startScanningAsync(serviceUuids?: string[], allowDuplicates?: boolean): Promise<void>;
   stopScanningAsync(): Promise<void>;
@@ -52,6 +59,12 @@ export interface BleCentral {
 export type BleLoader = () => Promise<BleCentral>;
 
 const DOCS = "See docs/troubleshooting.md.";
+const CONNECT_HELP = `Keep it plugged in with the ignition on and close to the computer, disconnect it from any phone app, and try again. ${DOCS}`;
+
+/** A library error as part of a sentence. First line only: load errors go on with folder names of this computer. */
+function reason(err: unknown): string {
+  return (err instanceof Error ? err.message : String(err)).split("\n")[0].replace(/[\s.]+$/, "");
+}
 
 const loadNoble: BleLoader = async () => {
   // Not a literal, so TypeScript does not require the optional package.
@@ -71,7 +84,7 @@ export async function loadBle(load: BleLoader = loadNoble): Promise<BleCentral> 
           "The Claude Desktop extension cannot use it yet. See docs/adapters.md, or use a USB, classic Bluetooth or WiFi adapter."
       );
     }
-    throw new Error(`Could not start Bluetooth LE: ${error.message}. ${DOCS}`);
+    throw new Error(`Could not start Bluetooth LE: ${reason(error)}. ${DOCS}`);
   }
 }
 
@@ -128,8 +141,11 @@ export function selectBleLink(services: BleService[]): BleLink | undefined {
   return undefined;
 }
 
-/** Names common ELM327-compatible BLE adapters advertise. A matching name does not prove what the device is. */
-const ADAPTER_NAME = /obd|elm\s?327|v-?link|vgate|\bicar|veepeak|carista|viecar|vieplay|konnwei/i;
+/**
+ * Names common ELM327-compatible BLE adapters advertise, but not inside another
+ * word ("BobDesk", "TVLink"). A matching name does not prove what the device is.
+ */
+const ADAPTER_NAME = /(?<![a-z])(?:[ei]?obd|elm\s?327|v-?link|vgate|icar|veepeak|carista|viecar|vieplay|konnwei)/i;
 
 export interface BleDeviceSummary {
   /** Value for use_adapter, --connection or OBD2MCP_CONNECTION. */
@@ -137,12 +153,15 @@ export interface BleDeviceSummary {
   name: string | null;
   /** True when the advertised name looks like an OBD-II adapter. */
   likely: boolean;
+  /** The adapter this session is connected to; it must not be checked again. */
+  inUse?: true;
 }
 
 /**
  * Devices nearby that could be an adapter: the name looks like one, or the
  * device advertises one of the serial layouts above. Other people's phones,
- * watches and headphones are left out of the result.
+ * watches and headphones are left out of the result. The adapter in use comes
+ * first, also when it does not advertise while connected, as most do not.
  */
 export async function scanBleDevices(options: { load?: BleLoader; timeoutMs?: number } = {}): Promise<BleDeviceSummary[]> {
   const central = await poweredOn(options.load);
@@ -151,30 +170,54 @@ export async function scanBleDevices(options: { load?: BleLoader; timeoutMs?: nu
     seen.set(peripheral.id, peripheral);
     return false;
   });
+  const used = [...inUse.values()].flatMap(use => (use.device && !use.ending ? [{ ...use.device, inUse: true as const }] : []));
   const devices: BleDeviceSummary[] = [];
-  for (const { id, advertisement } of seen.values()) {
-    const name = advertisement?.localName?.replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, 60) || null;
-    const likely = name !== null && ADAPTER_NAME.test(name);
-    const known = (advertisement?.serviceUuids ?? []).some(uuid => PROFILES.some(p => p.service === shortUuid(uuid)));
-    if (likely || known) devices.push({ connection: `ble:${parseBleId(id) ?? id}`, name, likely });
+  for (const peripheral of seen.values()) {
+    const device = summary(peripheral);
+    const known = (peripheral.advertisement?.serviceUuids ?? []).some(uuid => PROFILES.some(p => p.service === shortUuid(uuid)));
+    if ((device.likely || known) && !used.some(u => u.connection === device.connection)) devices.push(device);
   }
-  return devices.sort((a, b) => Number(b.likely) - Number(a.likely) || (a.name ?? "~").localeCompare(b.name ?? "~", "en"));
+  return [...used, ...devices.sort((a, b) => Number(b.likely) - Number(a.likely) || (a.name ?? "~").localeCompare(b.name ?? "~", "en"))];
 }
+
+function summary({ id, advertisement }: BlePeripheral): BleDeviceSummary {
+  const name = advertisement?.localName?.replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, 60) || null;
+  return { connection: `ble:${parseBleId(id) ?? id}`, name, likely: name !== null && ADAPTER_NAME.test(name) };
+}
+
+/** The library starts once per process: when that fails, later calls only time out, so the reason is kept. */
+const startErrors = new WeakMap<BleCentral, string>();
 
 async function poweredOn(load?: BleLoader): Promise<BleCentral> {
   const central = await loadBle(load);
   try {
     await central.waitForPoweredOnAsync(POWER_TIMEOUT_MS);
-  } catch {
-    throw new Error(`Bluetooth is off, missing, or this program is not allowed to use it. Turn Bluetooth on and check the system's Bluetooth permission. ${DOCS}`);
+  } catch (err) {
+    if (!/^Timeout/.test(reason(err))) startErrors.set(central, reason(err));
+    const text = startErrors.get(central) ?? central.state ?? reason(err);
+    if (text.includes("dbus-next")) {
+      // Not the library's own advice: "npm install dbus-next" alone removes a library that was installed with --no-save.
+      throw new Error(`Bluetooth LE with NOBLE_BINDINGS=dbus also needs the "dbus-next" package. Install both packages with the one command in docs/adapters.md, then restart the server.`);
+    }
+    throw new Error(`Bluetooth is off, missing, or this program is not allowed to use it (${text}). Turn Bluetooth on, check the system's Bluetooth permission, and restart the server if that does not help. ${DOCS}`);
   }
   return central;
 }
 
-/** Scan until `accept` returns true or the time is up. Always stops scanning. */
-async function scan(central: BleCentral, timeoutMs: number, accept: (peripheral: BlePeripheral) => boolean): Promise<BlePeripheral | undefined> {
+/** The library has one scan for the whole process, and stopping it ends it for everybody. So scans take turns. */
+let scans: Promise<unknown> = Promise.resolve();
+
+function scan(central: BleCentral, timeoutMs: number, accept: (peripheral: BlePeripheral) => boolean, signal?: AbortSignal): Promise<BlePeripheral | undefined> {
+  const turn = scans.then(() => (signal?.aborted ? undefined : scanNow(central, timeoutMs, accept, signal)));
+  scans = turn.catch(() => undefined);
+  return turn;
+}
+
+/** Scan until `accept` returns true, the time is up or the signal is aborted. Always stops scanning. */
+async function scanNow(central: BleCentral, timeoutMs: number, accept: (peripheral: BlePeripheral) => boolean, signal?: AbortSignal): Promise<BlePeripheral | undefined> {
   let onDiscover: ((peripheral: BlePeripheral) => void) | undefined;
   let timer: NodeJS.Timeout | undefined;
+  let started: Promise<void> = Promise.resolve();
   try {
     const result = new Promise<BlePeripheral | undefined>(resolve => {
       onDiscover = peripheral => {
@@ -182,15 +225,19 @@ async function scan(central: BleCentral, timeoutMs: number, accept: (peripheral:
       };
       central.on("discover", onDiscover);
       timer = setTimeout(() => resolve(undefined), timeoutMs);
+      signal?.addEventListener("abort", () => resolve(undefined), { once: true });
     });
     // Racing the start against the timer keeps a stuck Bluetooth stack from blocking the call.
-    const started = central.startScanningAsync([], false);
+    started = central.startScanningAsync([], false);
     started.catch(() => undefined); // still reported by the race below when it comes first
     await Promise.race([started, result]);
     return await result;
+  } catch (err) {
+    throw new Error(`Could not search for Bluetooth LE devices: ${reason(err)}. Check that Bluetooth is on and try again. ${DOCS}`);
   } finally {
     clearTimeout(timer);
     if (onDiscover) central.removeListener("discover", onDiscover);
+    await limit(started); // with BlueZ the library ignores a stop while the scan is still starting
     await limit(central.stopScanningAsync());
   }
 }
@@ -202,15 +249,50 @@ async function limit(promise: Promise<unknown>, ms = CLOSE_TIMEOUT_MS): Promise<
   clearTimeout(timer);
 }
 
+interface Use {
+  /** Set while the adapter is connected. */
+  device?: BleDeviceSummary;
+  /** Ends soon: a check by find_adapter, or a link being closed. Others wait for it instead of failing. */
+  ending: boolean;
+  /** Resolves when the link is gone and end() was called. */
+  over: Promise<void>;
+  end(): void;
+}
+
+/**
+ * Adapters in use, by ID. The library shares one object per adapter in the
+ * whole process: a second connection to it fails, and disconnecting it there
+ * would cut off the first one. So an adapter has one use at a time.
+ */
+const inUse = new Map<string, Use>();
+export const BLE_IN_USE = "This session already uses this Bluetooth LE adapter, so it was left as it is.";
+
+async function reserve(id: string, probe: boolean, signal: AbortSignal): Promise<Use> {
+  for (let other = inUse.get(id); other; other = inUse.get(id)) {
+    if (!other.ending) throw new Error(BLE_IN_USE);
+    await other.over;
+  }
+  signal.throwIfAborted();
+  let resolve = () => {};
+  const over = new Promise<void>(r => { resolve = r; });
+  const use: Use = { ending: probe, over, end: () => { inUse.delete(id); resolve(); } };
+  signal.addEventListener("abort", () => { use.ending = true; }, { once: true });
+  inUse.set(id, use);
+  return use;
+}
+
 export class BleTransport extends StreamTransport {
   private link: BleLink | null = null;
+  /** Gives up the current open(); aborted with the reason. */
+  private attempt = new AbortController();
   /** Undoes the current connection: listeners first, then the Bluetooth link. */
   private release: (() => Promise<void>) | null = null;
   private writing: Promise<void> = Promise.resolve();
 
   constructor(
     private id: string,
-    private options: { load?: BleLoader; scanTimeoutMs?: number; connectTimeoutMs?: number } = {}
+    /** `probe`: a short check that others wait for instead of failing. */
+    private options: { load?: BleLoader; scanTimeoutMs?: number; connectTimeoutMs?: number; probe?: boolean } = {}
   ) {
     super();
   }
@@ -221,18 +303,18 @@ export class BleTransport extends StreamTransport {
 
   async open(): Promise<void> {
     const gen = this.beginOpen();
+    void this.drop(); // an earlier link of this transport; connect() waits until it is gone
+    const attempt = (this.attempt = new AbortController());
     const timeoutMs = this.options.connectTimeoutMs ?? CONNECT_TIMEOUT_MS;
-    let timer: NodeJS.Timeout | undefined;
-    const deadline = new Promise<never>((_, reject) => {
-      timer = setTimeout(() => reject(new Error(`Timed out after ${timeoutMs} ms connecting to the Bluetooth LE adapter. Keep it plugged in and close to the computer, and disconnect it from any phone app. ${DOCS}`)), timeoutMs);
-    });
+    const timer = setTimeout(() => attempt.abort(new Error(`Timed out after ${timeoutMs} ms connecting to the Bluetooth LE adapter. ${CONNECT_HELP}`)), timeoutMs);
+    const givenUp = new Promise<never>((_, reject) => attempt.signal.addEventListener("abort", () => reject(attempt.signal.reason), { once: true }));
     try {
-      await Promise.race([this.connect(gen), deadline]);
+      await Promise.race([this.connect(gen, attempt.signal), givenUp]);
     } catch (err) {
       const error = err instanceof Error ? err : new Error(String(err));
       if (this.generation === gen) {
         this.fail(error, gen);
-        this.generation++; // a connection that still completes later is stale and closes itself
+        this.generation++; // events of this attempt that still arrive are stale
         await this.drop();
       }
       throw error;
@@ -241,47 +323,69 @@ export class BleTransport extends StreamTransport {
     }
   }
 
-  private async connect(gen: number): Promise<void> {
-    const check = () => {
-      if (this.generation !== gen) throw new Error("Bluetooth LE adapter connection closed");
-    };
+  private async connect(gen: number, signal: AbortSignal): Promise<void> {
     const central = await poweredOn(this.options.load);
-    check();
-    const peripheral = await scan(central, this.options.scanTimeoutMs ?? SCAN_TIMEOUT_MS, p => this.generation !== gen || parseBleId(p.id) === this.id);
-    check();
-    if (!peripheral) {
-      throw new Error(`The Bluetooth LE adapter was not found nearby. Check that it is plugged in with the ignition on, close to the computer, and not connected to a phone app. ${DOCS}`);
-    }
-
+    // Before the scan: with BlueZ, a scan during a disconnect makes the library take the dying link for a working one.
+    const use = await reserve(this.id, this.options.probe === true, signal);
+    let peripheral: BlePeripheral | undefined;
     let notify: BleCharacteristic | undefined;
     const onData = (data: Uint8Array) => this.onData(Buffer.from(data).toString("latin1"), gen);
-    const onDisconnect = () => this.fail(new Error("Bluetooth LE adapter connection closed"), gen);
-    const release = async () => {
-      peripheral.removeListener("disconnect", onDisconnect);
-      notify?.removeListener("data", onData);
-      if (peripheral.state === "connecting") peripheral.cancelConnect();
-      else if (peripheral.state !== "disconnected" && peripheral.state !== "error") await limit(peripheral.disconnectAsync());
+    const onDisconnect = () => {
+      this.fail(new Error("Bluetooth LE adapter connection closed"), gen);
+      void release();
     };
+    let released: Promise<void> | undefined;
+    const release = () => (released ??= (async () => {
+      use.ending = true;
+      notify?.removeListener("data", onData);
+      peripheral?.removeListener("disconnect", onDisconnect);
+      const gone = limit(peripheral ? this.endLink(peripheral) : Promise.resolve(), LINK_GONE_TIMEOUT_MS).then(use.end);
+      await limit(gone, DISCONNECT_TIMEOUT_MS);
+    })());
     this.release = release;
-    peripheral.on("disconnect", onDisconnect);
+    // Library errors such as "Disconnected unknown" get a next step, and an attempt that was given up goes no further.
+    const step = async <T>(call: Promise<T>): Promise<T> => {
+      const result = await call.catch(err => {
+        throw new Error(`Could not connect to the Bluetooth LE adapter: ${reason(err)}. ${CONNECT_HELP}`);
+      });
+      signal.throwIfAborted();
+      return result;
+    };
+
     try {
-      await peripheral.connectAsync();
-      check();
-      const { services } = await peripheral.discoverAllServicesAndCharacteristicsAsync();
-      check();
+      peripheral = await scan(central, this.options.scanTimeoutMs ?? SCAN_TIMEOUT_MS, p => parseBleId(p.id) === this.id, signal);
+      signal.throwIfAborted();
+      if (!peripheral) {
+        throw new Error(`The Bluetooth LE adapter was not found nearby. Check that it is plugged in with the ignition on, close to the computer, and not connected to a phone app. ${DOCS}`);
+      }
+      await step(peripheral.connectAsync());
+      peripheral.on("disconnect", onDisconnect);
+      const { services } = await step(peripheral.discoverAllServicesAndCharacteristicsAsync());
       const link = selectBleLink(services);
-      if (!link) throw new Error(`This Bluetooth LE device does not offer a serial layout obd2-mcp knows, so nothing was sent to it. ${DOCS}`);
+      if (!link) {
+        const uuids = services.map(service => shortUuid(service.uuid)).join(", ") || "none";
+        throw new Error(`No known serial layout on this Bluetooth LE device (services: ${uuids}), so nothing was sent to it. If it is an ELM327 adapter, please report its name and these services. ${DOCS}`);
+      }
       notify = link.notify;
       notify.on("data", onData);
-      await notify.subscribeAsync();
-      check();
+      await step(notify.subscribeAsync());
+      use.device = summary(peripheral);
       this.link = link;
       this.writing = Promise.resolve();
     } catch (err) {
-      // After close() or a timeout nobody else knows about this link any more.
-      if (this.generation !== gen) await release();
+      await release();
       throw err;
     }
+  }
+
+  /** End a link, or the attempt to make one, and wait until the library reports that it is gone. */
+  private async endLink(peripheral: BlePeripheral): Promise<void> {
+    if (peripheral.state === "connecting") peripheral.cancelConnect();
+    // The system can complete an attempt although it was given up, and nobody else would close that link.
+    peripheral.once("connect", error => {
+      if (!error && !inUse.has(this.id)) void limit(peripheral.disconnectAsync());
+    });
+    if (peripheral.state !== "disconnected" && peripheral.state !== "error") await peripheral.disconnectAsync();
   }
 
   protected write(data: string): void {
@@ -294,10 +398,11 @@ export class BleTransport extends StreamTransport {
       for (let i = 0; i < bytes.length && this.generation === gen; i += CHUNK_BYTES) {
         await link.write.writeAsync(bytes.subarray(i, i + CHUNK_BYTES), link.withoutResponse);
       }
-    }).catch(err => this.fail(err instanceof Error ? err : new Error(String(err)), gen));
+    }).catch(err => this.fail(new Error(`Bluetooth LE adapter did not accept the data: ${reason(err)}`), gen));
   }
 
   private async drop(): Promise<void> {
+    this.attempt.abort(new Error("Bluetooth LE adapter connection closed"));
     const release = this.release;
     this.release = null;
     this.link = null;

@@ -1,4 +1,4 @@
-import { BleTransport, scanBleDevices, type BleDeviceSummary } from "./ble.js";
+import { BLE_IN_USE, BleTransport, scanBleDevices, type BleDeviceSummary } from "./ble.js";
 import { listSerialPorts, type SerialPortSummary } from "./ports.js";
 import { SerialTransport, TcpTransport } from "./transport.js";
 import type { Transport } from "./transport.js";
@@ -12,7 +12,8 @@ import type { Transport } from "./transport.js";
  * usual WiFi addresses, and nearby Bluetooth LE devices named like an adapter.
  */
 
-export type ProbeStatus = "elm327_found" | "no_answer" | "not_elm327" | "error";
+/** in_use: the adapter this session is already connected to; it is reported but not contacted. */
+export type ProbeStatus = "elm327_found" | "in_use" | "no_answer" | "not_elm327" | "error";
 
 export interface ProbeResult {
   connection: string;
@@ -30,6 +31,8 @@ export interface FindAdapterResult {
   checked: ProbeResult[];
   /** Ports that do not look like an adapter and were not opened. */
   skipped: Array<{ connection: string; description: string | null }>;
+  /** Why a part of the search failed, for example because Bluetooth is off. */
+  notes?: string[];
 }
 
 export interface DiscoverDeps {
@@ -60,6 +63,11 @@ export const WIFI_ADDRESSES = [
   { host: "192.168.0.10", port: 35000 },
   { host: "192.168.0.74", port: 23 },
 ];
+
+/** Limits for checking one Bluetooth LE device, which was seen a moment ago; connecting to a chosen one may take longer. */
+export const BLE_PROBE = { probe: true, scanTimeoutMs: 6000, connectTimeoutMs: 12000 };
+/** No further Bluetooth LE device is checked after this time: one check can take 22 s, and MCP clients usually give up after 60 s. */
+const BLE_LAST_START_MS = 33000;
 
 const IDENTITY = /ELM\s?327[^\r\n>]*|OBDLink[^\r\n>]*|STN\d{4}[^\r\n>]*|v-?Link[^\r\n>]*/i;
 const NOT_AN_ADAPTER = /incoming|debug-console|wlan-debug|modem|^\/dev\/ttyS\d+$/i;
@@ -109,6 +117,7 @@ async function probe(name: string, transport: Transport, timeoutMs: number, open
     return identity ? { status: "elm327_found" as const, adapter: identity } : { status: "not_elm327" as const, detail: reply.trim().slice(0, 80) };
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
+    if (message === BLE_IN_USE) return { status: "in_use" as const }; // the session began to connect to it during the search
     return /Timeout waiting/.test(message) ? { status: "no_answer" as const } : { status: "error" as const, detail: message.slice(0, 200) };
   } finally {
     await transport.close().catch(() => undefined);
@@ -120,7 +129,14 @@ export async function findAdapters(deps: DiscoverDeps = {}): Promise<FindAdapter
   const open = deps.open ?? ((path: string, baud: number) => new SerialTransport(path, baud));
   const baud = deps.baud ?? 38400;
   const timeoutMs = deps.timeoutMs ?? 4000;
-  const { candidates, skipped } = adapterCandidates(await list());
+  const started = Date.now();
+  // One part of the search that fails must not discard what the others find.
+  const notes: string[] = [];
+  const attempt = <T>(search: Promise<T[]>) => search.catch((err): T[] => {
+    notes.push(err instanceof Error ? err.message : String(err));
+    return [];
+  });
+  const { candidates, skipped } = adapterCandidates(await attempt(list()));
   const checked: ProbeResult[] = [];
   for (const { port, reason, usb } of candidates) {
     // Bluetooth serial ports ignore the baud rate, so one attempt is enough.
@@ -146,20 +162,32 @@ export async function findAdapters(deps: DiscoverDeps = {}): Promise<FindAdapter
   }
   const skippedBle: FindAdapterResult["skipped"] = [];
   if (deps.ble) {
-    const openBle = deps.openBle ?? ((id: string) => new BleTransport(id));
-    for (const device of await (deps.scanBle ?? (() => scanBleDevices()))()) {
-      // Only a device named like an adapter is contacted; the user can still choose another one.
-      if (!device.likely) {
-        skippedBle.push({ connection: device.connection, description: device.name ?? "Unnamed Bluetooth LE device" });
+    const openBle = deps.openBle ?? ((id: string) => new BleTransport(id, BLE_PROBE));
+    for (const device of await attempt((deps.scanBle ?? (() => scanBleDevices()))())) {
+      if (device.inUse) {
+        checked.push({ connection: device.connection, description: device.name, reason: "Bluetooth LE adapter this session uses, so it was not contacted", status: "in_use" });
         continue;
       }
-      const outcome = await probe(device.connection, openBle(device.connection.slice("ble:".length)), timeoutMs, 30000);
+      const description = device.name ?? "Unnamed Bluetooth LE device";
+      // Only a device named like an adapter is contacted; the user can still choose another one.
+      if (!device.likely) {
+        skippedBle.push({ connection: device.connection, description });
+        continue;
+      }
+      if (Date.now() - started > BLE_LAST_START_MS) {
+        skippedBle.push({ connection: device.connection, description: `${description} (not checked, the search took too long)` });
+        continue;
+      }
+      const outcome = await probe(device.connection, openBle(device.connection.slice("ble:".length)), timeoutMs, 20000);
       checked.push({ connection: device.connection, description: device.name, reason: "Bluetooth LE device named like an OBD-II adapter", ...outcome });
     }
   }
+  // Nothing could be searched at all: that is an error, not an empty result.
+  if (!deps.wifi && notes.length === (deps.ble ? 2 : 1)) throw new Error(notes.join(" "));
   return {
-    found: checked.filter(result => result.status === "elm327_found"),
+    found: checked.filter(result => result.status === "elm327_found" || result.status === "in_use"),
     checked,
     skipped: [...skipped.map(port => ({ connection: port.connection, description: port.description })), ...skippedBle],
+    ...(notes.length ? { notes } : {}),
   };
 }
