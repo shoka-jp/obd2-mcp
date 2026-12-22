@@ -29,7 +29,7 @@ const GUIDES = [
     uri: "obd2://guide/adapters",
     file: "adapters.md",
     title: "Choosing and plugging in an adapter",
-    description: "Which ELM327 adapters work on a computer (USB, classic Bluetooth, WiFi; not Bluetooth LE only), where the OBD-II port is, and unplugging it afterwards. English and Japanese.",
+    description: "Which ELM327 adapters work on a computer (USB, classic Bluetooth, WiFi; Bluetooth LE only is experimental), where the OBD-II port is, and unplugging it afterwards. English and Japanese.",
   },
   {
     name: "troubleshooting-guide",

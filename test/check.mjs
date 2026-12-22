@@ -12,6 +12,8 @@ test('scrub removes addresses, ports and VIN-like text', () => {
   assert.equal(scrub('Could not open serial:/dev/ttyUSB0@38400: busy'), 'Could not open <port>: busy');
   assert.equal(scrub('COM7 timed out'), '<port> timed out');
   assert.equal(scrub('VIN 1HGFC2F56GA000042 read'), 'VIN <VIN> read');
+  assert.equal(scrub('Opening ble:d2e2f3010203 took too long'), 'Opening <device> took too long');
+  assert.equal(scrub('ble:D2:E2:F3:01:02:03 and e7810a71-73ae-499d-8c15-faa9aef0c3f2'), '<device> and <device>');
   assert.ok(scrub('x'.repeat(500)).length <= 160);
 });
 
@@ -90,5 +92,6 @@ test('the --check command', () => {
   assert.match(ok.stderr, /read-only; no VIN, no clearing/);
   assert.match(run(['--check', '--demo']).stderr, /--check cannot be combined with --demo/);
   assert.match(run(['--wifi']).stderr, /--wifi requires --check/);
+  assert.match(run(['--ble']).stderr, /--ble requires --check/);
   assert.match(run(['--help']).stdout, /obd2-mcp --check \[--connection <spec>\] \[--wifi\]/);
 });

@@ -33,9 +33,12 @@ async function main(): Promise<void> {
     const others = ["--demo", "--summary", "--lang", "--scenario"].filter(flag => process.argv.includes(flag));
     if (others.length) throw new Error(`--check cannot be combined with ${others.join(", ")}`);
     await check();
+    // The Bluetooth library keeps the process running after the adapter is closed.
+    if (process.argv.includes("--ble") || connectionIsBle()) process.stdout.write("", () => process.exit());
     return;
   }
   if (process.argv.includes("--wifi")) throw new Error("--wifi requires --check");
+  if (process.argv.includes("--ble")) throw new Error("--ble requires --check");
   const langIndex = process.argv.indexOf("--lang");
   let lang: "en" | "ja" = "en";
   if (langIndex !== -1) {
@@ -68,6 +71,12 @@ async function main(): Promise<void> {
   console.error(`obd2-mcp ready — connection: ${transport.describe()}`);
 }
 
+function connectionIsBle(): boolean {
+  const index = process.argv.indexOf("--connection");
+  const spec = index !== -1 ? process.argv[index + 1] : process.env.OBD2MCP_CONNECTION?.trim();
+  return spec?.startsWith("ble:") ?? false;
+}
+
 /** obd2-mcp --check: use the given connection, or find the adapter, then run the read-only check. */
 async function check(): Promise<void> {
   const given = process.argv.includes("--connection") || (process.env.OBD2MCP_CONNECTION?.trim() ?? "") !== "";
@@ -79,14 +88,17 @@ async function check(): Promise<void> {
     return;
   }
   const wifi = process.argv.includes("--wifi");
-  console.error(`Looking for the adapter${wifi ? " (USB, Bluetooth and WiFi)" : " (USB and Bluetooth)"}…`);
-  const result = await findAdapters({ wifi });
+  const ble = process.argv.includes("--ble");
+  const kinds = ["USB", "Bluetooth", ...(wifi ? ["WiFi"] : []), ...(ble ? ["Bluetooth LE"] : [])];
+  console.error(`Looking for the adapter (${kinds.slice(0, -1).join(", ")} and ${kinds[kinds.length - 1]})…`);
+  const result = await findAdapters({ wifi, ble });
   const found = result.found[0];
   if (!found) {
     console.log([
       "No adapter answered.",
       "- Plug the adapter into the car and turn the ignition on.",
       "- Bluetooth: pair it in the operating system settings first. WiFi: join its network and add --wifi.",
+      "- Bluetooth LE only (often sold for iPhone): add --ble (experimental; needs an extra package, see docs/adapters.md).",
       "- Or give the connection: obd2-mcp --check --connection serial:COM3 (see obd2-mcp --list-ports).",
     ].join("\n"));
     process.exitCode = 1;

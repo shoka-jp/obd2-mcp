@@ -20,7 +20,7 @@ AI アシスタントが OBD-II ポート経由で車のデータを読めるよ
 ### What obd2-mcp does not do
 
 - **It has not been verified on a real vehicle or adapter by the project yet.** Tests run against the mock vehicle. Reports from users are collected in [reported setups](./compatibility.md).
-- **No Bluetooth LE-only adapters.** They do not appear as a serial port on a computer.
+- **No tested support for Bluetooth LE-only adapters.** The `main` branch has an [experimental connection](./adapters.md#bluetooth-le-only-adapters-experimental) that needs an extra package and has not been tried with a real adapter; the released versions cannot use them.
 - **No manufacturer-specific or UDS diagnostics.** It reads the standard, emissions-related OBD-II services only, so it does not read ABS, airbag or body-module codes.
 - **No bundled trouble-code meanings.** For each code it tells the system, whether SAE or the manufacturer defines it and, for well-known SAE ranges, the area the range covers; the explanation comes from the AI assistant, for example with [automotive-ai-skills](https://github.com/shoka-jp/automotive-ai-skills).
 
@@ -86,7 +86,7 @@ obd2-mcp has a different shape. It is free and open source, runs on a computer, 
 - **You have a CAN interface instead of an ELM327 adapter, or work with heavy-duty J1939 or recorded CAN logs:** obd2-mcp does not cover that; look at Peykan, or at canbus-mcp if you are reverse engineering an unknown bus with a PCAN-USB interface.
 - **You work only in Claude Code and want each vehicle's readings kept as JSON files in a repository:** look at the obd-diagnostics plugin, and at what its README says has been tested.
 - **You want one program that reads the car and asks the model itself, without an MCP client, and you have an API key:** look at open-mechanic, and at what its README says is available now.
-- **Your adapter is Bluetooth LE only:** obd2-mcp cannot use it; look at a project that connects over BLE.
+- **Your adapter is Bluetooth LE only:** obd2-mcp's support is experimental and untested with real adapters; look at a project that already connects over BLE.
 - **You already read your car with a phone app and want the same readings in your AI client:** check whether that app has its own MCP server, as AI ELM and VehicleAI describe, and what it costs.
 - **You want to read codes with a phone alone, without a computer:** obd2-mcp does not do that; look at a phone app, and check its price, what it was tested with and its privacy policy.
 - **You need UDS or manufacturer-specific data:** obd2-mcp does not provide it; look at a project that describes that support, and check what it has verified.
@@ -112,7 +112,7 @@ Is something here wrong or out of date? Please [open an issue](https://github.co
 ### obd2-mcp にできないこと
 
 - **プロジェクトとして実車・実アダプタでの検証はまだできていません。** テストは模擬車両に対して行っています。利用者からの報告は[報告された構成](./compatibility.md)にまとめています。
-- **Bluetooth LE 専用のアダプタは使えません。** パソコンでシリアルポートとして見えないためです。
+- **Bluetooth LE 専用のアダプタは、動作を確認できていません。** `main` ブランチに[実験的な接続機能](./adapters.md#bluetooth-le専用アダプタ実験的)がありますが、追加パッケージが必要で、実際のアダプタでは未検証です。リリース版では使えません。
 - **メーカー固有の診断や UDS には対応していません。** 排ガス関連の標準 OBD-II サービスだけを読むので、ABS・エアバッグ・ボディ系モジュールのコードは読めません。
 - **故障コードの意味は内蔵していません。** コードごとに、どの系統か、SAE とメーカーのどちらが意味を定めているか、SAE のよく知られた範囲ではその範囲が属する分野を返します。説明は AI アシスタントが行います（[automotive-ai-skills](https://github.com/shoka-jp/automotive-ai-skills) と組み合わせるなど）。
 
@@ -178,7 +178,7 @@ obd2-mcp は形が違います。無料のオープンソースで、パソコ�
 - **ELM327 アダプタではなく CAN インターフェースを使う、または大型車の J1939 や記録済みの CAN ログを扱いたい:** obd2-mcp の対象外です。Peykan を見てください。PCAN-USB インターフェースで未知のバスを解析したい場合は canbus-mcp もあります。
 - **Claude Code だけで作業していて、車ごとの読み取り結果を JSON ファイルとしてリポジトリに残したい:** obd-diagnostics プラグインを見て、README で何が確認済みとされているかを確かめてください。
 - **MCP クライアントを使わず、車を読んでモデルに問い合わせるところまで 1 つのプログラムで済ませたい（API キーは持っている）:** open-mechanic を見て、README で現在使えるとされている範囲を確かめてください。
-- **アダプタが Bluetooth LE 専用:** obd2-mcp では使えません。BLE で接続するプロジェクトを見てください。
+- **アダプタが Bluetooth LE 専用:** obd2-mcp の対応は実験的で、実際のアダプタでは未検証です。すでに BLE で接続できるプロジェクトを見てください。
 - **すでにスマホアプリで車を読んでいて、同じ内容を AI クライアントでも使いたい:** そのアプリに専用の MCP サーバーがあるか（AI ELM や VehicleAI はそう説明しています）と、料金を確認してください。
 - **パソコンを使わず、スマホだけでコードを読みたい:** obd2-mcp の対象外です。スマホアプリを見て、料金、確認済みの車種・アダプタ、プライバシーポリシーを確認してください。
 - **UDS やメーカー固有のデータが必要:** obd2-mcp にはありません。その対応を説明しているプロジェクトを見て、何が検証済みかを確認してください。

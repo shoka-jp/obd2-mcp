@@ -1,3 +1,4 @@
+import { BleTransport, scanBleDevices, type BleDeviceSummary } from "./ble.js";
 import { listSerialPorts, type SerialPortSummary } from "./ports.js";
 import { SerialTransport, TcpTransport } from "./transport.js";
 import type { Transport } from "./transport.js";
@@ -7,7 +8,8 @@ import type { Transport } from "./transport.js";
  * using obd2-mcp do not know what "COM5" or "/dev/cu.OBDII" means; this checks
  * only ports that look like an OBD-II adapter (a known USB-serial chip, or a
  * Bluetooth serial port), opens each briefly and asks the adapter to identify
- * itself with ATZ. Nothing is sent to the vehicle.
+ * itself with ATZ. Nothing is sent to the vehicle. On request it also tries the
+ * usual WiFi addresses, and nearby Bluetooth LE devices named like an adapter.
  */
 
 export type ProbeStatus = "elm327_found" | "no_answer" | "not_elm327" | "error";
@@ -42,6 +44,12 @@ export interface DiscoverDeps {
   wifi?: boolean;
   /** WiFi addresses to try; defaults to WIFI_ADDRESSES. */
   wifiAddresses?: Array<{ host: string; port: number }>;
+  /** Also look for Bluetooth LE adapters nearby (needs the optional Bluetooth package). */
+  ble?: boolean;
+  /** Lists nearby Bluetooth LE devices; tests replace it. */
+  scanBle?: () => Promise<BleDeviceSummary[]>;
+  /** Creates the transport for one Bluetooth LE device; tests replace it. */
+  openBle?: (id: string) => Transport;
 }
 
 /**
@@ -136,9 +144,22 @@ export async function findAdapters(deps: DiscoverDeps = {}): Promise<FindAdapter
       checked.push({ connection, description: "Common WiFi adapter address", reason: "WiFi adapter factory address", ...outcome, status });
     }
   }
+  const skippedBle: FindAdapterResult["skipped"] = [];
+  if (deps.ble) {
+    const openBle = deps.openBle ?? ((id: string) => new BleTransport(id));
+    for (const device of await (deps.scanBle ?? (() => scanBleDevices()))()) {
+      // Only a device named like an adapter is contacted; the user can still choose another one.
+      if (!device.likely) {
+        skippedBle.push({ connection: device.connection, description: device.name ?? "Unnamed Bluetooth LE device" });
+        continue;
+      }
+      const outcome = await probe(device.connection, openBle(device.connection.slice("ble:".length)), timeoutMs, 30000);
+      checked.push({ connection: device.connection, description: device.name, reason: "Bluetooth LE device named like an OBD-II adapter", ...outcome });
+    }
+  }
   return {
     found: checked.filter(result => result.status === "elm327_found"),
     checked,
-    skipped: skipped.map(port => ({ connection: port.connection, description: port.description })),
+    skipped: [...skipped.map(port => ({ connection: port.connection, description: port.description })), ...skippedBle],
   };
 }

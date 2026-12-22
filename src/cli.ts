@@ -2,7 +2,7 @@ import { MOCK_SCENARIOS } from "./mock.js";
 import { VERSION } from "./version.js";
 
 const VALUE_OPTIONS = new Set(["--connection", "--lang", "--scenario"]);
-const FLAGS = new Set(["--demo", "--summary", "--list-ports", "--check", "--wifi", "--help", "-h", "--version", "-v"]);
+const FLAGS = new Set(["--demo", "--summary", "--list-ports", "--check", "--wifi", "--ble", "--help", "-h", "--version", "-v"]);
 
 /**
  * Arguments this CLI does not recognize. Previously a typo such as --list-port
@@ -39,16 +39,18 @@ Usage:
   obd2-mcp --demo [--scenario <name>] [--summary [--lang en|ja]]
                                               Run the simulated vehicle demo and exit
   obd2-mcp --list-ports                       List serial ports with their connection values
-  obd2-mcp --check [--connection <spec>] [--wifi]
+  obd2-mcp --check [--connection <spec>] [--wifi] [--ble]
                                               Test a real adapter and car (read-only) and print a
                                               summary to paste into a setup report; without
-                                              --connection it finds the adapter (--wifi: WiFi too)
+                                              --connection it finds the adapter (--wifi: WiFi too;
+                                              --ble: Bluetooth LE too, experimental)
   obd2-mcp --help | --version
 
 Connection <spec> (or OBD2MCP_CONNECTION):
   mock                 Simulated vehicle, no car needed (default)
   serial:<port>        USB or paired Bluetooth adapter, e.g. serial:COM3 or serial:/dev/ttyUSB0
   tcp:<host>:<port>    WiFi adapter, commonly tcp:192.168.0.10:35000
+  ble:<id>             Bluetooth LE adapter (experimental; needs an extra package, see docs/adapters.md)
 
 Environment:
   OBD2MCP_CONNECTION     Connection used when --connection is not given

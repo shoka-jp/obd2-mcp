@@ -23,7 +23,7 @@ const NO_ADAPTER_NEXT_STEP =
 export interface CheckTarget {
   transport: Transport;
   mock: boolean;
-  /** "serial", "tcp" or "mock"; how the connection was chosen is added in brackets. */
+  /** "serial", "tcp", "ble" or "mock"; how the connection was chosen is added in brackets. */
   kind: string;
   how: string;
 }
@@ -33,6 +33,8 @@ type Step = { label: string; result: string; ms: number };
 /** Remove anything that could identify the computer, network or vehicle from an error text. */
 export function scrub(text: string): string {
   return text
+    .replace(/(?:ble:)?\b[0-9a-f]{2}(?:[:-][0-9a-f]{2}){5}\b/gi, "<device>")
+    .replace(/ble:[0-9a-f-]+|\b[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}\b/gi, "<device>")
     .replace(/\b(?:\d{1,3}\.){3}\d{1,3}(?::\d+)?\b/g, "<address>")
     .replace(/\[[0-9a-f:]+\](?::\d+)?/gi, "<address>")
     .replace(/(?:serial:)?(?:\/dev\/[\w.-]+|COM\d+)(?:@\d+)?/gi, "<port>")

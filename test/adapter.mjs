@@ -88,7 +88,7 @@ test('use_adapter rejects an invalid connection value with the usual message', a
   const { call } = await session(t);
   const bad = await call('use_adapter', { connection: 'COM3' });
   assert.equal(bad.response.isError, true);
-  assert.match(bad.data.error, /expected mock, serial:<path>, or tcp:<host>:<port>/);
+  assert.match(bad.data.error, /expected mock, serial:<path>, tcp:<host>:<port>, or ble:<id>/);
 });
 
 test('find_adapter suggests use_adapter with the found connection', async t => {
@@ -109,7 +109,7 @@ test('find_adapter explains next steps when no port looks like an adapter', asyn
   const { response, data } = await call('find_adapter');
   assert(!response.isError);
   assert.match(data.next_step, /pair the Bluetooth adapter/);
-  assert.match(data.next_step, /Bluetooth LE-only adapter .* cannot be used/);
+  assert.match(data.next_step, /Bluetooth LE-only adapter .* include_ble true \(experimental/);
 });
 
 const port =(path, extra = {}) => ({ connection: `serial:${path}`, path, description: null, manufacturer: null, vendor_id: null, product_id: null, usb_serial_chip: null, ...extra });
@@ -209,6 +209,21 @@ test('find_adapter passes include_wifi and suggests the WiFi step', async t => {
   const { data } = await call('find_adapter', { include_wifi: true });
   assert.deepEqual(seen, [{ wifi: false }, { wifi: true }]);
   assert.match(data.next_step, /call find_adapter with include_wifi true/);
+});
+
+test('find_adapter passes include_ble and explains unrecognized devices', async t => {
+  const seen = [];
+  const { call } = await session(t, { findAdapters: async options => { seen.push(options); return { found: [], checked: [], skipped: [] }; } });
+  const { data } = await call('find_adapter', { include_ble: true });
+  assert.deepEqual(seen, [{ wifi: false, ble: true }]);
+  assert.match(data.next_step, /If skipped lists a Bluetooth LE device the user recognizes/);
+});
+
+test('use_adapter refuses a Bluetooth LE device name', async t => {
+  const { call } = await session(t);
+  const { response, data } = await call('use_adapter', { connection: 'ble:IOS-Vlink' });
+  assert.equal(response.isError, true);
+  assert.match(data.error, /not a device name/);
 });
 
 test('a WiFi adapter on a real TCP socket is found', async t => {

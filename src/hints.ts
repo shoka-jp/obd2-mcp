@@ -13,7 +13,7 @@ const HINTS: Array<[RegExp, string]> = [
     "The adapter is working but could not talk to the car. Turn the ignition ON (the engine can stay off, or idle outdoors), push the adapter fully into the OBD-II port, wait a few seconds and try again. Some cars and some low-cost adapters do not work together.",
   ],
   [/NO DATA/i, "The car did not answer this request. Make sure the ignition is ON. If it still has no data, this car may not support this reading; that does not mean the result is clean."],
-  [/Timeout waiting for adapter response|Adapter connection is unusable|adapter connection closed/i, `The adapter stopped answering. Check that it is plugged in and its light is on; for Bluetooth, that it is still paired and close to the computer. ${RESTART}`],
+  [/Timeout waiting for adapter response|Bluetooth LE adapter connection closed|Adapter connection is unusable|adapter connection closed/i, `The adapter stopped answering. Check that it is plugged in and its light is on; for Bluetooth, that it is still paired and close to the computer. ${RESTART}`],
   [
     /ECONNREFUSED|EHOSTUNREACH|ENETUNREACH|ETIMEDOUT|Timed out after \d+ ms connecting/i,
     "Could not reach the WiFi adapter. Connect this computer to the adapter's own WiFi network (often named OBDII or WiFi_OBDII), then check the address, commonly tcp:192.168.0.10:35000. While connected to it, this computer may have no internet.",
