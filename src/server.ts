@@ -218,6 +218,12 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
   const units = deps.units ?? unitSystem(process.env);
   const instructions = units === "imperial" ? `${SERVER_INSTRUCTIONS}\n${IMPERIAL_INSTRUCTION}` : SERVER_INSTRUCTIONS;
   const server = new McpServer({ name: "obd2-mcp", version: VERSION }, { instructions });
+  // Closing the server also closes the adapter in use, which use_adapter may have changed.
+  const close = server.close.bind(server);
+  server.close = async () => {
+    await close();
+    await session.elm.close().catch(() => undefined);
+  };
 
   const wrap = (data: Record<string, unknown>) => {
     const payload = {

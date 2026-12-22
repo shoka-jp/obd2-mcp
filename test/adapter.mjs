@@ -41,7 +41,7 @@ async function session(t, deps) {
     const response = await client.callTool({ name, arguments: args });
     return { response, data: JSON.parse(response.content[0].text) };
   };
-  return { client, call };
+  return { client, server, call };
 }
 
 test('use_adapter switches from mock to a real adapter; data is no longer labeled simulated and clearing stays blocked', async t => {
@@ -236,6 +236,15 @@ test('find_adapter explains a Bluetooth LE search: skipped devices, no pairing, 
   const usb = { connection: 'serial:COM5', description: null, reason: 'test', status: 'elm327_found', adapter: 'ELM327 v1.5', baud: 38400 };
   result = { found: [usb, inUse], checked: [usb, inUse] };
   assert.match((await next()).next_step, /already uses ble:d2e2f3010203.*To use serial:COM5 instead, ask the user, then call use_adapter\.$/);
+});
+
+test('closing the server closes the adapter that use_adapter chose', async t => {
+  const closed = [];
+  const { server, call } = await session(t, { connect: name => ({ mock: false, transport: { describe: () => name, open: async () => {}, close: async () => { closed.push(name); }, sendRaw: async c => (c === 'ATZ' ? 'ELM327 v1.5' : 'OK') } }) });
+  assert.equal((await call('use_adapter', { connection: 'serial:COM5' })).data.connected, true);
+  assert.deepEqual(closed, []);
+  await server.close();
+  assert.deepEqual(closed, ['serial:COM5']);
 });
 
 test('use_adapter refuses a Bluetooth LE device name', async t => {

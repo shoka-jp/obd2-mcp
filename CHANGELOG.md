@@ -69,6 +69,8 @@ In short, for the `read_diagnostic_report` entries that follow: with the default
 
 ### Changed
 
+- The MCP server now leaves when its client closes the connection (stdin): it answers the requests that are still running, closes the adapter and exits. Before, an open WiFi adapter connection kept the process running without a client. Checked with simulated adapters, not with a real one.
+
 - `find_adapter`: a part of the search that fails no longer hides what the others find; the reason is given in `notes`. For example, WiFi adapters are now found also when the optional `serialport` package is missing.
 
 - `compare_diagnostic_reports`: the note on live values now says that `null` means the read failed *or that report did not read the sensor*. Before, it said only "that read failed", which was wrong for a sensor that one report never asked for, such as `evap_purge` and `evap_vapor_pressure` when an evaporative system code was present in one report and gone in the other (`added_for_codes`), or reports collected with different `pids`. The comparison itself is unchanged and already showed such a sensor as `null` on the missing side with no `change`; a test now covers that case in both directions. Wording and a test only: nothing new is read from the vehicle. Checked with unit tests only, not on a real car or in an MCP client.
