@@ -94,7 +94,7 @@ test('reads three and more trouble codes from whole CAN frames with filler', asy
   }
 });
 
-test('filler never makes up for data that was lost on the way', async () => {
+test('filler does not make up for data that was lost on the way', async () => {
   const read = answer => new Elm327(adapter({ '03': answer })).obd('03', '43');
   for (const n of [3, 6, 8, 9, 12]) {
     const { length, rows } = codeRows('43', manyCodes(n), '00');
