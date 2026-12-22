@@ -9,8 +9,11 @@ import { errorHint } from '../dist/hints.js';
 
 test('common adapter and vehicle errors get a plain-language next step', () => {
   for (const [message, pattern] of [
-    ['Adapter error for "0101": UNABLE TO CONNECT', /ignition ON/],
-    ['Adapter error for "03": BUS INIT: ...ERROR', /ignition ON/],
+    ['Adapter error for "0101": UNABLE TO CONNECT', /ignition ON.*may not support generic OBD-II.*does not mean that no codes are stored/],
+    ['Adapter error for "03": BUS INIT: ...ERROR', /ignition ON.*may not support generic OBD-II.*does not mean that no codes are stored/],
+    ['Adapter error for "03": STOPPED', /was interrupted.*try again/],
+    ...['CAN ERROR', 'BUS ERROR', 'BUS BUSY', 'FB ERROR', '41 0C 1A <DATA ERROR'].map(text => [`Adapter error for "010C": ${text}`, /cannot read it.*try another adapter/]),
+    ['Ambiguous or invalid response to "0A": 4A 00 | 4A 01 04 20 <RX ERROR', /cannot read it.*try another adapter/],
     ['Vehicle returned NO DATA for "0105" (parameter not supported, or ignition off)', /does not mean the result is clean/],
     ['Timeout waiting for adapter response to "ATZ" (12000 ms)', /ask Claude to reconnect/],
     ['Adapter connection is unusable; restart the server: Serial adapter connection closed', /plugged in/],

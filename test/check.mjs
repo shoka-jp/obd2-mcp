@@ -48,7 +48,7 @@ test('failures are reported per step without addresses', async () => {
   assert.doesNotMatch(text, /192\.168/);
   assert.doesNotMatch(text, /Simulated vehicle/);
   // The adapter answered; the first failed step has a known hint.
-  assert.match(text, /\nWhat to try for the first failed step: The adapter is working but could not talk to the car\. .*docs\/troubleshooting\.md\n/);
+  assert.match(text, /\nWhat to try for the first failed step: The adapter hears something from the car but cannot read it\. .*docs\/troubleshooting\.md\n/);
   assert.doesNotMatch(text, /The adapter did not answer/);
 });
 

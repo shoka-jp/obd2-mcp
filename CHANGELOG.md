@@ -93,6 +93,8 @@ In short, for the `read_diagnostic_report` entries that follow: with the default
 
 - `read_supported_pids` names the cause (`error`) and a plain next step (`hint`) at the top of the result when nothing could be read, for example because the car does not answer. Before, the cause was only inside `blocks`, so `obd2-mcp --check` showed "unknown error" for this step and no next step. A result that is only partly missing is unchanged. Checked with simulated responses only.
 
+- The plain next steps (`hint`) for connection errors now fit the error; before, all of them gave the advice about the ignition. `UNABLE TO CONNECT` and `BUS INIT: ...ERROR`: ignition and seating of the adapter and, if that does not help, that the car may not support generic OBD-II, which does not mean that no codes are stored. `CAN ERROR`, `BUS ERROR`, `DATA ERROR` and similar: plug the adapter in again, then try another one. `STOPPED`: just try again. `docs/troubleshooting.md` says the same in English and Japanese. Checked with simulated errors only.
+
 ### Documentation
 
 - `docs/troubleshooting.md` (English and Japanese) explains what to expect on cars from before about 2008: a longer first reading, what can be read, and that some of these cars do not answer generic OBD-II requests at all. The short Spanish guide is unchanged.

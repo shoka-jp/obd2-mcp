@@ -55,7 +55,8 @@ On Linux systems without `udevadm` (some containers, minimal installs and WSL se
 ### The adapter answers, but the vehicle does not
 
 - `connection_status` confirms the adapter only (`vehicle_communication: not_checked`).
-- `UNABLE TO CONNECT`, `BUS INIT: ...ERROR` or `CAN ERROR` usually means the adapter could not talk to the vehicle: check that the ignition is on and the adapter is fully seated in the OBD-II port.
+- `UNABLE TO CONNECT` or `BUS INIT: ...ERROR` usually means the adapter could not talk to the vehicle: check that the ignition is on and the adapter is fully seated in the OBD-II port. If that does not help on an older car, see the next section.
+- `CAN ERROR`, `BUS ERROR` or `DATA ERROR` means the adapter hears something but cannot read it: unplug the adapter, push it back in fully, reconnect and try once more. If it happens again, try another adapter. `STOPPED` means the adapter was interrupted; just try again.
 - `NO DATA` for one reading means the vehicle did not answer that request. Run `read_supported_pids` and request only supported sensors. A missing reading is not a clean result.
 - Sensors listed under `not_answered` in `added_for_codes` of a diagnostic report are not an error and not a sign of a fault: the report asked for them only because of a code that is present, and the car did not answer (many cars do not report them). They are left out of the readings, and their absence does not confirm or rule out anything. This applies to the `main` branch; it is not yet in a release. The codes and sensors are listed in the [README](../README.md#one-call-evidence-report).
 - Some adapters, including low-cost clones, do not support every ELM327 command.
@@ -133,7 +134,8 @@ Open a [real setup report](https://github.com/shoka-jp/obd2-mcp/issues/new?templ
 ### アダプタは応答するが車両が応答しない
 
 - `connection_status` で確認できるのはアダプタまでです（`vehicle_communication: not_checked`）。
-- `UNABLE TO CONNECT`・`BUS INIT: ...ERROR`・`CAN ERROR` は、多くの場合アダプタが車両と通信できていません。イグニッションがONか、アダプタがOBD-IIポートの奥まで差し込まれているか確認します。
+- `UNABLE TO CONNECT`・`BUS INIT: ...ERROR` は、多くの場合アダプタが車両と通信できていません。イグニッションがONか、アダプタがOBD-IIポートの奥まで差し込まれているか確認します。古い車でそれでも変わらないときは、次の項目を見てください。
+- `CAN ERROR`・`BUS ERROR`・`DATA ERROR` は、アダプタが何かを受信しているものの、読み取れていないことを示します。アダプタを抜いて奥まで挿し直し、再接続してからもう一度試してください。繰り返すときは別のアダプタを試します。`STOPPED` はアダプタの動作が途中で中断されたという意味なので、もう一度試すだけで大丈夫です。
 - 個別の読み取りで `NO DATA` になるのは、車両がその要求に応答しなかったためです。`read_supported_pids` で対応センサーを確認し、対応しているものだけを要求します。値がないことは「異常なし」を意味しません。
 - 診断レポートの `added_for_codes` の `not_answered` に入っているセンサーは、エラーでも故障のしるしでもありません。記録されているコードに応じてレポートが追加で問い合わせたものの、車が応答しなかったセンサーです（応答しない車は多くあります）。読み取り値からは除かれ、値がないことから何かを確定したり否定したりはできません。これは `main` ブランチの挙動で、まだリリースには入っていません。対象のコードとセンサーは[README](../README.ja.md#整備相談レポート)の表にあります。
 - 安価な互換品を含め、すべてのELM327コマンドに対応していないアダプタもあります。
