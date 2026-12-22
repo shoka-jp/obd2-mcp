@@ -31,6 +31,21 @@ test("an unreachable tcp adapter times out instead of waiting for the OS", async
   await assert.rejects(transport.sendRaw("ATI"), /unusable.*Timed out/);
 });
 
+test("a link that drops during a request names that request, but later errors do not blame it", async t => {
+  const socket = silentSocket();
+  t.mock.method(net, "createConnection", () => {
+    queueMicrotask(() => socket.emit("connect"));
+    return socket;
+  });
+  const transport = new TcpTransport("192.168.0.10", 35000);
+  await transport.open();
+  const waiting = assert.rejects(transport.sendRaw("04"), /^Error: TCP adapter connection closed while waiting for the answer to "04"$/);
+  await new Promise(resolve => setImmediate(resolve));
+  socket.emit("close");
+  await waiting;
+  await assert.rejects(transport.sendRaw("0101"), /unusable.*: TCP adapter connection closed$/);
+});
+
 test("a refused tcp connection still fails immediately with the socket error", async () => {
   const listener = net.createServer();
   await new Promise(resolve => listener.listen(0, "127.0.0.1", resolve));
@@ -207,6 +222,18 @@ test("a quick failure costs only its own value; failures that add up to more tha
   assert.equal((await ask("010C")).value?.length, 2, "the pause starts the count again");
 });
 
+test("a quick failure long after a search in vain costs only its own value", async t => {
+  for (const [seconds, sent] of [[300, true], [6, true], [4, false]]) {
+    await t.test(`${seconds} s later`, async t => {
+      const { ask, pass } = slowAdapter(t, [["UNABLE TO CONNECT", 7000], ["BUS INIT: ...ERROR", 2000], [RPM, 100]]);
+      await ask("0101");
+      pass(seconds * 1000);
+      assert.match((await ask("0101")).message, /BUS INIT: \.\.\.ERROR$/);
+      assert.equal((await ask("010C")).sent, sent);
+    });
+  }
+});
+
 test("no data after one search may be an unsupported request; after a second search the rest is not sent", async t => {
   await t.test("the car was found", async t => {
     const { ask } = slowAdapter(t, [["SEARCHING...\rNO DATA", 12000], ["NO DATA", 200], [RPM, 100]]);
@@ -223,7 +250,7 @@ test("no data after one search may be an unsupported request; after a second sea
     });
   }
   await t.test("short searches add up", async t => {
-    const { ask } = slowAdapter(t, [...Array(3).fill(["SEARCHING...\rNO DATA", 5000]), [RPM, 100]]);
+    const { ask } = slowAdapter(t, [["SEARCHING...\rNO DATA", 5000], ["searching...\rNO DATA", 5000], ["SEARCHING:\rNO DATA", 5000], [RPM, 100]]);
     for (const cmd of ["010C", "0105", "010D"]) assert.equal((await ask(cmd)).sent, true, cmd);
     assert.equal((await ask("0104")).sent, false);
   });

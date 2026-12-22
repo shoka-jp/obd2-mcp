@@ -9,13 +9,19 @@ const RESTART =
 
 const HINTS: Array<[RegExp, string]> = [
   [
+    // A request to clear codes ("04") that may have reached the car: repeating it is not the next step. Later errors
+    // quote it as well after a time-out ("Adapter connection is unusable: …"); those need the reconnect hint below.
+    /^(?!.*(?:UNABLE TO CONNECT|BUS INIT|not sent|unusable)).*"04"/i,
+    "It is not certain whether the codes were cleared. Read the codes again before you do anything else.",
+  ],
+  [
     /UNABLE TO CONNECT|BUS INIT/i,
-    "The adapter is working but could not talk to the car. Turn the ignition ON (the engine can stay off, or idle outdoors), push the adapter fully into the OBD-II port, wait a few seconds and try again. If that does not help, the car may not support generic OBD-II. This is common for cars sold in Japan before about 2008, which may only speak the maker's own protocol; it does not mean that no codes are stored.",
+    "The adapter is working but could not talk to the car. Turn the ignition ON (the engine can stay off, or idle outdoors), push the adapter fully into the OBD-II port, wait a few seconds and try again. If that does not help, this adapter and car may not work together; some cars sold in Japan before about 2008 answer only the maker's own tester. Codes may still be stored: a workshop can read them.",
   ],
   [/STOPPED/i, "The adapter was interrupted before the car had answered. Just try again."],
   [
     /(?:CAN|BUS|DATA|FB|RX) ERROR|BUS BUSY/i,
-    "The adapter hears something from the car but cannot read it. Unplug the adapter, push it back in fully, ask Claude to reconnect and try once more. If it happens again, try another adapter.",
+    "The adapter and the car could not exchange clean data. Make sure the ignition is ON and try again. If it keeps happening, unplug the adapter, push it back in fully and ask Claude to reconnect; after that, try another adapter.",
   ],
   [/NO DATA/i, "The car did not answer this request. Make sure the ignition is ON. If it still has no data, this car may not support this reading; that does not mean the result is clean."],
   [/Timeout waiting for adapter response|Adapter connection is unusable|adapter connection closed/i, `The adapter stopped answering. Check that it is plugged in and its light is on; for Bluetooth, that it is still paired and close to the computer. ${RESTART}`],

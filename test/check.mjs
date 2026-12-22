@@ -48,7 +48,7 @@ test('failures are reported per step without addresses', async () => {
   assert.doesNotMatch(text, /192\.168/);
   assert.doesNotMatch(text, /Simulated vehicle/);
   // The adapter answered; the first failed step has a known hint.
-  assert.match(text, /\nWhat to try for the first failed step: The adapter hears something from the car but cannot read it\. .*docs\/troubleshooting\.md\n/);
+  assert.match(text, /\nWhat to try for the first failed step: The adapter and the car could not exchange clean data\. .*docs\/troubleshooting\.md\n/);
   assert.doesNotMatch(text, /The adapter did not answer/);
 });
 
@@ -71,6 +71,17 @@ test('a car that does not answer: the first failed step shows the real cause and
   assert.match(text, /\nWhat to try for the first failed step: The adapter is working but could not talk to the car\. Turn the ignition ON/);
   assert.doesNotMatch(text, /unknown error/);
   assert.deepEqual(requests, ['0100'], 'one protocol search for the whole check');
+});
+
+test('sensor support that was read only in part shows what was read, not an unknown error', async () => {
+  const mock = new MockTransport('catalyst');
+  const transport = {
+    describe: () => 'serial:COM5@38400', open: () => mock.open(), close: () => mock.close(),
+    sendRaw: async c => (c === '0120' ? 'CAN ERROR\r' : mock.sendRaw(c)),
+  };
+  const text = await runCheck({ transport, mock: false, kind: 'serial', how: 'test' });
+  assert.match(text, /\| Supported sensors \(0100 onwards\) \| OK: [1-9]\d* supported, [1-9]\d* unknown \|/);
+  assert.doesNotMatch(text, /unknown error/);
 });
 
 test('when the adapter does not answer, the report says what to try next', async () => {

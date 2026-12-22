@@ -377,11 +377,16 @@ test('a car without PID 41 still returns readiness, with the drive cycle unavail
 });
 
 test('status text before an answer is not an error, on its own line or joined to the answer', async () => {
-  for (const status of ['SEARCHING...\r', 'BUS INIT: OK\r', 'BUS INIT: ...OK\r', 'SEARCHING...\rBUS INIT: ...OK\r', 'SEARCHING...BUS INIT: OK\r', 'SEARCHING...', 'BUS INIT: ...OK']) {
-    const answers = new Elm327(adapter({ '0100': `${status}41 00 BE 3E B8 11\r\r` }));
-    assert.deepEqual(await answers.obd('0100', '4100'), [0xbe, 0x3e, 0xb8, 0x11], JSON.stringify(status));
-    const silent = new Elm327(adapter({ '0100': `${status}NO DATA\r\r` }));
-    await assert.rejects(silent.obd('0100', '4100'), NoDataError, JSON.stringify(status));
+  for (const status of [
+    'SEARCHING...\r', 'BUS INIT: OK\r', 'BUS INIT: ...OK\r', 'SEARCHING...\rBUS INIT: ...OK\r', 'SEARCHING...BUS INIT: OK\r', 'SEARCHING...', 'BUS INIT: ...OK',
+    'searching...\r', 'SEARCHING:\r', 'BUSINIT: OK\r', 'BUS INIT OK\r', 'Bus Init: ...ok\r',
+  ]) {
+    // Code lists and clearing accept no other text beside the answer, and one of them can be the first request.
+    for (const [command, prefix, answer, bytes] of [['0100', '4100', '41 00 BE 3E B8 11', [0xbe, 0x3e, 0xb8, 0x11]], ['0A', '4A', '4A 00', [0]], ['04', '44', '44', []]]) {
+      const read = response => new Elm327(adapter({ [command]: `${status}${response}\r\r` })).obd(command, prefix);
+      assert.deepEqual(await read(answer), bytes, `${command} ${JSON.stringify(status)}`);
+      await assert.rejects(read('NO DATA'), NoDataError, `${command} ${JSON.stringify(status)}`);
+    }
   }
 });
 
@@ -393,6 +398,11 @@ test('a failed or unfinished bus initialization stays an adapter error with its 
       assert.match(errorHint(error.message), /ignition ON/, response);
       return true;
     });
+  }
+  for (const text of ['BUSINIT: ...ERROR', 'BUS INIT ERROR', 'bus init: ...error', 'BUSINIT:', 'SEARCHING: BUSINIT: ERROR']) {
+    for (const [command, prefix, answer] of [['0A', '4A', '4A 00'], ['04', '44', '44']]) {
+      await assert.rejects(new Elm327(adapter({ [command]: `${text}\r${answer}\r` })).obd(command, prefix), /^Error: (Adapter error|Ambiguous or invalid response)/, `${command} ${text}`);
+    }
   }
 });
 
@@ -636,21 +646,27 @@ test('clearing on a real adapter is done only when 44 is the whole answer, and t
   const old = process.env.OBD2MCP_ENABLE_CLEAR;
   process.env.OBD2MCP_ENABLE_CLEAR = '1';
   try {
-    for (const [response, cleared] of [
-      ['44', true],
-      ['BUS INIT: ...OK\r44', true],
-      ['BUS INIT: ...ERROR', false],
-      ['44\r7F 04 22 <RX ERROR', false],
-      ['BUS INIT: ...OK\r44\rLV RESET', false],
-      ['44\r44', false],
-      ['44 00 00 00 00 00 00\r44 00 00 00 00 00 00', false], // looks like a code list, but is never read a second time
+    const uncertain = /^It is not certain whether the codes were cleared/;
+    for (const [response, hint] of [
+      ['44'],
+      ['BUS INIT: ...OK\r44'],
+      ['BUS INIT: ...ERROR', /ignition ON/], // the request did not reach the car
+      ['44\r7F 04 22 <RX ERROR', uncertain],
+      ['BUS INIT: ...OK\r44\rLV RESET', uncertain],
+      ['44\r44', uncertain],
+      ['44 00 00 00 00 00 00\r44 00 00 00 00 00 00', uncertain], // looks like a code list, but is never read a second time
+      ['44 <DATA ERROR', uncertain],
+      ['STOPPED', uncertain],
+      ['NO DATA', uncertain],
     ]) {
       const car = adapter({ '04': `${response}\r` });
       const { client, server } = await clientFor(car, false, { action: 'accept', content: { approve: true } });
       try {
         const result = await client.callTool({ name: 'clear_dtcs', arguments: { confirm: true } });
-        assert.equal(JSON.parse(result.content[0].text).cleared === true, cleared, response);
-        assert.equal(result.isError === true, !cleared, response);
+        const data = JSON.parse(result.content[0].text);
+        assert.equal(data.cleared === true, hint === undefined, response);
+        assert.equal(result.isError === true, hint !== undefined, response);
+        if (hint) assert.match(data.hint, hint, response);
         assert.deepEqual(requests(car), ['04'], response);
       } finally { await client.close(); await server.close(); }
     }

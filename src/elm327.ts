@@ -10,10 +10,10 @@ const FATAL_PATTERNS = ["UNABLE TO CONNECT", "CAN ERROR", "BUS INIT", "BUS ERROR
 
 /**
  * Status text in front of an answer, on its own line or joined to what follows: the protocol search, and a
- * K-line bus initialization that succeeded ("BUS INIT: OK", "BUS INIT: ...OK"). No other "BUS INIT" text
- * matches, so a failed initialization stays an adapter error.
+ * K-line bus initialization that succeeded ("BUS INIT: OK", "BUS INIT: ...OK"), in slightly different spellings.
+ * Without "OK" it does not match, so a failed initialization stays an error.
  */
-const STATUS_TEXT = /^(?:(?:SEARCHING|BUS INIT:[ .]*OK)[ .]*)+/;
+const STATUS_TEXT = /^(?:(?:SEARCHING:?|BUS ?INIT:?[ .]*OK)[ .]*)+/i;
 
 /**
  * Time limit for a request until the vehicle has answered once. The adapter then tries one protocol after
@@ -28,6 +28,9 @@ const SEARCH_TIMEOUT = 30000;
  */
 const SEARCH_PAUSE = 1000;
 
+/** Failures further apart than this, in milliseconds, belong to different questions and do not add up. */
+const FAILURE_GAP = 5000;
+
 /** Requests for trouble codes: stored, pending and permanent. */
 const CODE_REQUESTS = ["03", "07", "0A"];
 
@@ -37,8 +40,8 @@ export class Elm327 {
   private initializing: Promise<string> | null = null;
   /** Until this is true, a request can include a search through all protocols. */
   private vehicleAnswered = false;
-  /** Time spent on failed requests and searches since the vehicle last answered. */
-  private unansweredMs = 0;
+  /** Time spent on failed requests and searches in a row since the vehicle last answered, and when the last one ended. */
+  private unanswered = { ms: 0, ended: 0 };
   private pause: { until: number; text: string } | null = null;
   /** Serializes requests, so a headers-on section (withHeaders) never interleaves with another request. */
   private queue: Promise<unknown> = Promise.resolve();
@@ -61,7 +64,7 @@ export class Elm327 {
         }
         this.initialized = true;
         this.vehicleAnswered = false;
-        this.unansweredMs = 0;
+        this.unanswered.ms = 0;
         this.pause = null;
         return identity;
       } catch (err) {
@@ -148,21 +151,21 @@ export class Elm327 {
     const failure = lines.find(isFailure);
     if (failure === undefined && lines.some(l => /^[0-9A-F:\s]+$/i.test(l))) {
       this.vehicleAnswered = true;
-      this.unansweredMs = 0;
+      this.unanswered.ms = 0;
       return lines;
     }
     // No answer can simply mean that the vehicle does not support this request. Not so after an adapter error, and
     // not for 0100 and 0101, which every OBD-II vehicle supports.
     const lost = failure !== undefined || /^010[01]$/.test(cmd);
-    if (lost || raw.includes("SEARCHING") || ms > DEFAULT_TIMEOUT) {
+    if (lost || /SEARCHING/i.test(raw) || ms > DEFAULT_TIMEOUT) {
       this.vehicleAnswered = false;
-      const before = this.unansweredMs;
-      this.unansweredMs += ms;
+      const before = sent - this.unanswered.ended > FAILURE_GAP ? 0 : this.unanswered.ms;
+      this.unanswered = { ms: before + ms, ended: sent + ms };
       // When that is not certain, this search may still have found the vehicle. The next request will show it, so
       // for now only the time before this request counts.
-      if ((lost ? this.unansweredMs : before) > DEFAULT_TIMEOUT) {
+      if ((lost ? this.unanswered.ms : before) > DEFAULT_TIMEOUT) {
         this.pause = { until: performance.now() + SEARCH_PAUSE, text: failure ?? lines.join(" | ") };
-        this.unansweredMs = 0;
+        this.unanswered.ms = 0;
       }
     }
     return lines;
