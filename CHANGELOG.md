@@ -77,6 +77,10 @@ In short, for the `read_diagnostic_report` entries that follow: with the default
 
 - `obd2-mcp --check`: when a step fails, the report now adds one plain next step under the table and a link to the troubleshooting guide. If the adapter does not answer at all (for example a serial port that does not exist, or a WiFi adapter that refuses the connection), it says that the other steps could not run for that reason, instead of only repeating the same error on every row. The texts are the fixed hints the tools already return, so no port name or address of the computer is added. Checked with simulated failures and a non-existent port on Windows only; not tested with a real adapter.
 
+### Fixed
+
+- Cars that use CAN (most cars since about 2008) and have three to eight trouble codes: the codes are now read. Before, `read_dtcs`, `read_diagnostic_report` and `read_permanent_dtcs` returned "Incomplete multi-frame response" instead of the codes, and pending codes were affected in the same way. An ELM327 adapter prints whole CAN frames, so a long answer can end with up to six filler bytes that its length line does not count; the server required an exact match. The filler is now cut off at the stated length. An answer that is too short, or that has a frame more than its length needs, is still an error. The simulated vehicle printed no filler, so no test noticed this; it now prints whole frames like the adapter described in the ELM327 data sheet. Checked with simulated answers only, not with a real car.
+
 ### Documentation
 
 - Spanish index (`docs/README.es.md`): a short paragraph now points to [Choosing an OBD-II MCP server](docs/alternatives.md), saying that the page exists in English and Japanese only, where obd2-mcp fits and where another project may suit better, and that its notes on other projects come from their own READMEs and descriptions and were not run by this project. The page itself is not translated. Documentation only; the Spanish has not been reviewed by a native speaker.

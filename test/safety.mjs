@@ -8,6 +8,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { ElicitRequestSchema } from '@modelcontextprotocol/sdk/types.js';
 import { parseDtcPayload } from '../dist/dtc.js';
+import { MockTransport } from '../dist/mock.js';
 
 function adapter(responses = {}) {
   let opens = 0;
@@ -58,6 +59,42 @@ test('rejects invalid or incomplete ISO-TP frames', async () => {
     const elm = new Elm327(adapter({ '0902': response }));
     await assert.rejects(elm.obd('0902', '4902'));
   }
+});
+
+test('reads multi-frame answers with the filler bytes that adapters print', async () => {
+  // Frames as printed: "0:" with 6 bytes, then 7 each. Three to eight codes leave filler in the last frame.
+  const answer = (codes, filler) => {
+    const bytes = ['43', codes.length.toString(16).padStart(2, '0'), ...codes.flatMap(c => [c.slice(1, 3), c.slice(3)])];
+    const rows = [bytes.slice(0, 6)];
+    for (let i = 6; i < bytes.length; i += 7) rows.push(bytes.slice(i, i + 7));
+    while (rows.at(-1).length < 7) rows.at(-1).push(filler);
+    return `${bytes.length.toString(16).toUpperCase().padStart(3, '0')}\r` + rows.map((r, i) => `${i}: ${r.join(' ')}\r`).join('');
+  };
+  for (const filler of ['00', 'AA', '55', 'FF']) {
+    for (let n = 3; n <= 9; n++) {
+      const codes = Array.from({ length: n }, (_, i) => `P030${i + 1}`);
+      const { client, server } = await clientFor({ '03': answer(codes, filler), '07': '47 00', '0101': `41 01 ${(0x80 + n).toString(16)} 07 65 04` });
+      try {
+        const result = await client.callTool({ name: 'read_dtcs', arguments: {} });
+        assert.notEqual(result.isError, true, `${n} codes, filler ${filler}: ${result.content[0].text}`);
+        assert.deepEqual(JSON.parse(result.content[0].text).stored_dtcs, codes, `${n} codes, filler ${filler}`);
+      } finally { await client.close(); await server.close(); }
+    }
+  }
+  const elm = lines => new Elm327(adapter({ '03': lines })).obd('03', '43');
+  assert.deepEqual(await elm('008\r0: 43 03 01 33 01 34\r1: 01 35 00 00 00 00 00\r'), [3, 1, 0x33, 1, 0x34, 1, 0x35]);
+  // A frame is missing, or there is one more than the length needs.
+  await assert.rejects(elm('00E\r0: 43 06 01 33 01 34\r1: 01 35 01 36 01 37 01\r'), /Incomplete multi-frame/);
+  await assert.rejects(elm('006\r0: 43 02 01 33 01 34\r1: 01 35 00 00 00 00 00\r'), /Incomplete multi-frame/);
+});
+
+test('the simulated adapter prints whole frames like a real one', async () => {
+  const mock = new MockTransport();
+  await mock.open();
+  const rows = (await mock.sendRaw('0902')).split('\r').filter(Boolean);
+  assert.equal(rows[0], '014');
+  assert.deepEqual(rows.slice(1).map(r => r.replace(/^.*: /, '').split(' ').length), [6, 7, 7]);
+  await mock.close();
 });
 
 test('rejects a multi-frame response mixed with extra adapter data', async () => {

@@ -454,21 +454,22 @@ export function mockPidNames(): string[] {
   return [...PID_BY_NAME.keys()];
 }
 
-/** An answer in the ELM327's headerless format: one line, or a length line and "0:", "1:" frame lines. */
+/**
+ * An answer in the ELM327's headerless format: one line, or a length line and whole frames. As on a real
+ * adapter, "0:" carries 6 bytes and the others 7, and the last one is filled up although the length does not count that.
+ */
 function headerlessFrames(payload: number[]): string {
   if (payload.length <= 7) return `${join(payload)}\r`;
-  let out = payload.length.toString(16).toUpperCase().padStart(3, "0") + "\r";
-  for (let frame = 0; frame * 7 < payload.length; frame++) {
-    out += `${frame.toString(16).toUpperCase()}: ${join(payload.slice(frame * 7, frame * 7 + 7))}\r`;
-  }
-  return out;
+  const frames = isoTpFrames(payload).map((frame, i) => `${i.toString(16).toUpperCase()}: ${join(frame.slice(i === 0 ? 2 : 1))}\r`);
+  return payload.length.toString(16).toUpperCase().padStart(3, "0") + "\r" + frames.join("");
 }
 
 /** The bytes of a headerless single-line or multi-frame answer. */
 function headerlessPayload(answer: string): number[] {
   const rows = answer.split("\r").filter(Boolean);
   const data = rows.length > 1 ? rows.slice(1).map(r => r.replace(/^[0-9A-F]+:\s*/, "")) : rows;
-  return data.join(" ").trim().split(/\s+/).map(b => parseInt(b, 16));
+  const bytes = data.join(" ").trim().split(/\s+/).map(b => parseInt(b, 16));
+  return rows.length > 1 ? bytes.slice(0, parseInt(rows[0], 16)) : bytes;
 }
 
 /** ISO-TP frames (8 data bytes each, padded with 00) as shown with headers on. */

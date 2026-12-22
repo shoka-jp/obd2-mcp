@@ -127,7 +127,10 @@ export class Elm327 {
         if (!match || parseInt(match[1], 16) !== i) throw new Error(`Invalid frame sequence for "${cmd}"`);
         hex += match[2].replace(/\s/g, "").toUpperCase();
       }
-      if (hex.length !== parseInt(lengths[0], 16) * 2) throw new Error(`Incomplete multi-frame response to "${cmd}"`);
+      // The adapter prints whole CAN frames, so up to six filler bytes can follow the bytes that the length line counts.
+      const length = parseInt(lengths[0], 16) * 2;
+      if (hex.length < length || hex.length > length + 12) throw new Error(`Incomplete multi-frame response to "${cmd}"`);
+      hex = hex.slice(0, length);
     } else {
       const responses = lines.filter(l => /^[0-9A-F\s]+$/i.test(l));
       if (responses.length !== 1) throw new Error(`Ambiguous or invalid response to "${cmd}": ${lines.join(" | ")}`);
