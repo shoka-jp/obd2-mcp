@@ -84,9 +84,11 @@ In short, for the `read_diagnostic_report` entries that follow: with the default
   - `BUS INIT: OK` and `BUS INIT: ...OK` are recognised as the success messages they are, also when an adapter joins them, or `SEARCHING...`, to the text that follows. `BUS INIT: ...ERROR` is still an error with the same next step.
   - More than three trouble codes are read. These cars send them as several lines that do not say which control module they come from, so the same read-only request is repeated once with headers, and the lines are joined only if one module sent them all. Codes of two modules are reported as an error, never combined.
   - `read_vin` also accepts the five numbered lines of these protocols, only when all five are there and in order.
-  - When the car does not answer, a report or a read of many sensors now ends after one protocol search instead of repeating it for every value (14 times for a report); for one second after a failed search, further requests are not sent and return the same error.
+  - When the car does not answer, a report or a read of many sensors no longer repeats the protocol search for every value (14 times for a report). Once requests without an answer have taken more than 8 seconds, the next ones are not sent for one second and return the same error, whatever the adapter calls it; if it only says `NO DATA`, one more search can follow first. A single quick failure costs only its own value.
 
-  Also, an answer to a trouble-code request that contains no data at all is now an error instead of an empty code list. No new kind of request is sent to the car, and the safeguards for clearing codes are unchanged. Checked with simulated responses only, not on a real K-line car.
+  Two gaps that could make an incomplete answer look complete are closed as well, on all cars: a trouble-code answer without any data is now an error instead of an empty list, and so is a code list, or the confirmation after clearing codes, with other text beside it, such as a second module's damaged answer or `BUFFER FULL`. For other readings, a damaged second answer is an error too; harmless remarks of an adapter are still ignored.
+
+  No new kind of request is sent to the car, and the safeguards for clearing codes are unchanged. Checked with simulated responses only, not on a real K-line car.
 
 ### Documentation
 

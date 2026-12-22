@@ -1,4 +1,4 @@
-import type { Transport } from "./transport.js";
+import { DEFAULT_TIMEOUT, type Transport } from "./transport.js";
 
 export class NoDataError extends Error {
   constructor(cmd: string) {
@@ -6,9 +6,7 @@ export class NoDataError extends Error {
   }
 }
 
-/** The adapter could not reach the vehicle at all; its next request starts the search again. */
-const NOT_CONNECTED = ["UNABLE TO CONNECT", "BUS INIT"];
-const FATAL_PATTERNS = [...NOT_CONNECTED, "CAN ERROR", "BUS ERROR", "STOPPED", "DATA ERROR"];
+const FATAL_PATTERNS = ["UNABLE TO CONNECT", "CAN ERROR", "BUS INIT", "BUS ERROR", "BUS BUSY", "FB ERROR", "STOPPED", "DATA ERROR"];
 
 /**
  * Status text in front of an answer, on its own line or joined to what follows: the protocol search, and a
@@ -25,8 +23,8 @@ const STATUS_TEXT = /^(?:(?:SEARCHING|BUS INIT:[ .]*OK)[ .]*)+/;
 const SEARCH_TIMEOUT = 30000;
 
 /**
- * For this long after a search that found no vehicle, further requests fail at once. Otherwise a tool that reads
- * many values, or several tools called together, would repeat the whole search for each request.
+ * For this long after searching in vain, further requests fail at once. Otherwise a tool that reads many values,
+ * or several tools called together, would repeat the whole search for each request.
  */
 const SEARCH_PAUSE = 1000;
 
@@ -37,9 +35,11 @@ const CODE_REQUESTS = ["03", "07", "0A"];
 export class Elm327 {
   private initialized = false;
   private initializing: Promise<string> | null = null;
-  /** Until this is true, the adapter searches for the vehicle's protocol on every request. */
+  /** Until this is true, a request can include a search through all protocols. */
   private vehicleAnswered = false;
-  private failedSearch: { at: number; text: string } | null = null;
+  /** Time spent on failed requests and searches since the vehicle last answered. */
+  private unansweredMs = 0;
+  private pause: { until: number; text: string } | null = null;
   /** Serializes requests, so a headers-on section (withHeaders) never interleaves with another request. */
   private queue: Promise<unknown> = Promise.resolve();
 
@@ -61,7 +61,8 @@ export class Elm327 {
         }
         this.initialized = true;
         this.vehicleAnswered = false;
-        this.failedSearch = null;
+        this.unansweredMs = 0;
+        this.pause = null;
         return identity;
       } catch (err) {
         await this.transport.close();
@@ -121,24 +122,49 @@ export class Elm327 {
 
   /** Send a command and return its cleaned lines; NO DATA and adapter errors throw. */
   private async lines(cmd: string): Promise<string[]> {
-    const toVehicle = !/^AT/i.test(cmd);
-    if (toVehicle && this.failedSearch && performance.now() - this.failedSearch.at < SEARCH_PAUSE) {
-      throw new Error(`Adapter error for "${cmd}": ${this.failedSearch.text} (not sent: the adapter has just searched for the vehicle)`);
-    }
-    const lines = clean(await this.transport.sendRaw(cmd, toVehicle && !this.vehicleAnswered ? SEARCH_TIMEOUT : undefined));
+    const lines = /^AT/i.test(cmd) ? clean(await this.transport.sendRaw(cmd)) : await this.askVehicle(cmd);
     if (lines.some(l => l.includes("NO DATA"))) {
       if (lines.some(l => !l.includes("NO DATA"))) throw new Error(`Ambiguous response to "${cmd}": NO DATA mixed with other responses`);
       throw new NoDataError(cmd);
     }
-    const failure = lines.find(l => FATAL_PATTERNS.some(p => l.includes(p)));
-    if (failure !== undefined) {
-      if (NOT_CONNECTED.some(p => failure.includes(p))) {
-        this.vehicleAnswered = false;
-        this.failedSearch = { at: performance.now(), text: failure };
-      }
-      throw new Error(`Adapter error for "${cmd}": ${failure}`);
+    const failure = lines.find(isFailure);
+    if (failure !== undefined) throw new Error(`Adapter error for "${cmd}": ${failure}`);
+    return lines;
+  }
+
+  /**
+   * Send a request to the vehicle and keep track of whether the adapter has found it. One failure costs only its
+   * own value. But once requests without an answer have taken longer than a normal request may take, the adapter
+   * was searching in vain, and the next requests are not sent for a moment.
+   */
+  private async askVehicle(cmd: string): Promise<string[]> {
+    if (this.pause && performance.now() < this.pause.until) {
+      throw new Error(`Adapter error for "${cmd}": ${this.pause.text} (not sent: the adapter has just searched for the vehicle)`);
     }
-    if (toVehicle && lines.some(l => /^[0-9A-F:\s]+$/i.test(l))) this.vehicleAnswered = true;
+    const sent = performance.now();
+    const raw = await this.transport.sendRaw(cmd, this.vehicleAnswered ? undefined : SEARCH_TIMEOUT);
+    const ms = performance.now() - sent;
+    const lines = clean(raw);
+    const failure = lines.find(isFailure);
+    if (failure === undefined && lines.some(l => /^[0-9A-F:\s]+$/i.test(l))) {
+      this.vehicleAnswered = true;
+      this.unansweredMs = 0;
+      return lines;
+    }
+    // No answer can simply mean that the vehicle does not support this request. Not so after an adapter error, and
+    // not for 0100 and 0101, which every OBD-II vehicle supports.
+    const lost = failure !== undefined || /^010[01]$/.test(cmd);
+    if (lost || raw.includes("SEARCHING") || ms > DEFAULT_TIMEOUT) {
+      this.vehicleAnswered = false;
+      const before = this.unansweredMs;
+      this.unansweredMs += ms;
+      // When that is not certain, this search may still have found the vehicle. The next request will show it, so
+      // for now only the time before this request counts.
+      if ((lost ? this.unansweredMs : before) > DEFAULT_TIMEOUT) {
+        this.pause = { until: performance.now() + SEARCH_PAUSE, text: failure ?? lines.join(" | ") };
+        this.unansweredMs = 0;
+      }
+    }
     return lines;
   }
 
@@ -171,9 +197,15 @@ export class Elm327 {
       }
       if (hex.length !== parseInt(lengths[0], 16) * 2) throw new Error(`Incomplete multi-frame response to "${cmd}"`);
     } else {
+      const prefix = expectPrefix.toUpperCase();
       const responses = lines.filter(l => /^[0-9A-F\s]+$/i.test(l));
-      if (responses.length === 1) hex = compact(responses[0]);
-      else hex = await this.joinLegacyLines(cmd, expectPrefix.toUpperCase(), lines);
+      // Text beside the one valid line can be a second answer that arrived damaged, or a sign that a list was cut.
+      // For trouble codes and for clearing them, any text counts. For other requests only text that starts like the
+      // answer does, because an adapter may print harmless remarks.
+      const text = lines.filter(l => !responses.includes(l));
+      const doubtful = cmd === "04" || CODE_REQUESTS.includes(cmd) ? text.length > 0 : text.some(l => compact(l).startsWith(prefix));
+      if (responses.length === 1 && !doubtful) hex = compact(responses[0]);
+      else hex = await this.joinLegacyLines(cmd, prefix, lines);
     }
     if (hex.length % 2 || !hex.startsWith(expectPrefix.toUpperCase())) {
       throw new Error(`Unexpected response to "${cmd}": ${lines.join(" | ") || "(empty)"}`);
@@ -234,6 +266,8 @@ export class Elm327 {
     });
   }
 }
+
+const isFailure = (line: string) => FATAL_PATTERNS.some(p => line.includes(p));
 
 /** Split a raw adapter response into trimmed, useful lines (echo, status text and noise removed). */
 function clean(raw: string): string[] {

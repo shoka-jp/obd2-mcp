@@ -100,6 +100,8 @@ test("a missing serialport package is still reported clearly", async () => {
  * return and after how many milliseconds; adapter commands are answered with OK at once.
  */
 function slowAdapter(t, replies) {
+  let clock = 0;
+  t.mock.method(performance, "now", () => clock);
   t.mock.timers.enable({ apis: ["setTimeout"] });
   t.mock.method(net, "createConnection", () => {
     const socket = silentSocket();
@@ -116,42 +118,137 @@ function slowAdapter(t, replies) {
     return socket;
   });
   const elm = new Elm327(new TcpTransport("192.168.0.10", 35000));
-  /** Send a request, let everything that needs no waiting happen, then let `ms` pass. */
-  const after = async (ms, cmd, prefix) => {
-    const outcome = elm.obd(cmd, prefix).then(value => ({ value }), error => ({ error }));
-    await new Promise(resolve => setImmediate(resolve));
+  const pass = ms => {
+    clock += ms;
     t.mock.timers.tick(ms);
-    return outcome;
   };
-  return { elm, after };
+  /** Send a request and let time pass: by default as long as the next reply takes. */
+  const ask = async (cmd, wait = replies[0]?.[1] ?? 0) => {
+    const left = replies.length;
+    const prefix = (parseInt(cmd.slice(0, 2), 16) + 0x40).toString(16).toUpperCase() + cmd.slice(2);
+    const outcome = elm.obd(cmd, prefix).then(value => ({ value }), error => ({ error, message: error.message }));
+    await new Promise(resolve => setImmediate(resolve));
+    const sent = replies.length < left;
+    if (sent) pass(wait);
+    return { ...(await outcome), sent };
+  };
+  return { elm, ask, pass };
 }
 
-const ENGINE = "SEARCHING...\r41 00 BE 3E B8 11";
+const FOUND = "SEARCHING...\r41 00 BE 3E B8 11";
+const RPM = "41 0C 1A F8";
+const FAILURES = ["UNABLE TO CONNECT", "BUS INIT: ...ERROR", "CAN ERROR", "BUS ERROR", "BUS BUSY", "FB ERROR", "STOPPED", "DATA ERROR"];
 
 test("the first vehicle request may take as long as a slow protocol search, a later one may not", async t => {
-  const { elm, after } = slowAdapter(t, [[ENGINE, 20000], ["41 0C 1A F8", 20000], [ENGINE, 20000]]);
-  assert.deepEqual((await after(20000, "0100", "4100")).value, [0xbe, 0x3e, 0xb8, 0x11]);
-  assert.match((await after(8000, "010C", "410C")).error.message, /Timeout waiting for adapter response to "010C" \(8000 ms\)/);
+  const { elm, ask } = slowAdapter(t, [[FOUND, 20000], [RPM, 20000], [FOUND, 20000]]);
+  assert.deepEqual((await ask("0100")).value, [0xbe, 0x3e, 0xb8, 0x11]);
+  assert.match((await ask("010C", 8000)).message, /Timeout waiting for adapter response to "010C" \(8000 ms\)/);
   // Reconnecting resets the adapter, so it has to search for the protocol again.
   await elm.reconnect();
-  assert.deepEqual((await after(20000, "0100", "4100")).value, [0xbe, 0x3e, 0xb8, 0x11]);
+  assert.deepEqual((await ask("0100")).value, [0xbe, 0x3e, 0xb8, 0x11]);
 });
 
 test("a first request that is never answered still ends well before an MCP client gives up", async t => {
-  const { after } = slowAdapter(t, [[ENGINE, 60000]]);
-  assert.match((await after(30000, "0100", "4100")).error.message, /Timeout waiting for adapter response to "0100" \(30000 ms\)/);
+  const { ask } = slowAdapter(t, [[FOUND, 60000]]);
+  assert.match((await ask("0100", 30000)).message, /Timeout waiting for adapter response to "0100" \(30000 ms\)/);
 });
 
-test("the longer limit lasts until the vehicle has answered: no data or a failed search is not an answer", async t => {
-  let clock = 0;
-  t.mock.method(performance, "now", () => clock);
-  const { after } = slowAdapter(t, [["SEARCHING...\rNO DATA", 10000], ["SEARCHING...\rUNABLE TO CONNECT", 10000], [ENGINE, 20000], ["BUS INIT: ...ERROR", 5000], [ENGINE, 20000]]);
-  assert.ok((await after(10000, "0A", "4A")).error instanceof NoDataError);
-  assert.match((await after(10000, "0101", "4101")).error.message, /UNABLE TO CONNECT$/);
-  clock += 1000;
-  assert.equal((await after(20000, "0100", "4100")).value.length, 4);
-  // The vehicle was lost later, for example with the ignition off: the next request may search again.
-  assert.match((await after(5000, "0100", "4100")).error.message, /BUS INIT: \.\.\.ERROR$/);
-  clock += 1000;
-  assert.equal((await after(20000, "0100", "4100")).value.length, 4);
+test("the longer limit comes back when the vehicle is lost, but not after no data for an unsupported request", async t => {
+  const { ask } = slowAdapter(t, [
+    ["SEARCHING...\rNO DATA", 5000], [FOUND, 20000],
+    ...FAILURES.flatMap(text => [[text, 500], [FOUND, 20000]]),
+    ["NO DATA", 200], [FOUND, 20000],
+    ["SEARCHING...\rNO DATA", 500], [FOUND, 20000],
+    ["NO DATA", 200], [RPM, 20000],
+  ]);
+  assert.ok((await ask("0A")).error instanceof NoDataError);
+  assert.equal((await ask("0100")).value?.length, 4, "no data is not the vehicle's first answer");
+  for (const text of FAILURES) {
+    assert.ok((await ask("010C")).message.endsWith(`: ${text}`));
+    assert.equal((await ask("0100")).value?.length, 4, text);
+  }
+  // Every OBD-II vehicle answers 0101, so no data there means that it is gone.
+  assert.ok((await ask("0101")).error instanceof NoDataError);
+  assert.equal((await ask("0100")).value?.length, 4);
+  // The adapter says that it is searching again.
+  assert.ok((await ask("015C")).error instanceof NoDataError);
+  assert.equal((await ask("0100")).value?.length, 4);
+  assert.ok((await ask("015C")).error instanceof NoDataError);
+  assert.match((await ask("010C", 8000)).message, /\(8000 ms\)/);
+});
+
+test("a search in vain is not repeated for the next requests, whatever the adapter calls the failure", async t => {
+  for (const text of FAILURES) {
+    await t.test(text, async t => {
+      const { ask, pass } = slowAdapter(t, [[`SEARCHING...\r${text}`, 12000], [FOUND, 12000]]);
+      assert.ok((await ask("010C")).message.endsWith(`: ${text}`));
+      const refused = await ask("0105");
+      assert.equal(refused.sent, false);
+      assert.equal(refused.message, `Adapter error for "0105": ${text} (not sent: the adapter has just searched for the vehicle)`);
+      pass(999);
+      assert.equal((await ask("0105")).sent, false);
+      pass(1);
+      assert.equal((await ask("0100")).value?.length, 4);
+    });
+  }
+});
+
+test("a quick failure costs only its own value; failures that add up to more than one normal request stop the rest", async t => {
+  const failed = ["UNABLE TO CONNECT", 3000];
+  const { ask, pass } = slowAdapter(t, [failed, [RPM, 100], failed, failed, [RPM, 100], failed, failed, failed, failed, [RPM, 100]]);
+  assert.match((await ask("0101")).message, /UNABLE TO CONNECT$/);
+  assert.equal((await ask("010C")).value?.length, 2);
+  for (let i = 0; i < 2; i++) assert.match((await ask("0101")).message, /UNABLE TO CONNECT$/);
+  assert.equal((await ask("010C")).value?.length, 2, "an answer starts the count again");
+  for (let i = 0; i < 3; i++) assert.match((await ask("0101")).message, /UNABLE TO CONNECT$/);
+  assert.equal((await ask("010C")).sent, false);
+  pass(1000);
+  assert.match((await ask("0101")).message, /UNABLE TO CONNECT$/);
+  assert.equal((await ask("010C")).value?.length, 2, "the pause starts the count again");
+});
+
+test("no data after one search may be an unsupported request; after a second search the rest is not sent", async t => {
+  await t.test("the car was found", async t => {
+    const { ask } = slowAdapter(t, [["SEARCHING...\rNO DATA", 12000], ["NO DATA", 200], [RPM, 100]]);
+    for (const cmd of ["0A", "0902"]) assert.ok((await ask(cmd)).error instanceof NoDataError, cmd);
+    assert.equal((await ask("010C")).value?.length, 2);
+  });
+  // Without "SEARCHING...", only the time shows that the adapter was searching.
+  for (const text of ["SEARCHING...\rNO DATA", "SEARCHING...\r?", "SEARCHING...\rERROR", "NO DATA"]) {
+    await t.test(JSON.stringify(text), async t => {
+      const { ask } = slowAdapter(t, [[text, 12000], [text, 12000], [RPM, 100]]);
+      assert.equal((await ask("010C")).sent, true);
+      assert.equal((await ask("0105")).sent, true);
+      assert.equal((await ask("010D")).sent, false);
+    });
+  }
+  await t.test("short searches add up", async t => {
+    const { ask } = slowAdapter(t, [...Array(3).fill(["SEARCHING...\rNO DATA", 5000]), [RPM, 100]]);
+    for (const cmd of ["010C", "0105", "010D"]) assert.equal((await ask(cmd)).sent, true, cmd);
+    assert.equal((await ask("0104")).sent, false);
+  });
+  await t.test("0101 needs no second search", async t => {
+    const { ask } = slowAdapter(t, [["SEARCHING...\rNO DATA", 12000], [RPM, 100]]);
+    assert.ok((await ask("0101")).error instanceof NoDataError);
+    assert.equal((await ask("010C")).sent, false);
+  });
+});
+
+test("reconnecting or initializing the adapter again ends the pause after a failed search", async t => {
+  for (const again of ["reconnect", "close"]) {
+    await t.test(again, async t => {
+      const { elm, ask } = slowAdapter(t, [["UNABLE TO CONNECT", 12000], [FOUND, 12000]]);
+      await ask("0101");
+      assert.equal((await ask("0100")).sent, false);
+      await elm[again]();
+      assert.equal((await ask("0100")).value?.length, 4);
+    });
+  }
+  await t.test("the time spent before does not count any more", async t => {
+    const { elm, ask } = slowAdapter(t, [["UNABLE TO CONNECT", 6000], ["UNABLE TO CONNECT", 6000], [FOUND, 6000]]);
+    await ask("0101");
+    await elm.reconnect();
+    await ask("0101");
+    assert.equal((await ask("0100")).value?.length, 4);
+  });
 });
