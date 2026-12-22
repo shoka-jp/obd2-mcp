@@ -5,7 +5,7 @@ import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { Elm327 } from '../dist/elm327.js';
 import { MockTransport } from '../dist/mock.js';
 import { buildServer } from '../dist/server.js';
-import { errorHint } from '../dist/hints.js';
+import { clearingHint, errorHint } from '../dist/hints.js';
 
 test('common adapter and vehicle errors get a plain-language next step', () => {
   for (const [message, pattern] of [
@@ -31,28 +31,23 @@ test('errors that already explain the next step, or are unknown, get no extra hi
   assert.equal(errorHint('Something new happened'), undefined);
 });
 
-test('after a request to clear codes that may have reached the car, the next step is to read the codes, not to try again', () => {
+test('after a failed request to clear codes, the next step is to read them again, unless the car was not reached', () => {
   for (const message of [
     'Adapter error for "04": STOPPED',
-    'Adapter error for "04": CAN ERROR',
-    'Ambiguous or invalid response to "04": 44 | 44',
     'Ambiguous or invalid response to "04": 44 | 7F 04 22 <RX ERROR',
     'Vehicle returned NO DATA for "04" (parameter not supported, or ignition off)',
     'Timeout waiting for adapter response to "04" (8000 ms)',
-    'Serial adapter connection closed while waiting for the answer to "04"',
-  ]) {
-    assert.match(errorHint(message), /^It is not certain whether the codes were cleared\. Read the codes again/, message);
-    assert.doesNotMatch(errorHint(message), /try again/i, message);
-  }
-  for (const [message, pattern] of [
-    // The car was not reached, so trying again is right.
-    ['Adapter error for "04": UNABLE TO CONNECT', /ignition ON/],
-    ['Adapter error for "04": BUS INIT: ...ERROR', /ignition ON/],
-    ['Adapter error for "04": CAN ERROR (not sent: the adapter has just searched for the vehicle)', /ignition is ON/],
-    // Reading the codes after a time-out: the old request is only quoted, and the adapter has to be reconnected first.
-    ['Adapter connection is unusable; reconnect (the reconnect tool) or restart the server: Timeout waiting for adapter response to "04" (8000 ms)', /ask Claude to reconnect/],
-    ['Adapter error for "0104": CAN ERROR', /ignition is ON/],
-  ]) assert.match(errorHint(message), pattern, message);
+    'Serial adapter connection closed',
+    'read ECONNRESET',
+  ]) assert.match(clearingHint(message) ?? '', /^It is not certain whether the codes were cleared\. Read the codes again/, message);
+  for (const message of [
+    'Adapter error for "04": UNABLE TO CONNECT',
+    'Adapter error for "04": BUS INIT: ...ERROR',
+    'Adapter error for "04": CAN ERROR (not sent: the adapter has just searched for the vehicle)',
+    'Adapter connection is unusable; reconnect (the reconnect tool) or restart the server: Timeout waiting for adapter response to "04" (8000 ms)',
+    'Adapter rejected ATE0: ?',
+    'connect ECONNREFUSED 192.168.0.10:35000',
+  ]) assert.equal(clearingHint(message), undefined, message);
 });
 
 test('a tool error keeps the original text and adds the hint', async t => {

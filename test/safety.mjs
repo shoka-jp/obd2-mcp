@@ -667,7 +667,35 @@ test('clearing on a real adapter is done only when 44 is the whole answer, and t
         assert.equal(data.cleared === true, hint === undefined, response);
         assert.equal(result.isError === true, hint !== undefined, response);
         if (hint) assert.match(data.hint, hint, response);
+        if (hint === uncertain) assert.doesNotMatch(data.hint, /try again/i, response);
         assert.deepEqual(requests(car), ['04'], response);
+      } finally { await client.close(); await server.close(); }
+    }
+  } finally {
+    if (old === undefined) delete process.env.OBD2MCP_ENABLE_CLEAR;
+    else process.env.OBD2MCP_ENABLE_CLEAR = old;
+  }
+});
+
+test('when the link is lost while codes are being cleared, that is uncertain; reading them again needs a reconnect first', async () => {
+  const old = process.env.OBD2MCP_ENABLE_CLEAR;
+  process.env.OBD2MCP_ENABLE_CLEAR = '1';
+  try {
+    for (const lost of ['Serial adapter connection closed', 'Timeout waiting for adapter response to "04" (8000 ms)']) {
+      let gone = false;
+      const car = { ...adapter(), sendRaw: async command => {
+        if (gone) throw new Error(`Adapter connection is unusable; reconnect (the reconnect tool) or restart the server: ${lost}`);
+        gone = command === '04';
+        if (gone) throw new Error(lost);
+        return command === '0101' ? '41 01 00 07 65 04' : 'OK';
+      } };
+      const { client, server } = await clientFor(car, false, { action: 'accept', content: { approve: true } });
+      try {
+        const call = async (name, args = {}) => JSON.parse((await client.callTool({ name, arguments: args })).content[0].text);
+        const cleared = await call('clear_dtcs', { confirm: true });
+        assert.equal(cleared.error, lost);
+        assert.match(cleared.hint, /^It is not certain whether the codes were cleared/);
+        assert.match((await call('read_dtcs')).hint, /ask Claude to reconnect/);
       } finally { await client.close(); await server.close(); }
     }
   } finally {

@@ -80,7 +80,7 @@ abstract class StreamTransport implements Transport {
           this.unusable = err;
           reject(err);
         }, timeoutMs);
-        this.waiter = { resolve, reject: err => reject(new Error(`${err.message} while waiting for the answer to "${cmd}"`)), timer };
+        this.waiter = { resolve, reject, timer };
         try { this.write(cmd + "\r"); } catch (err) { this.fail(err instanceof Error ? err : new Error(String(err))); }
       });
     const next = this.queue.then(run, run);

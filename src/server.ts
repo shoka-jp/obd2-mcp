@@ -26,7 +26,7 @@ import { SUPPORT_MIDS, supportedMids, isNegative06, describeMid, parseMonitorTes
 import { VERSION } from "./version.js";
 import { SERVER_INSTRUCTIONS } from "./instructions.js";
 import { IMPERIAL_INSTRUCTION, unitSystem, type UnitSystem } from "./units.js";
-import { errorHint } from "./hints.js";
+import { clearingHint, errorHint } from "./hints.js";
 import { findAdapters, type FindAdapterResult } from "./discover.js";
 import { parseConnection, sessionConnectionError } from "./connection.js";
 import type { Transport } from "./transport.js";
@@ -1280,7 +1280,10 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
         await session.elm.obd("04", "44");
         return wrap({ cleared: true, note: "DTCs cleared, MIL reset. Readiness monitors will read incomplete until drive cycles complete." });
       } catch (err) {
-        return fail(err);
+        const error = String(err instanceof Error ? err.message : err);
+        const hint = clearingHint(error);
+        if (!hint) return fail(err);
+        return { content: [{ type: "text" as const, text: JSON.stringify({ error, hint }) }], isError: true };
       }
     }
   );

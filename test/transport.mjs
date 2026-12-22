@@ -31,21 +31,6 @@ test("an unreachable tcp adapter times out instead of waiting for the OS", async
   await assert.rejects(transport.sendRaw("ATI"), /unusable.*Timed out/);
 });
 
-test("a link that drops during a request names that request, but later errors do not blame it", async t => {
-  const socket = silentSocket();
-  t.mock.method(net, "createConnection", () => {
-    queueMicrotask(() => socket.emit("connect"));
-    return socket;
-  });
-  const transport = new TcpTransport("192.168.0.10", 35000);
-  await transport.open();
-  const waiting = assert.rejects(transport.sendRaw("04"), /^Error: TCP adapter connection closed while waiting for the answer to "04"$/);
-  await new Promise(resolve => setImmediate(resolve));
-  socket.emit("close");
-  await waiting;
-  await assert.rejects(transport.sendRaw("0101"), /unusable.*: TCP adapter connection closed$/);
-});
-
 test("a refused tcp connection still fails immediately with the socket error", async () => {
   const listener = net.createServer();
   await new Promise(resolve => listener.listen(0, "127.0.0.1", resolve));
