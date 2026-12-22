@@ -29,19 +29,21 @@ test('errors that already explain the next step, or are unknown, get no extra hi
 });
 
 test('a tool error keeps the original text and adds the hint', async t => {
-  const mock = new MockTransport();
-  const transport = {
-    describe: () => 'serial:/dev/fake@38400', open: () => mock.open(), close: () => mock.close(),
-    sendRaw: async command => (command === '0101' ? 'UNABLE TO CONNECT\r' : mock.sendRaw(command)),
-  };
-  const server = buildServer(new Elm327(transport), false);
-  const client = new Client({ name: 'hint-test', version: '1' });
-  const [a, b] = InMemoryTransport.createLinkedPair();
-  await Promise.all([server.connect(b), client.connect(a)]);
-  t.after(async () => { await client.close(); await server.close(); });
-  const result = await client.callTool({ name: 'read_dtcs', arguments: {} });
-  assert.equal(result.isError, true);
-  const data = JSON.parse(result.content[0].text);
-  assert.match(data.error, /UNABLE TO CONNECT/);
-  assert.match(data.hint, /ignition ON/);
+  for (const text of ['UNABLE TO CONNECT', 'BUS INIT: ...ERROR']) {
+    const mock = new MockTransport();
+    const transport = {
+      describe: () => 'serial:/dev/fake@38400', open: () => mock.open(), close: () => mock.close(),
+      sendRaw: async command => (command === '0101' ? `${text}\r` : mock.sendRaw(command)),
+    };
+    const server = buildServer(new Elm327(transport), false);
+    const client = new Client({ name: 'hint-test', version: '1' });
+    const [a, b] = InMemoryTransport.createLinkedPair();
+    await Promise.all([server.connect(b), client.connect(a)]);
+    t.after(async () => { await client.close(); await server.close(); });
+    const result = await client.callTool({ name: 'read_dtcs', arguments: {} });
+    assert.equal(result.isError, true);
+    const data = JSON.parse(result.content[0].text);
+    assert.ok(data.error.includes(text), data.error);
+    assert.match(data.hint, /ignition ON/);
+  }
 });

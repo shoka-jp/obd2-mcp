@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import net from 'node:net';
-import { Elm327 } from '../dist/elm327.js';
+import { Elm327, NoDataError } from '../dist/elm327.js';
+import { errorHint } from '../dist/hints.js';
 import { TcpTransport } from '../dist/transport.js';
 import { buildServer } from '../dist/server.js';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
@@ -21,7 +22,7 @@ function adapter(responses = {}) {
 }
 
 async function clientFor(responses, mock = false, approval) {
-  const elm = new Elm327(adapter(responses));
+  const elm = new Elm327('sendRaw' in responses ? responses : adapter(responses));
   const server = buildServer(elm, mock);
   const client = new Client({ name: 'test', version: '1' }, approval === undefined ? {} : { capabilities: { elicitation: { form: {} } } });
   if (approval !== undefined) client.setRequestHandler(ElicitRequestSchema, async () => approval);
@@ -364,5 +365,179 @@ test('a car without PID 41 still returns readiness, with the drive cycle unavail
     assert.equal(data.supported_count, 8);
     assert.equal(data.this_drive_cycle, null);
     assert.match(data.this_drive_cycle_error, /PID 41/);
+  } finally { await client.close(); await server.close(); }
+});
+
+test('status text before an answer is not an error, on its own line or joined to the answer', async () => {
+  for (const status of ['SEARCHING...\r', 'BUS INIT: OK\r', 'BUS INIT: ...OK\r', 'SEARCHING...\rBUS INIT: ...OK\r', 'SEARCHING...BUS INIT: OK\r', 'SEARCHING...', 'BUS INIT: ...OK']) {
+    const answers = new Elm327(adapter({ '0100': `${status}41 00 BE 3E B8 11\r\r` }));
+    assert.deepEqual(await answers.obd('0100', '4100'), [0xbe, 0x3e, 0xb8, 0x11], JSON.stringify(status));
+    const silent = new Elm327(adapter({ '0100': `${status}NO DATA\r\r` }));
+    await assert.rejects(silent.obd('0100', '4100'), NoDataError, JSON.stringify(status));
+  }
+});
+
+test('a failed or unfinished bus initialization stays an adapter error with its hint', async () => {
+  for (const response of ['BUS INIT: ...ERROR', 'BUS INIT: ERROR', 'SEARCHING...BUS INIT: ...ERROR', 'BUS INIT: ...', 'BUS INIT: ...\r41 00 BE 3E B8 11']) {
+    const elm = new Elm327(adapter({ '0100': `${response}\r\r` }));
+    await assert.rejects(elm.obd('0100', '4100'), error => {
+      assert.match(error.message, /^Adapter error for "0100": BUS INIT: /, response);
+      assert.match(errorHint(error.message), /ignition ON/, response);
+      return true;
+    });
+  }
+});
+
+/**
+ * An adapter on a car with one of the older (non-CAN) protocols. `modules` maps a sender address to its answer
+ * lines for each request; with headers on, a line gets three header bytes and a checksum, as on a real adapter.
+ */
+function olderCar(modules) {
+  let headers = false;
+  let found = false;
+  const sent = [];
+  return {
+    sent,
+    describe: () => 'test adapter',
+    open: async () => {},
+    close: async () => {},
+    sendRaw: async command => {
+      sent.push(command);
+      if (command === 'ATH1' || command === 'ATH0') headers = command === 'ATH1';
+      if (command === 'ATZ') return 'ELM327 v1.5\r';
+      if (command === 'ATDPN') return found ? 'A3\r' : 'A0\r';
+      if (command.startsWith('AT')) return 'OK\r';
+      const lines = Object.entries(modules).flatMap(([address, answers]) =>
+        (answers[command] ?? []).map(line => (headers ? `48 6B ${address} ${line} 5A` : line).replaceAll(' ', '')));
+      const status = found ? '' : 'SEARCHING...\r';
+      found = true;
+      return `${status}${lines.length ? lines.join('\r') : 'NO DATA'}\r\r`;
+    },
+  };
+}
+
+/** Mode 09 on the older protocols: 20 bytes, four per numbered line, the 17 characters behind three zeros. */
+function numberedVinLines(vin, filler = [0, 0, 0]) {
+  const bytes = [...filler, ...Buffer.from(vin, 'ascii')].map(byte => byte.toString(16).padStart(2, '0').toUpperCase());
+  return Array.from({ length: 5 }, (_, i) => `49 02 0${i + 1} ${bytes.slice(i * 4, i * 4 + 4).join(' ')}`);
+}
+
+test('a car on an older protocol: codes, freeze frame, live data, readiness and VIN, with nothing new sent to it', async () => {
+  const car = olderCar({
+    10: {
+      '0101': ['41 01 84 07 65 04'],
+      '03': ['43 01 33 01 34 01 35', '43 01 36 00 00 00 00'],
+      '07': ['47 00 00 00 00 00 00'],
+      '020200': ['42 02 00 01 33'],
+      '020C00': ['42 0C 00 1A F8'],
+      '010C': ['41 0C 1A F8'],
+      '0902': numberedVinLines('1HGFC2F56GA000042'), // fictional test data
+    },
+  });
+  const { client, server } = await clientFor(car);
+  const read = async (name, args = {}) => {
+    const result = await client.callTool({ name, arguments: args });
+    assert.notEqual(result.isError, true, `${name}: ${result.content[0].text}`);
+    return JSON.parse(result.content[0].text);
+  };
+  try {
+    const codes = await read('read_dtcs');
+    assert.equal(codes.mil_on, true);
+    assert.deepEqual(codes.stored_dtcs, ['P0133', 'P0134', 'P0135', 'P0136']);
+    assert.deepEqual(codes.pending_dtcs, []);
+    // Four codes do not fit in one line, so the same request is repeated with headers; one line needs no second read.
+    assert.deepEqual(car.sent.slice(car.sent.indexOf('0101')), ['0101', '03', 'ATH1', '03', 'ATH0', '07']);
+    assert.equal((await read('read_permanent_dtcs')).permanent_dtcs, null, 'no answer is unknown, not an empty list');
+    assert.deepEqual((await read('read_freeze_frame')).freeze_frame, { dtc: 'P0133', conditions: { rpm: { value: 1726, unit: 'rpm' } } });
+    assert.equal((await read('read_live_data', { pids: ['rpm'] })).live_data.rpm.value, 1726);
+    assert.equal((await read('read_readiness')).readiness_monitors.evaporative_system, 'incomplete');
+    assert.equal((await read('read_vin')).vin, '1HGFC2F56GA000042');
+    const modules = await read('read_ecu_info');
+    assert.equal(modules.supported, false);
+    assert.equal(modules.protocol, 'ISO 9141-2');
+    assert.ok(!car.sent.includes('04'));
+  } finally { await client.close(); await server.close(); }
+});
+
+test('trouble codes of two control modules are never combined', async () => {
+  for (const [engine, transmission] of [
+    [['43 01 33 00 00 00 00'], ['43 07 05 00 00 00 00']],
+    [['43 01 33 01 34 01 35'], ['43 07 05 00 00 00 00']], // without headers this looks like one module with four codes
+    [['43 00 00 00 00 00 00'], ['43 00 00 00 00 00 00']],
+  ]) {
+    const elm = new Elm327(olderCar({ 10: { '03': engine }, 18: { '03': transmission } }));
+    await assert.rejects(elm.obd('03', '43'), /^Error: Ambiguous response to "03": 2 control modules answered \(10, 18\)/);
+  }
+  // Two modules answering the status request first: an error for the whole read, not "no codes".
+  const { client, server } = await clientFor(olderCar({ 10: { '0101': ['41 01 00 07 65 00'] }, 18: { '0101': ['41 01 00 04 00 00'] } }));
+  try {
+    const result = await client.callTool({ name: 'read_dtcs', arguments: {} });
+    assert.equal(result.isError, true);
+    assert.match(result.content[0].text, /Ambiguous or invalid response/);
+  } finally { await client.close(); await server.close(); }
+});
+
+test('a second read of trouble codes that does not match the first is an error, not a shorter list', async () => {
+  const first = '43013301340135\r43013600000000\r';
+  for (const second of ['NO DATA\r', '486B10430133013401355A\r', '486B10430133013401355A\r486B10430137000000005A\r', '43013301340135\r43013600000000\r']) {
+    const reads = [first, second];
+    const elm = new Elm327({ ...adapter(), sendRaw: async command => (command === '03' ? reads.shift() : 'OK') });
+    await assert.rejects(elm.obd('03', '43'), /^Error: Ambiguous response to "03": a second read with headers did not match/, second);
+  }
+  // Other text between the lines: nothing is read again and nothing is joined.
+  const elm = new Elm327(adapter({ '03': `${first}BUFFER FULL\r` }));
+  await assert.rejects(elm.obd('03', '43'), /Ambiguous or invalid response/);
+});
+
+test('the numbered VIN lines of older protocols are joined only when complete, in order and from one module', async () => {
+  const lines = numberedVinLines('1HGFC2F56GA000042'); // fictional test data
+  for (const wrong of [
+    lines.slice(0, 4),
+    lines.filter((_, i) => i !== 2),
+    [0, 1, 3, 2, 4].map(i => lines[i]), // still 17 valid characters, but a false VIN
+    [0, 1, 1, 3, 4].map(i => lines[i]), // the same with one line lost and one repeated
+    [...lines, ...lines],
+    lines.flatMap(line => [line, line]),
+    numberedVinLines('1HGFC2F56GA000042', [0, 0, 1]),
+  ]) {
+    const car = olderCar({ 10: { '0902': wrong } });
+    const { client, server } = await clientFor(car);
+    try {
+      const result = await client.callTool({ name: 'read_vin', arguments: {} });
+      assert.equal(result.isError, true, wrong.join(' | '));
+      assert.doesNotMatch(result.content[0].text, /1HGFC2F56GA000042/);
+      assert.deepEqual(car.sent.filter(command => !command.startsWith('AT')), ['0902'], 'only trouble codes are ever read a second time');
+    } finally { await client.close(); await server.close(); }
+  }
+});
+
+test('when the car does not answer, reading many values causes one protocol search, and a later try searches again', async t => {
+  let clock = 0;
+  t.mock.method(performance, 'now', () => clock);
+  let ignition = false;
+  const requests = [];
+  const { client, server } = await clientFor({
+    ...adapter(),
+    sendRaw: async command => {
+      if (command.startsWith('AT')) return command === 'ATZ' ? 'ELM327' : 'OK';
+      requests.push(command);
+      return ignition ? '41 0C 1A F8\r' : 'SEARCHING...\rUNABLE TO CONNECT\r';
+    },
+  });
+  const read = async (name, args = {}) => JSON.parse((await client.callTool({ name, arguments: args })).content[0].text);
+  try {
+    const live = (await read('read_live_data')).live_data;
+    assert.ok(Object.keys(live).length > 5);
+    for (const [sensor, value] of Object.entries(live)) assert.match(value.error, /UNABLE TO CONNECT/, sensor);
+    assert.deepEqual(requests, ['010C']);
+    clock += 1000;
+    const report = await read('read_diagnostic_report');
+    assert.match(report.sections.read_dtcs.data.error, /UNABLE TO CONNECT/);
+    assert.match(report.sections.read_dtcs.data.hint, /ignition ON/);
+    assert.equal(report.sections.read_readiness.is_error, true);
+    assert.deepEqual(requests, ['010C', '0101']);
+    ignition = true;
+    clock += 1000;
+    assert.equal((await read('read_live_data', { pids: ['rpm'] })).live_data.rpm.value, 1726);
   } finally { await client.close(); await server.close(); }
 });

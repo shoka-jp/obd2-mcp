@@ -77,7 +77,20 @@ In short, for the `read_diagnostic_report` entries that follow: with the default
 
 - `obd2-mcp --check`: when a step fails, the report now adds one plain next step under the table and a link to the troubleshooting guide. If the adapter does not answer at all (for example a serial port that does not exist, or a WiFi adapter that refuses the connection), it says that the other steps could not run for that reason, instead of only repeating the same error on every row. The texts are the fixed hints the tools already return, so no port name or address of the computer is added. Checked with simulated failures and a non-existent port on Windows only; not tested with a real adapter.
 
+### Fixed
+
+- Cars with one of the older K-line protocols (ISO 9141-2 and ISO 14230-4/KWP2000, used by many Japanese cars from before about 2008) could fail to connect, or connect without showing their codes:
+  - The first request after connecting may now take up to 30 seconds instead of 8. The adapter then tries one protocol after another, and each slow K-line initialization alone takes 2 to 3 seconds; when the time ran out, reconnecting started the search from the beginning. Requests after the car's first answer keep the 8-second limit.
+  - `BUS INIT: OK` and `BUS INIT: ...OK` are recognised as the success messages they are, also when an adapter joins them, or `SEARCHING...`, to the text that follows. `BUS INIT: ...ERROR` is still an error with the same next step.
+  - More than three trouble codes are read. These cars send them as several lines that do not say which control module they come from, so the same read-only request is repeated once with headers, and the lines are joined only if one module sent them all. Codes of two modules are reported as an error, never combined.
+  - `read_vin` also accepts the five numbered lines of these protocols, only when all five are there and in order.
+  - When the car does not answer, a report or a read of many sensors now ends after one protocol search instead of repeating it for every value (14 times for a report); for one second after a failed search, further requests are not sent and return the same error.
+
+  Also, an answer to a trouble-code request that contains no data at all is now an error instead of an empty code list. No new kind of request is sent to the car, and the safeguards for clearing codes are unchanged. Checked with simulated responses only, not on a real K-line car.
+
 ### Documentation
+
+- `docs/troubleshooting.md` (English and Japanese) explains what to expect on cars from before about 2008: a longer first reading, what can be read, and that some of these cars do not answer generic OBD-II requests at all. The short Spanish guide is unchanged.
 
 - Spanish index (`docs/README.es.md`): a short paragraph now points to [Choosing an OBD-II MCP server](docs/alternatives.md), saying that the page exists in English and Japanese only, where obd2-mcp fits and where another project may suit better, and that its notes on other projects come from their own READMEs and descriptions and were not run by this project. The page itself is not translated. Documentation only; the Spanish has not been reviewed by a native speaker.
 

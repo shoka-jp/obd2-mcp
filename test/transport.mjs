@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import net from "node:net";
 import test, { mock } from "node:test";
+import { Elm327, NoDataError } from "../dist/elm327.js";
 import { SerialTransport, TcpTransport, serialOpenError } from "../dist/transport.js";
 
 /** A socket that never connects, standing in for an unreachable WiFi adapter. */
@@ -92,4 +93,65 @@ test("serial open errors keep the original text and add a next step", async () =
 test("a missing serialport package is still reported clearly", async () => {
   const transport = new SerialTransport("COM3", 38400, async () => { throw new Error("Cannot find package 'serialport'"); });
   await assert.rejects(transport.open(), /"serialport" package is not installed/);
+});
+
+/**
+ * An adapter behind the real TCP transport, on a fake clock. `replies` lists, in order, what the vehicle requests
+ * return and after how many milliseconds; adapter commands are answered with OK at once.
+ */
+function slowAdapter(t, replies) {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  t.mock.method(net, "createConnection", () => {
+    const socket = silentSocket();
+    socket.write = data => {
+      const reply = text => socket.emit("data", `${text}\r\r>`);
+      if (data.startsWith("AT")) queueMicrotask(() => reply("OK"));
+      else {
+        const [text, ms] = replies.shift();
+        setTimeout(() => reply(text), ms);
+      }
+      return true;
+    };
+    queueMicrotask(() => socket.emit("connect"));
+    return socket;
+  });
+  const elm = new Elm327(new TcpTransport("192.168.0.10", 35000));
+  /** Send a request, let everything that needs no waiting happen, then let `ms` pass. */
+  const after = async (ms, cmd, prefix) => {
+    const outcome = elm.obd(cmd, prefix).then(value => ({ value }), error => ({ error }));
+    await new Promise(resolve => setImmediate(resolve));
+    t.mock.timers.tick(ms);
+    return outcome;
+  };
+  return { elm, after };
+}
+
+const ENGINE = "SEARCHING...\r41 00 BE 3E B8 11";
+
+test("the first vehicle request may take as long as a slow protocol search, a later one may not", async t => {
+  const { elm, after } = slowAdapter(t, [[ENGINE, 20000], ["41 0C 1A F8", 20000], [ENGINE, 20000]]);
+  assert.deepEqual((await after(20000, "0100", "4100")).value, [0xbe, 0x3e, 0xb8, 0x11]);
+  assert.match((await after(8000, "010C", "410C")).error.message, /Timeout waiting for adapter response to "010C" \(8000 ms\)/);
+  // Reconnecting resets the adapter, so it has to search for the protocol again.
+  await elm.reconnect();
+  assert.deepEqual((await after(20000, "0100", "4100")).value, [0xbe, 0x3e, 0xb8, 0x11]);
+});
+
+test("a first request that is never answered still ends well before an MCP client gives up", async t => {
+  const { after } = slowAdapter(t, [[ENGINE, 60000]]);
+  assert.match((await after(30000, "0100", "4100")).error.message, /Timeout waiting for adapter response to "0100" \(30000 ms\)/);
+});
+
+test("the longer limit lasts until the vehicle has answered: no data or a failed search is not an answer", async t => {
+  let clock = 0;
+  t.mock.method(performance, "now", () => clock);
+  const { after } = slowAdapter(t, [["SEARCHING...\rNO DATA", 10000], ["SEARCHING...\rUNABLE TO CONNECT", 10000], [ENGINE, 20000], ["BUS INIT: ...ERROR", 5000], [ENGINE, 20000]]);
+  assert.ok((await after(10000, "0A", "4A")).error instanceof NoDataError);
+  assert.match((await after(10000, "0101", "4101")).error.message, /UNABLE TO CONNECT$/);
+  clock += 1000;
+  assert.equal((await after(20000, "0100", "4100")).value.length, 4);
+  // The vehicle was lost later, for example with the ignition off: the next request may search again.
+  assert.match((await after(5000, "0100", "4100")).error.message, /BUS INIT: \.\.\.ERROR$/);
+  clock += 1000;
+  assert.equal((await after(20000, "0100", "4100")).value.length, 4);
 });

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { decodeDtcPair, encodeDtc } from '../dist/dtc.js';
+import { decodeDtcPair, encodeDtc, parseDtcPayload } from '../dist/dtc.js';
 
 test('known DTC byte pairs encode and decode for each code family', () => {
   const cases = [
@@ -24,4 +24,10 @@ test('encoding accepts case and surrounding whitespace but rejects invalid codes
 
 test('zero byte pair is filler, not a diagnostic code', () => {
   assert.equal(decodeDtcPair(0x00, 0x00), null);
+});
+
+test('code lists of older protocols are plain pairs filled up with zeros; no data at all is not an empty list', () => {
+  assert.deepEqual(parseDtcPayload([0x01, 0x33, 0x01, 0x34, 0x01, 0x35, 0x01, 0x36, 0, 0, 0, 0]), ['P0133', 'P0134', 'P0135', 'P0136']);
+  assert.deepEqual(parseDtcPayload([0, 0, 0, 0, 0, 0]), []);
+  assert.throws(() => parseDtcPayload([]), /Incomplete DTC response/);
 });

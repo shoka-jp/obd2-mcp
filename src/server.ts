@@ -986,10 +986,13 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
       try {
         const bytes = await session.elm.obd("0902", "4902");
         requireBytes(bytes, 18, "0902");
-        // Accept the supported CAN-formatted VIN response only. Dropping bytes or
+        // CAN: a data-item count of 1, then 17 characters. Older protocols: 17 characters filled up
+        // to 20 bytes with leading zeros. Accept exactly these two: dropping other bytes or just
         // taking the last 17 characters can turn a mixed response into a false VIN.
-        if (bytes.length !== 18 || bytes[0] !== 0x01) throw new Error("Invalid or ambiguous VIN response");
-        const vin = String.fromCharCode(...bytes.slice(1));
+        const can = bytes.length === 18 && bytes[0] === 0x01;
+        const legacy = bytes.length === 20 && bytes.slice(0, 3).every(b => b === 0x00);
+        if (!can && !legacy) throw new Error("Invalid or ambiguous VIN response");
+        const vin = String.fromCharCode(...bytes.slice(-17));
         if (!/^[A-HJ-NPR-Z0-9]{17}$/.test(vin)) throw new Error("Invalid or incomplete VIN response");
         return wrap({ vin, decoded: decodeVin(vin) });
       } catch (err) {

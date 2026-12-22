@@ -24,9 +24,11 @@ export function encodeDtc(code: string): [number, number] {
 /**
  * Parse the payload bytes that follow a mode 03/07/0A response byte.
  * CAN responses carry a leading count byte (odd total length); legacy
- * protocols return plain pairs. Both are handled.
+ * protocols return plain pairs, three per line and filled up with zeros.
+ * Both are handled. Neither is ever empty, so no bytes is not "no codes".
  */
 export function parseDtcPayload(bytes: number[]): string[] {
+  if (bytes.length === 0) throw new Error("Incomplete DTC response: no data after the response byte");
   let data = bytes;
   if (data.length % 2 === 1) {
     const count = data[0];
