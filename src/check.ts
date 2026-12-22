@@ -122,7 +122,6 @@ export async function runCheck(target: CheckTarget, now: () => number = () => Da
   } finally {
     await client.close();
     await server.close();
-    await target.transport.close().catch(() => undefined);
   }
 
   const seconds = (ms: number) => `${(ms / 1000).toFixed(1)} s`;

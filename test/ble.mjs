@@ -200,6 +200,39 @@ for (const late of [false, true]) {
   });
 }
 
+for (const [advertiseMs, doing, calls] of [[1500, 'scans', ['connect', 'cancel', 'disconnect', 'connect']], [0, 'connects', ['connect', 'cancel', 'connect']]]) {
+  test(`a link the system completes after the attempt was given up does not block the next one while that ${doing}`, async t => {
+    const pass = clock(t);
+    const adapter = device({ advertiseMs, connectMs: 1000, late: true });
+    const radio = central([adapter]);
+    const [first, second] = [session(t, radio), session(t, radio)];
+    const opening = assert.rejects(first.init(), /connection closed/);
+    await pass(advertiseMs + 200);
+    await first.close();
+    await opening;
+    let answer;
+    second.init().then(identity => { answer = identity; }, error => { answer = error.message; });
+    await pass(4000);
+    assert.equal(answer, 'ELM327 v2.3');
+    assert.deepEqual(adapter.calls, calls);
+    const ended = second.close();
+    await pass(100);
+    await ended;
+    assert.equal(adapter.link, false);
+  });
+}
+
+test('closing just when the adapter was found does not connect to it', async t => {
+  const adapter = device();
+  const radio = central([adapter]);
+  const ble = transport(t, radio);
+  const stop = radio.stopScanningAsync;
+  radio.stopScanningAsync = function () { void ble.close(); return stop.call(this); };
+  await assert.rejects(ble.open(), /connection closed/);
+  await wait(20);
+  assert.deepEqual(adapter.calls, []);
+});
+
 for (const [behavior, label] of [[{ name: 'Dongle' }, 'does not advertise'], [{ advertisesWhileConnected: true }, 'still advertises'], [{ bluez: true }, 'is listed by BlueZ']]) {
   test(`find_adapter reports the connected adapter without touching it when it ${label}`, async t => {
     const adapter = device(behavior);

@@ -252,6 +252,8 @@ async function limit(promise: Promise<unknown>, ms = CLOSE_TIMEOUT_MS): Promise<
 interface Use {
   /** Set while the adapter is connected. */
   device?: BleDeviceSummary;
+  /** Set once a connection was requested, so a link that comes up belongs to this use. */
+  connecting?: true;
   /** Ends soon: a check by find_adapter, or a link being closed. Others wait for it instead of failing. */
   ending: boolean;
   /** Resolves when the link is gone and end() was called. */
@@ -303,7 +305,6 @@ export class BleTransport extends StreamTransport {
 
   async open(): Promise<void> {
     const gen = this.beginOpen();
-    void this.drop(); // an earlier link of this transport; connect() waits until it is gone
     const attempt = (this.attempt = new AbortController());
     const timeoutMs = this.options.connectTimeoutMs ?? CONNECT_TIMEOUT_MS;
     const timer = setTimeout(() => attempt.abort(new Error(`Timed out after ${timeoutMs} ms connecting to the Bluetooth LE adapter. ${CONNECT_HELP}`)), timeoutMs);
@@ -354,10 +355,11 @@ export class BleTransport extends StreamTransport {
 
     try {
       peripheral = await scan(central, this.options.scanTimeoutMs ?? SCAN_TIMEOUT_MS, p => parseBleId(p.id) === this.id, signal);
-      signal.throwIfAborted();
+      signal.throwIfAborted(); // closed at the last moment: nobody would end a link made after this
       if (!peripheral) {
         throw new Error(`The Bluetooth LE adapter was not found nearby. Check that it is plugged in with the ignition on, close to the computer, and not connected to a phone app. ${DOCS}`);
       }
+      use.connecting = true;
       await step(peripheral.connectAsync());
       peripheral.on("disconnect", onDisconnect);
       const { services } = await step(peripheral.discoverAllServicesAndCharacteristicsAsync());
@@ -383,7 +385,7 @@ export class BleTransport extends StreamTransport {
     if (peripheral.state === "connecting") peripheral.cancelConnect();
     // The system can complete an attempt although it was given up, and nobody else would close that link.
     peripheral.once("connect", error => {
-      if (!error && !inUse.has(this.id)) void limit(peripheral.disconnectAsync());
+      if (!error && !inUse.get(this.id)?.connecting) void limit(peripheral.disconnectAsync());
     });
     if (peripheral.state !== "disconnected" && peripheral.state !== "error") await peripheral.disconnectAsync();
   }

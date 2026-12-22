@@ -61,6 +61,7 @@ export class Device extends EventEmitter {
       if (this.hang) return;
       if (this.trusted) return this.finish('connected');
       this.attempt = setTimeout(() => {
+        clearTimeout(this.attempt); // one link completes a later attempt, too
         if (this.refuse) return this.finish('error', new Error(this.refuse));
         this.link = true;
         this.finish('connected');

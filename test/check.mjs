@@ -40,7 +40,8 @@ test('scrub removes file paths, which often contain the name of the user', () =>
 test('a check of the simulated car: every step, read-only, marked simulated', async () => {
   const mock = new MockTransport('catalyst');
   const sent = [];
-  const transport = { describe: () => mock.describe(), open: () => mock.open(), close: () => mock.close(), sendRaw: c => { sent.push(c); return mock.sendRaw(c); } };
+  let closed = false;
+  const transport = { describe: () => mock.describe(), open: () => mock.open(), close: () => { closed = true; return mock.close(); }, sendRaw: c => { sent.push(c); return mock.sendRaw(c); } };
   const text = await runCheck({ transport, mock: true, kind: 'mock', how: 'test' });
   assert.match(text, /^### obd2-mcp check\n/);
   assert.match(text, /- Connection: mock \(test\)/);
@@ -54,6 +55,7 @@ test('a check of the simulated car: every step, read-only, marked simulated', as
   assert.match(text, /\| Monitor tests \(06 with headers\) \| OK: 6 pass, 1 fail, 0 not run, misfire counts for 4 cylinders \|/);
   assert(!sent.includes('0902'), 'no VIN');
   assert(!sent.includes('04'), 'no clearing');
+  assert(closed, 'the adapter is closed afterwards');
   assert.doesNotMatch(text, /1HGFC2F56GA000042|mock:catalyst/);
 });
 
