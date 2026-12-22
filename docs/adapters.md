@@ -25,12 +25,16 @@ Very cheap copies sometimes behave unreliably. If connecting keeps failing even 
 
 On the `main` branch, not yet in a release. **It has been checked with simulated Bluetooth devices only, not with a real adapter.** If you are buying an adapter, a USB, classic Bluetooth or WiFi one is still the safer choice.
 
-1. Add the Bluetooth library [`@stoprocent/noble`](https://github.com/stoprocent/noble), which is not installed with obd2-mcp: `npm install --no-save @stoprocent/noble` in your clone of this repository, or `npm install -g @stoprocent/noble` next to a global npm install. The Claude Desktop extension (`.mcpb`) cannot use it yet.
+1. Add the Bluetooth library [`@stoprocent/noble`](https://github.com/stoprocent/noble), which is not installed with obd2-mcp. Run this in your clone of this repository, then restart the server:
+   - Windows and macOS: `npm install --no-save @stoprocent/noble`
+   - Linux: `npm install --no-save @stoprocent/noble dbus-next`, both packages in one command. Also set the environment variable `NOBLE_BINDINGS=dbus` where you set `OBD2MCP_CONNECTION`, or in a terminal as in `NOBLE_BINDINGS=dbus obd2-mcp --check --ble`: the library then uses the system's Bluetooth service (BlueZ) and needs no extra rights.
+
+   Every later `npm install` or `npm ci` in the clone removes these packages again, so repeat the command after it. For a global npm install of obd2-mcp, use `npm install -g` instead of `npm install --no-save`. The Claude Desktop extension (`.mcpb`) cannot use the library yet.
 2. Do not pair the adapter in the Bluetooth settings, and close phone apps that use it: a BLE adapter usually accepts one connection at a time.
 3. Ask Claude to look for a Bluetooth LE adapter (`find_adapter` with `include_ble`), or run `obd2-mcp --check --ble`. It scans for a few seconds, contacts only devices named like an adapter (for example `IOS-Vlink` or `OBDII`) and asks each to identify itself (`ATZ`). Other devices nearby are not contacted.
 4. The connection value looks like `ble:d2e2f3010203`. On macOS it is a longer ID that is different on every computer. A device name is not accepted, because a neighbor's adapter can have the same name.
 
-Only four common serial layouts are recognized (services `18F0`, `FFF0`, `FFE0` and Nordic UART); any other device is disconnected without sending it anything. If something fails, see [troubleshooting](./troubleshooting.md#bluetooth-le-adapters-experimental).
+Only four common serial layouts are recognized (services `18F0`, `FFF0`, `FFE0` and Nordic UART); any other device is disconnected without sending it anything, and the error lists its services. If something fails, see [troubleshooting](./troubleshooting.md#bluetooth-le-adapters-experimental).
 
 ### Where to plug it in
 
@@ -65,12 +69,16 @@ obd2-mcpは、広く出回っている安価な **ELM327互換** アダプタに
 
 `main` ブランチの機能で、まだリリースには入っていません。**模擬のBluetooth機器だけで確認しており、実際のアダプタでは未検証です。** これからアダプタを買う場合は、USB・クラシックBluetooth・WiFiのほうが確実です。
 
-1. obd2-mcpには含まれないBluetoothライブラリ [`@stoprocent/noble`](https://github.com/stoprocent/noble) を追加します。このリポジトリのクローン内で `npm install --no-save @stoprocent/noble`、npmでグローバルに入れた場合は `npm install -g @stoprocent/noble` です。Claude Desktop拡張機能（`.mcpb`）ではまだ使えません。
-2. Bluetooth設定でのペアリングは不要です。アダプタを使うスマホアプリは閉じてください。BLEアダプタの多くは、同時に1台としか接続できません。
+1. obd2-mcpには含まれないBluetoothライブラリ [`@stoprocent/noble`](https://github.com/stoprocent/noble) を追加します。このリポジトリのクローン内で次のコマンドを実行し、サーバーを再起動します。
+   - Windows・macOS: `npm install --no-save @stoprocent/noble`
+   - Linux: `npm install --no-save @stoprocent/noble dbus-next`（2つのパッケージを1回のコマンドで入れます）。さらに、`OBD2MCP_CONNECTION` と同じ場所で環境変数 `NOBLE_BINDINGS=dbus` を設定します（ターミナルでは `NOBLE_BINDINGS=dbus obd2-mcp --check --ble` のように指定します）。ライブラリがOSのBluetoothサービス（BlueZ）を使うようになり、追加の権限は不要です。
+
+   あとからクローン内で `npm install` や `npm ci` を実行すると、これらのパッケージは消えます。そのたびに同じコマンドを実行してください。obd2-mcpをnpmでグローバルに入れた場合は、`npm install --no-save` の代わりに `npm install -g` を使います。Claude Desktop拡張機能（`.mcpb`）では、このライブラリをまだ使えません。
+2. Bluetooth設定ではアダプタをペアリングしないでください。アダプタを使うスマホアプリは閉じてください。BLEアダプタの多くは、同時に1台としか接続できません。
 3. Claudeに「Bluetooth LEのアダプタを探して」と頼むか（`find_adapter` の `include_ble`）、`obd2-mcp --check --ble` を実行します。数秒間スキャンし、`IOS-Vlink` や `OBDII` などアダプタらしい名前の機器にだけ接続して、識別コマンド（`ATZ`）を送ります。近くのほかの機器には接続しません。
 4. 接続値は `ble:d2e2f3010203` のような形です。macOSではもっと長いIDで、パソコンごとに異なります。近所のアダプタが同じ名前の場合があるため、機器名は指定できません。
 
-対応する通信の構成は、よく使われる4種類（サービス `18F0`・`FFF0`・`FFE0`・Nordic UART）だけです。それ以外の機器には何も送らずに切断します。うまくいかないときは[トラブルシューティング](./troubleshooting.md#bluetooth-leアダプタ実験的)を参照してください。
+対応する通信の構成は、よく使われる4種類（サービス `18F0`・`FFF0`・`FFE0`・Nordic UART）だけです。それ以外の機器には何も送らずに切断し、エラーにその機器のサービスを表示します。うまくいかないときは[トラブルシューティング](./troubleshooting.md#bluetooth-leアダプタ実験的)を参照してください。
 
 ### 差し込む場所
 

@@ -44,10 +44,10 @@ On Linux systems without `udevadm` (some containers, minimal installs and WSL se
 
 On the `main` branch only, and not tested with a real adapter yet. [How to set it up](./adapters.md#bluetooth-le-only-adapters-experimental).
 
-- **The package is missing:** install `@stoprocent/noble` as described there. The Claude Desktop extension cannot use it yet.
-- **Bluetooth is off or not allowed:** turn Bluetooth on. On **macOS**, the app that starts obd2-mcp (for example Terminal) needs permission under System Settings → Privacy & Security → Bluetooth; if the server stops as soon as Bluetooth LE is used, a missing permission is a likely cause. On **Linux**, the library needs extra rights or its BlueZ mode; see [its README](https://github.com/stoprocent/noble#readme).
-- **The adapter is not found:** turn the ignition on, stay within a few meters, and disconnect the adapter from phone apps. If `find_adapter` lists a device under `skipped` that you recognize as your adapter, ask Claude to try that connection value.
-- **The device does not offer a known serial layout:** nothing was sent to it. If it is an ELM327 adapter, please [report](https://github.com/shoka-jp/obd2-mcp/issues/new/choose) its product name and Bluetooth service UUIDs.
+- **The package is missing:** install it as described there, again after every `npm install` or `npm ci` in your clone. The Claude Desktop extension cannot use it yet.
+- **Bluetooth is off or not allowed:** turn Bluetooth on. On **macOS**, the app that starts obd2-mcp (for example Terminal) needs permission under System Settings → Privacy & Security → Bluetooth; if the server stops as soon as Bluetooth LE is used, a missing permission is a likely cause. On **Linux**, set `NOBLE_BINDINGS=dbus` and install both packages as described there; without it, the library needs extra rights ([its README](https://github.com/stoprocent/noble#readme)). If you switch Bluetooth off on Linux while data is being read, the server can stop; start it again.
+- **The adapter is not found or does not connect:** turn the ignition on, stay within a few meters, and disconnect the adapter from phone apps. Do not pair it. If `find_adapter` lists a device under `skipped` that you recognize as your adapter, ask Claude to try that connection value.
+- **The device has no known serial layout:** nothing was sent to it. If it is an ELM327 adapter, please [report](https://github.com/shoka-jp/obd2-mcp/issues/new/choose) its product name and the Bluetooth services that the error lists.
 
 ### USB adapters
 
@@ -71,7 +71,7 @@ On the `main` branch only, and not tested with a real adapter yet. [How to set i
 
 ### After a timeout or disconnect
 
-Ask Claude to reconnect (*"Reconnect to the adapter"*). The `reconnect` tool closes the connection, opens it again and initializes the adapter, without restarting anything; nothing is sent to the car. If the adapter was unplugged, plug it back in first; for Bluetooth, check that it is still paired; for WiFi, that the computer is still on the adapter's network. If reconnecting fails, restart the MCP server (in Claude Desktop, turn the obd2-mcp extension off and on).
+Ask Claude to reconnect (*"Reconnect to the adapter"*). The `reconnect` tool closes the connection, opens it again and initializes the adapter, without restarting anything; nothing is sent to the car. If the adapter was unplugged, plug it back in first; for classic Bluetooth, check that it is still paired; for WiFi, that the computer is still on the adapter's network. If reconnecting fails, restart the MCP server (in Claude Desktop, turn the obd2-mcp extension off and on).
 
 ### Report what you found
 
@@ -119,10 +119,10 @@ Open a [real setup report](https://github.com/shoka-jp/obd2-mcp/issues/new?templ
 
 `main` ブランチだけの機能で、実際のアダプタでは未検証です。[準備の手順](./adapters.md#bluetooth-le専用アダプタ実験的)
 
-- **パッケージがないと表示される:** 上の手順で `@stoprocent/noble` を入れます。Claude Desktop拡張機能ではまだ使えません。
-- **Bluetoothがオフ、または許可されていない:** Bluetoothをオンにします。**macOS** では、obd2-mcpを起動するアプリ（ターミナルなど）に「システム設定 → プライバシーとセキュリティ → Bluetooth」の許可が必要です。Bluetooth LEを使った直後にサーバーが止まる場合は、許可がないことが原因と考えられます。**Linux** では、ライブラリに追加の権限かBlueZ用の設定が必要です。[ライブラリのREADME](https://github.com/stoprocent/noble#readme)を参照してください。
-- **アダプタが見つからない:** イグニッションをONにし、数メートル以内に近づけ、スマホアプリとの接続を切ります。`find_adapter` の `skipped` に自分のアダプタと分かる機器があれば、その接続値を試すようClaudeに頼んでください。
-- **対応する通信の構成がないと表示される:** その機器には何も送っていません。ELM327アダプタであれば、製品名とBluetoothのサービスUUIDを[報告](https://github.com/shoka-jp/obd2-mcp/issues/new/choose)してください。
+- **パッケージがないと表示される:** 上の手順で入れます。クローン内で `npm install` や `npm ci` を実行したあとは、もう一度入れてください。Claude Desktop拡張機能ではまだ使えません。
+- **Bluetoothがオフ、または許可されていない:** Bluetoothをオンにします。**macOS** では、obd2-mcpを起動するアプリ（ターミナルなど）に「システム設定 → プライバシーとセキュリティ → Bluetooth」の許可が必要です。Bluetooth LEを使った直後にサーバーが止まる場合は、許可がないことが原因と考えられます。**Linux** では、上の手順のとおり `NOBLE_BINDINGS=dbus` を設定し、2つのパッケージを入れます。設定しない場合、ライブラリに追加の権限が必要です（[ライブラリのREADME](https://github.com/stoprocent/noble#readme)）。Linuxでデータの読み取り中にBluetoothをオフにすると、サーバーが止まることがあります。その場合は起動し直してください。
+- **アダプタが見つからない、または接続できない:** イグニッションをONにし、数メートル以内に近づけ、スマホアプリとの接続を切ります。ペアリングはしないでください。`find_adapter` の `skipped` に自分のアダプタと分かる機器があれば、その接続値を試すようClaudeに頼んでください。
+- **対応する通信の構成がないと表示される:** その機器には何も送っていません。ELM327アダプタであれば、製品名と、エラーに表示されたBluetoothのサービスを[報告](https://github.com/shoka-jp/obd2-mcp/issues/new/choose)してください。
 
 ### USBアダプタ
 
@@ -146,7 +146,7 @@ Open a [real setup report](https://github.com/shoka-jp/obd2-mcp/issues/new?templ
 
 ### タイムアウトや切断のあと
 
-Claudeに「アダプタに再接続して」と頼んでください。`reconnect` ツールが接続を閉じて開き直し、アダプタを初期化します。再起動は不要で、車には何も送りません。アダプタを抜いた場合は挿し直してから、Bluetoothはペアリングが残っているか、WiFiはPCがアダプタのネットワークにつながっているかを確認してください。再接続に失敗したら、MCPサーバーを再起動します（Claude Desktopでは拡張機能をオフにしてからオンにします）。
+Claudeに「アダプタに再接続して」と頼んでください。`reconnect` ツールが接続を閉じて開き直し、アダプタを初期化します。再起動は不要で、車には何も送りません。アダプタを抜いた場合は挿し直してから、クラシックBluetoothはペアリングが残っているか、WiFiはPCがアダプタのネットワークにつながっているかを確認してください。再接続に失敗したら、MCPサーバーを再起動します（Claude Desktopでは拡張機能をオフにしてからオンにします）。
 
 ### 結果を報告する
 
