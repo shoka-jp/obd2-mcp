@@ -80,8 +80,11 @@ export interface ServerDeps {
 
 const MOCK_NOTE = "Mock vehicle data — no real car is connected.";
 
-/** Limits for watch_live_data: a short look at how values change while parked, not a driving logger. */
-export const WATCH_LIMITS = { maxPids: 4, minSeconds: 5, maxSeconds: 30, minInterval: 1, maxInterval: 5 } as const;
+/**
+ * Limits for watch_live_data: a short look at how values change while parked, not a driving logger.
+ * maxCallSeconds covers the whole call, including the search for the vehicle: MCP clients commonly give up after 60 seconds.
+ */
+export const WATCH_LIMITS = { maxPids: 4, minSeconds: 5, maxSeconds: 30, minInterval: 1, maxInterval: 5, maxCallSeconds: 55 } as const;
 
 /** Switching for use_adapter: the same parsing and validation as the OBD2MCP_CONNECTION setting. */
 function defaultConnect(connection: string, baud?: number) {
@@ -567,22 +570,26 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
         return fail(new Error(unknown.map(r => unknownPidMessage(r.input, "suggestions" in r.result ? r.result.suggestions : [])).join(" ")));
       }
       const names = [...new Set(resolved.map(r => ("name" in r.result ? r.result.name : r.input)))];
+      const sleep = deps.sleep ?? ((ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms)));
+      const now = deps.now ?? (() => Date.now());
+      const called = now();
       // A sensor whose PID depends on the oxygen sensor numbering is watched only when the vehicle confirms it.
       if (names.some(name => PID_BY_NAME.get(name)!.layout)) {
         const answered = (await readOxygenSensors())?.pid ?? null;
         const refused = names.map(name => oxygenLayoutError(PID_BY_NAME.get(name)!, answered)).filter((e): e is string => e !== null);
         if (refused.length > 0) return fail(new Error(refused.join(" ")));
       }
-      const sleep = deps.sleep ?? ((ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms)));
-      const now = deps.now ?? (() => Date.now());
       const count = Math.floor(seconds / interval_seconds) + 1;
-      const started = now();
+      let started = now();
       const samples: Array<{ t: number; values: Record<string, number | null> }> = [];
       const errors: Record<string, number> = Object.fromEntries(names.map(name => [name, 0]));
       let stopped: string | undefined;
       for (let i = 0; i < count && !stopped; i++) {
-        const target = started + i * interval_seconds * 1000;
-        const wait = target - now();
+        const wait = started + i * interval_seconds * 1000 - now();
+        if (i > 0 && now() + Math.max(wait, 0) - called > WATCH_LIMITS.maxCallSeconds * 1000) {
+          stopped = `One call may take ${WATCH_LIMITS.maxCallSeconds} seconds, which was not enough for all samples.`;
+          break;
+        }
         if (wait > 0) await sleep(wait);
         const values: Record<string, number | null> = {};
         const t = round((now() - started) / 1000);
@@ -601,6 +608,8 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
               break;
             }
           }
+          // The first request after connecting can include the search for the vehicle: count the time from its answer.
+          if (i === 0 && name === names[0] && now() - started > interval_seconds * 1000) started = now();
         }
         samples.push({ t, values });
         // MCP progress, so clients can show it and keep waiting during the watch.

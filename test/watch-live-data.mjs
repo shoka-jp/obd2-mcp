@@ -6,17 +6,23 @@ import { Elm327 } from '../dist/elm327.js';
 import { MockTransport } from '../dist/mock.js';
 import { buildServer } from '../dist/server.js';
 
-// A fake clock: sleep advances time instantly, so the tests do not wait.
-async function session(t, { scenario = 'catalyst', failAfter } = {}) {
+// A fake clock: sleep advances time instantly, so the tests do not wait. The first request to the
+// vehicle can take `search` ms, as when the adapter has to find it, and every later one `read` ms.
+async function session(t, { scenario = 'catalyst', failAfter, search = 0, read = 0 } = {}) {
   const mock = new MockTransport(scenario);
   const commands = [];
   let clock = 1_000_000;
+  let found = false;
   const sleeps = [];
   const transport = {
     describe: () => mock.describe(), open: () => mock.open(), close: () => mock.close(),
     sendRaw: async command => {
       commands.push(command);
       if (failAfter !== undefined && commands.length > failAfter) throw new Error('Connection closed.');
+      if (!command.startsWith('AT')) {
+        clock += found ? read : search;
+        found = true;
+      }
       return mock.sendRaw(command);
     },
   };
@@ -29,8 +35,9 @@ async function session(t, { scenario = 'catalyst', failAfter } = {}) {
   await Promise.all([server.connect(b), client.connect(a)]);
   t.after(async () => { await client.close(); await server.close(); });
   const call = async (args, options) => {
+    const from = clock;
     const response = await client.callTool({ name: 'watch_live_data', arguments: args }, undefined, options);
-    return { response, data: JSON.parse(response.content[0].text) };
+    return { response, data: JSON.parse(response.content[0].text), took: clock - from };
   };
   return { call, commands, sleeps };
 }
@@ -139,4 +146,36 @@ test('the matching bank 2 name is watched; on the one-bank simulated car it stay
   assert.equal(data.summary.o2_b2s1_voltage.readings, 0);
   assert.equal(data.summary.o2_b2s1_voltage.failed, 2);
   assert.deepEqual(commands.filter(c => !/^AT/i.test(c)), ['0113', '0118', '0118']);
+});
+
+test('the search for the vehicle in the first reading is not counted as watching time', async t => {
+  for (const [scenario, pid] of [['catalyst', 'rpm'], ['partial', 'maf']]) { // the partial car does not answer maf
+    const { call } = await session(t, { scenario, search: 25000, read: 250 });
+    const { data, took } = await call({ pids: [pid] });
+    assert.deepEqual(data.samples.map(s => s.t), [0, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20], pid);
+    assert.equal('stopped_early' in data, false);
+    assert.equal(took, 45250);
+  }
+});
+
+test('one call ends before an MCP client gives up after 60 seconds, and says so', async t => {
+  const four = ['rpm', 'coolant_temp', 'vehicle_speed', 'engine_load'];
+  for (const [label, options, pids] of [
+    ['search in the first reading', { search: 25000, read: 300 }, four],
+    ['search while asking for the oxygen sensor numbering', { scenario: 'misfire', search: 29000, read: 300 }, ['o2_b2s1_voltage']],
+    ['slow answers only', { search: 700, read: 700 }, four],
+  ]) {
+    const { call } = await session(t, options);
+    const { data, took } = await call({ pids, seconds: 30, interval_seconds: 1 });
+    assert.match(data.stopped_early, /55 seconds/, label);
+    assert.ok(took > 50000 && took < 58000, `${label}: ${took} ms`);
+    assert.ok(data.samples.length > 15 && data.samples.length < 31, `${label}: ${data.samples.length} samples`);
+    assert.equal(data.summary[pids[0]].readings, data.samples.length, label);
+  }
+});
+
+test('sensors that only answer slowly do not restart the clock', async t => {
+  const { call } = await session(t, { search: 400, read: 400 });
+  const { data } = await call({ pids: ['rpm', 'coolant_temp', 'vehicle_speed', 'engine_load'], seconds: 5, interval_seconds: 1 });
+  assert.deepEqual(data.samples.map(s => s.t), [0, 1.6, 3.2, 4.8, 6.4, 8]);
 });
