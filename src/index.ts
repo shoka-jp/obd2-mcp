@@ -1,6 +1,5 @@
 #!/usr/bin/env node
 import { Console } from "node:console";
-import { PassThrough } from "node:stream";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { Elm327 } from "./elm327.js";
 import { parseConnection } from "./connection.js";
@@ -70,41 +69,17 @@ async function main(): Promise<void> {
   const { transport, mock } = parseConnection(process.argv, process.env);
   const elm = new Elm327(transport);
   const server = buildServer(elm, mock);
-  // A stream of its own, because newer SDK versions drop running requests as soon as their input ends.
-  const stdio = new StdioServerTransport(process.stdin.pipe(new PassThrough(), { end: false }));
-  await server.connect(stdio);
+  await server.connect(new StdioServerTransport());
   console.error(`obd2-mcp ready — connection: ${transport.describe()}`);
-  // An open adapter or the Bluetooth library would keep the process running without a client.
-  await clientGone(stdio);
+  // The client is gone when stdin ends, stdout breaks or the SDK closes the connection. Requests in progress are
+  // dropped. Without this, an open adapter or the Bluetooth library would keep the process running.
+  await new Promise<void>(resolve => {
+    for (const event of ["end", "close"]) process.stdin.once(event, () => resolve());
+    process.stdout.on("error", () => resolve());
+    server.server.onclose = resolve;
+  });
   await server.close().catch(() => undefined);
   exit();
-}
-
-/** Resolves when the client has closed stdin and the requests it sent before that are answered. */
-function clientGone(stdio: StdioServerTransport): Promise<void> {
-  type Message = { id?: unknown; method?: string; params?: { requestId?: unknown } };
-  return new Promise(resolve => {
-    const running = new Set<unknown>();
-    let ended = false;
-    const finish = () => { if (ended && running.size === 0) resolve(); };
-    const { onmessage } = stdio;
-    stdio.onmessage = message => {
-      const { id, method, params } = message as Message;
-      if (method && id !== undefined) running.add(id);
-      if (method === "notifications/cancelled") running.delete(params?.requestId); // gets no answer
-      onmessage?.(message);
-    };
-    const send = stdio.send.bind(stdio);
-    stdio.send = message => {
-      const sent = send(message);
-      const { id, method } = message as Message;
-      if (!method) running.delete(id);
-      finish();
-      return sent;
-    };
-    process.stdin.on("error", () => undefined); // "close" follows
-    for (const event of ["end", "close"]) process.stdin.once(event, () => { ended = true; finish(); });
-  });
 }
 
 /** Exit after everything written to stdout has been handed over. */

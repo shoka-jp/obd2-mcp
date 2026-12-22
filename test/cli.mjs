@@ -6,7 +6,7 @@ import net from "node:net";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
-import { asLibrary, ID } from "./ble-fakes.mjs";
+import { ID } from "./ble-fakes.mjs";
 
 const entry = fileURLToPath(new URL("../dist/index.js", import.meta.url));
 
@@ -90,6 +90,7 @@ test("unknown arguments stop startup instead of silently using the mock vehicle"
 async function startServer(t, connection, nodeOptions = []) {
   const child = spawn(process.execPath, [...nodeOptions, entry], { env: { ...process.env, OBD2MCP_CONNECTION: connection } });
   t.after(() => child.kill("SIGKILL"));
+  child.stdin.on("error", () => undefined); // the server may leave before it has read everything
   const lines = [];
   const waiting = new Map();
   createInterface({ input: child.stdout }).on("line", line => {
@@ -103,6 +104,7 @@ async function startServer(t, connection, nodeOptions = []) {
   });
   let stderr = "";
   child.stderr.on("data", chunk => { stderr += chunk; });
+  child.once("close", () => { for (const resolve of waiting.values()) resolve(); }); // no more answers
   let id = 0;
   const send = message => child.stdin.write(JSON.stringify({ jsonrpc: "2.0", ...message }) + "\n");
   const request = (method, params) => {
@@ -110,63 +112,45 @@ async function startServer(t, connection, nodeOptions = []) {
     return new Promise(resolve => waiting.set(id, resolve));
   };
   const status = () => request("tools/call", { name: "connection_status", arguments: {} });
-  const left = async () => (await once(child, "exit", { signal: AbortSignal.timeout(10000) }))[0];
-  await request("initialize", { protocolVersion: "2024-11-05", capabilities: {}, clientInfo: { name: "cli-test", version: "0" } });
+  const left = async () => (await once(child, "close", { signal: AbortSignal.timeout(10000) }))[0];
+  const started = await request("initialize", { protocolVersion: "2024-11-05", capabilities: {}, clientInfo: { name: "cli-test", version: "0" } });
+  assert.ok(started, `the server did not start: ${stderr}`);
   send({ method: "notifications/initialized" });
   return { child, lines, send, status, left, stderr: () => stderr };
 }
 
-/** A WiFi adapter on localhost that takes a moment to report the voltage, or never answers at all. */
-async function slowAdapter(t, { silent = false } = {}) {
-  const adapter = { commands: 0, open: 0 };
-  const listener = net.createServer(socket => {
-    adapter.open++;
-    socket.on("close", () => { adapter.open--; });
-    socket.on("error", () => undefined);
-    socket.on("data", data => {
-      adapter.commands++;
-      if (silent) return;
-      const command = String(data).trim();
-      const reply = command === "ATRV" ? "12.4V" : /^AT[ZI]$/.test(command) ? "ELM327 v1.5" : "OK";
-      setTimeout(() => socket.write(`${reply}\r\r>`), command === "ATRV" ? 300 : 0);
+for (const [how, leave] of [
+  ["closes stdin", ({ child }) => child.stdin.end()],
+  ["dies", ({ child }) => { child.stdin.destroy(); child.stdout.destroy(); }],
+  // Only an answer that cannot be written shows this one.
+  ["stops reading", ({ child, send }) => { child.stdout.destroy(); send({ id: 99, method: "ping" }); }],
+  // The SDK closes the connection itself.
+  ["sends more than the SDK accepts", ({ child }) => child.stdin.write("x".repeat(11 * 1024 * 1024))],
+]) {
+  test(`when the client ${how} during a call, the server leaves without finishing it`, async t => {
+    const adapter = net.createServer(socket => { // a WiFi adapter that never answers
+      socket.on("error", () => undefined);
+      socket.once("data", () => adapter.emit("asked"));
     });
+    t.after(() => adapter.close());
+    await once(adapter.listen(0, "127.0.0.1"), "listening");
+    const server = await startServer(t, `tcp:127.0.0.1:${adapter.address().port}`);
+    void server.status(); // would wait 12 s for the adapter
+    await once(adapter, "asked", { signal: AbortSignal.timeout(10000) });
+    leave(server);
+    assert.equal(await server.left(), 0);
   });
-  await new Promise(resolve => listener.listen(0, "127.0.0.1", resolve));
-  t.after(() => listener.close());
-  return Object.assign(adapter, { connection: `tcp:127.0.0.1:${listener.address().port}` });
 }
 
-test("when the client closes stdin, the server answers the running read, closes the adapter and leaves", async t => {
-  const adapter = await slowAdapter(t);
-  const server = await startServer(t, adapter.connection);
-  void server.status();
-  server.child.stdin.end(); // together with the request
-  assert.equal(await server.left(), 0);
-  assert.equal(server.lines.length, 2);
-  assert.match(server.lines[1], /12\.4V/);
-  assert.equal(adapter.open, 0);
-});
-
-test("a request the client cancelled does not keep the server running", async t => {
-  const adapter = await slowAdapter(t, { silent: true });
-  const server = await startServer(t, adapter.connection);
-  void server.status();
-  while (!adapter.commands) await new Promise(resolve => setTimeout(resolve, 5));
-  server.send({ method: "notifications/cancelled", params: { requestId: 2 } });
-  server.child.stdin.end();
-  assert.equal(await server.left(), 0);
-});
-
-test("with the Bluetooth library, stdout carries MCP messages only and the server still leaves", async t => {
-  const server = await startServer(t, `ble:${ID}`, asLibrary);
+test("with the Bluetooth library, stdout carries MCP messages only, and the server closes the adapter and leaves", async t => {
+  const server = await startServer(t, `ble:${ID}`, ["--import", new URL("./ble-library.mjs", import.meta.url).href]);
   assert.match(await server.status(), /ELM327 v2\.3/);
   // A client that keeps stdin open is served for as long as it likes.
   await new Promise(resolve => setTimeout(resolve, 300));
   assert.equal(server.child.exitCode, null);
-  void server.status();
   server.child.stdin.end();
   assert.equal(await server.left(), 0);
-  assert.equal(server.lines.length, 3);
+  assert.equal(server.lines.length, 2);
   for (const line of server.lines) assert.equal(JSON.parse(line).jsonrpc, "2.0", line);
   assert.match(server.stderr(), /noble warning: adapter state unauthorized/);
   assert.match(server.stderr(), /fake adapter: link closed/);

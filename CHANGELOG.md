@@ -69,7 +69,7 @@ In short, for the `read_diagnostic_report` entries that follow: with the default
 
 ### Changed
 
-- The MCP server now leaves when its client closes the connection (stdin): it answers the requests that are still running, closes the adapter and exits. Before, an open WiFi adapter connection kept the process running without a client. Checked with simulated adapters, not with a real one.
+- The MCP server now leaves when its client is gone (stdin ends or stdout breaks): it drops requests that are still running, closes the adapter and exits. Before, an open WiFi adapter connection kept the process running without a client. A script that pipes requests into the server has to keep stdin open until it has the answers. Checked with simulated adapters, not with a real one.
 
 - `find_adapter`: a part of the search that fails no longer hides what the others find; the reason is given in `notes`. For example, WiFi adapters are now found also when the optional `serialport` package is missing.
 

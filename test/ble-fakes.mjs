@@ -146,15 +146,3 @@ export class Radio extends EventEmitter {
     this.scanning = null;
   }
 }
-
-/** Node.js options that make this file the Bluetooth library of a server started by a test. */
-export const asLibrary = ['--import', `data:text/javascript,${encodeURIComponent(
-  `import { registerHooks } from 'node:module'; registerHooks({ resolve: (name, context, next) => name === '@stoprocent/noble' ? { url: ${JSON.stringify(import.meta.url)}, shortCircuit: true } : next(name, context) });`
-)}`];
-const library = new Radio([new Device()]);
-library.waitForPoweredOnAsync = async () => {
-  library.running ??= setInterval(() => undefined, 1000); // the real one keeps the process running, too
-  console.log('noble warning: adapter state unauthorized, please run as root or with sudo');
-};
-library.devices[0].on('disconnect', () => console.log('fake adapter: link closed'));
-export default library;
