@@ -52,6 +52,27 @@ test('failures are reported per step without addresses', async () => {
   assert.doesNotMatch(text, /The adapter did not answer/);
 });
 
+test('a car that does not answer: the first failed step shows the real cause and what to try next', async t => {
+  let clock = 0;
+  t.mock.method(performance, 'now', () => clock);
+  const requests = [];
+  const transport = {
+    describe: () => 'serial:COM5@38400', open: async () => {}, close: async () => {},
+    sendRaw: async c => {
+      if (c.startsWith('AT')) return { ATZ: 'ELM327 v2.3\r', ATI: 'ELM327 v2.3\r', ATRV: '12.3V\r', ATDPN: 'A0\r' }[c] ?? 'OK\r';
+      requests.push(c);
+      clock += 12000;
+      return 'SEARCHING...\rUNABLE TO CONNECT\r';
+    },
+  };
+  const text = await runCheck({ transport, mock: false, kind: 'serial', how: 'test' });
+  assert.match(text, /\| Adapter answers \(ATZ, ATI\) \| OK \|/);
+  assert.match(text, /\| Supported sensors \(0100 onwards\) \| failed: Adapter error for "0100": UNABLE TO CONNECT \|/);
+  assert.match(text, /\nWhat to try for the first failed step: The adapter is working but could not talk to the car\. Turn the ignition ON/);
+  assert.doesNotMatch(text, /unknown error/);
+  assert.deepEqual(requests, ['0100'], 'one protocol search for the whole check');
+});
+
 test('when the adapter does not answer, the report says what to try next', async () => {
   const closed = { close: async () => undefined, sendRaw: async () => { throw new Error('not open'); } };
   const refused = await runCheck({

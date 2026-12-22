@@ -488,7 +488,11 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
     },
     async () => {
       const result = await discoverSupportedPids(session.elm);
-      return { ...wrap(result), ...(!result.complete ? { isError: true } : {}) };
+      // Discovery stops at the first range that fails, so an error in the first one means that nothing was read:
+      // name the cause at the top, as other tools do.
+      const error = result.blocks[0].error;
+      const hint = error && errorHint(error);
+      return { ...wrap({ ...(error ? { error } : {}), ...(hint ? { hint } : {}), ...result }), ...(!result.complete ? { isError: true } : {}) };
     }
   );
 

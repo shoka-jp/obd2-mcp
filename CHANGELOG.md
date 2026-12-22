@@ -91,6 +91,8 @@ In short, for the `read_diagnostic_report` entries that follow: with the default
 
   No new kind of request is sent to the car, and the safeguards for clearing codes are unchanged. Checked with simulated responses only, not on a real K-line car.
 
+- `read_supported_pids` names the cause (`error`) and a plain next step (`hint`) at the top of the result when nothing could be read, for example because the car does not answer. Before, the cause was only inside `blocks`, so `obd2-mcp --check` showed "unknown error" for this step and no next step. A result that is only partly missing is unchanged. Checked with simulated responses only.
+
 ### Documentation
 
 - `docs/troubleshooting.md` (English and Japanese) explains what to expect on cars from before about 2008: a longer first reading, what can be read, and that some of these cars do not answer generic OBD-II requests at all. The short Spanish guide is unchanged.
