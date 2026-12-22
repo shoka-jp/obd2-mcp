@@ -30,8 +30,9 @@ def answer(command):
         return 'OK'
     if command == '0902':
         data = bytes([0x49, 0x02, 0x01]) + VIN.encode('ascii')
-        frames = ['%X: %s' % (i, chunk.hex(' ').upper())
-                  for i, chunk in enumerate(data[j:j + 7] for j in range(0, len(data), 7))]
+        # Whole CAN frames as a real adapter prints them: 6 bytes in the first line, then 7.
+        chunks = [data[:6]] + [data[j:j + 7].ljust(7, b'\0') for j in range(6, len(data), 7)]
+        frames = ['%X: %s' % (i, chunk.hex(' ').upper()) for i, chunk in enumerate(chunks)]
         return '%03X\r%s' % (len(data), '\r'.join(frames))
     return known.get(command, 'NO DATA')
 

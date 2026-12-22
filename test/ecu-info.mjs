@@ -44,6 +44,13 @@ test('reassembly refuses what it cannot be sure of, per module', () => {
   };
   assert.match(error(['7E8 10 14 49 0A 01 41 42 43', '7E8 22 44 45 46 47 48 49 4A']), /Frame out of sequence from 7E8/);
   assert.match(error(['7E8 10 14 49 0A 01 41 42 43']), /Incomplete answer from 7E8/);
+  // A line that lost a byte must not be made up for by the filler of the last one.
+  assert.match(error(['7E8 10 0B 49 04 01 41 42', '7E8 21 43 44 45 46 47 00 00']), /Invalid first frame from 7E8/);
+  assert.match(error(['7E8 10 11 49 04 01 41 42 43', '7E8 21 44 45 46 47 48 49', '7E8 22 4B 4C 4D 4E 00 00 00']), /Incomplete frame from 7E8/);
+  assert.match(error(['7E8 06 49 00 10 00 00']), /Invalid single frame from 7E8/);
+  assert.match(error(['7E8 04 41 0C F8 00 00 00']), /Invalid single frame from 7E8/);
+  // Without filler, the last line ends with the message.
+  assert.deepEqual(reassembleByHeader(['7E8 10 0B 49 04 01 41 42 43', '7E8 21 44 45 46 47 48'], 3).get('7E8').length, 11);
   assert.match(error(['7E8 03 49 00 10', '7E8 03 49 00 20']), /More than one answer from 7E8/);
   assert.match(error(['7E8 09 49 00']), /Invalid single frame from 7E8/);
   assert.match(error(['7E8 30 00 00']), /Unexpected frame type from 7E8/);
@@ -175,10 +182,10 @@ test('a module that advertises but does not answer, a negative answer, and a gar
 test('29-bit CAN addresses', async t => {
   const wide = {
     ATDPN: 'A7\r',
-    '0900': '18DAF110064900544000000000\r',
+    '0900': '18DAF1100649005440000000\r',
     '090A': '18DAF110101749 0A 01 45 43 4D\r18DAF1102100 2D 45 6E 67 69 6E\r18DAF11022 65 43 6F 6E 74 72 6F\r18DAF11023 6C 00 00 00 00 00 00\r',
     '0904': '18DAF110101349 04 01 41 42 43\r18DAF11021 44 45 46 47 48 49 4A\r18DAF11022 4B 4C 4D 00 00 00 00\r',
-    '0906': '18DAF110074906010A0B0C0D00\r',
+    '0906': '18DAF110074906010A0B0C0D\r',
   };
   const { call } = await session(t, { override: c => wide[c] });
   const { data } = await call('read_ecu_info');

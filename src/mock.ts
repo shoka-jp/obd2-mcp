@@ -434,8 +434,7 @@ export class MockTransport implements Transport {
   }
 
   private dtcResponse(mode: number, codes: string[]): string {
-    const pairs = codes.flatMap(c => encodeDtc(c));
-    return `${hex(mode)} ${hex(codes.length)} ${join(pairs)}`.trim() + "\r";
+    return headerlessFrames([mode, codes.length, ...codes.flatMap(c => encodeDtc(c))]);
   }
 
   /** Small realistic wobble on rpm, trims, and O2 so repeated reads look alive. */
@@ -460,7 +459,7 @@ export function mockPidNames(): string[] {
  */
 function headerlessFrames(payload: number[]): string {
   if (payload.length <= 7) return `${join(payload)}\r`;
-  const frames = isoTpFrames(payload).map((frame, i) => `${i.toString(16).toUpperCase()}: ${join(frame.slice(i === 0 ? 2 : 1))}\r`);
+  const frames = isoTpFrames(payload).map((frame, i) => `${(i % 16).toString(16).toUpperCase()}: ${join(frame.slice(i === 0 ? 2 : 1))}\r`);
   return payload.length.toString(16).toUpperCase().padStart(3, "0") + "\r" + frames.join("");
 }
 
