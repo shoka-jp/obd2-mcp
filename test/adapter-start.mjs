@@ -226,3 +226,13 @@ test('find_adapter finds a USB adapter whose input still holds what it heard at 
   assert.deepEqual(value.found.map(f => [f.connection, f.baud]), [['serial:COM5', 115200]]);
   assert.deepEqual(opened, ['COM5@38400', 'COM5@115200']);
 });
+
+test('find_adapter with many silent ports ends well before a client gives up, and names those it had no time for', async t => {
+  const adapter = simulate(t);
+  const { opened, result } = search(adapter, Array.from({ length: 6 }, (_, i) => usb(`COM${i + 1}`)));
+  const { value, seconds } = await result;
+  assert.ok(seconds < 45, `${seconds} s`);
+  assert.deepEqual(value.checked.map(c => [c.connection, c.status]), ['COM1', 'COM2', 'COM3'].map(path => [`serial:${path}`, 'no_answer']));
+  assert.deepEqual(value.skipped, ['COM4', 'COM5', 'COM6'].map(path => ({ connection: `serial:${path}`, description: `${path} (not checked, the search took too long)` })));
+  assert.equal(opened.length, 9);
+});

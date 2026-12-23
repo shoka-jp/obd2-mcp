@@ -27,7 +27,7 @@ import { VERSION } from "./version.js";
 import { SERVER_INSTRUCTIONS } from "./instructions.js";
 import { IMPERIAL_INSTRUCTION, unitSystem, type UnitSystem } from "./units.js";
 import { clearingHint, errorHint } from "./hints.js";
-import { findAdapters, type FindAdapterResult } from "./discover.js";
+import { findAdapters, NOT_CHECKED, type FindAdapterResult } from "./discover.js";
 import { parseConnection, sessionConnectionError } from "./connection.js";
 import type { Transport } from "./transport.js";
 import { decodeVin } from "./vin.js";
@@ -349,12 +349,13 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
         const first = result.found.find(r => r.status === "elm327_found");
         const failed = result.notes ? "A part of the search failed; notes gives the reason and what to do. " : "";
         const bleStep = ble ? " A Bluetooth LE-only adapter must not be paired: keep it close to the computer and disconnect it from any phone app. If skipped lists a Bluetooth LE device the user recognizes as the adapter, ask the user, then try it with use_adapter." : "";
+        const lateStep = result.skipped.some(s => s.description?.endsWith(NOT_CHECKED)) ? " The search ran out of time: an entry marked not checked in skipped may be the adapter, so ask the user, then try it with use_adapter." : "";
         const next_step = inUse
           ? `This session already uses ${inUse.connection}, so it was not checked again. If it stopped answering, call reconnect.${first ? ` To use ${first.connection} instead, ask the user, then call use_adapter.` : ""}`
           : first
             ? `Found ${result.found.length} adapter(s). Ask the user, then call use_adapter with connection ${first.connection}${first.baud && first.baud !== 38400 ? ` and baud ${first.baud}` : ""}.`
             : result.checked.length > 0
-              ? `${failed}No adapter answered. Check that it is plugged into the car, the ignition is ON, and (for ${ble ? "classic " : ""}Bluetooth) that it is paired and nearby${wifi ? "; for WiFi, that this computer is on the adapter's network and the address is in its manual" : ""}; then try again.${bleStep}`
+              ? `${failed}No adapter answered. Check that it is plugged into the car, the ignition is ON, and (for ${ble ? "classic " : ""}Bluetooth) that it is paired and nearby${wifi ? "; for WiFi, that this computer is on the adapter's network and the address is in its manual" : ""}; then try again.${lateStep}${bleStep}`
               : `${failed}No port looks like an OBD-II adapter. Plug in the USB adapter, or pair the Bluetooth adapter in the operating system settings, then try again. For a WiFi adapter, have the user join its WiFi network and call find_adapter with include_wifi true.${bleStep || " A Bluetooth LE-only adapter (often sold for iPhone) never appears as a port on a computer: call find_adapter with include_ble true (experimental, needs an extra package; see docs/adapters.md)."}`;
         const payload = { ...result, current_connection: session.elm.describe(), next_step };
         return { content: [{ type: "text" as const, text: JSON.stringify(payload) }] };

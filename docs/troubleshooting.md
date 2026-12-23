@@ -26,6 +26,8 @@ Logs can contain your user name and folder paths. Remove them before you paste a
 
 The easiest way is to ask Claude to connect to your adapter: it runs `find_adapter`, which checks adapter-like ports and asks each to identify itself, then `use_adapter`. If that finds nothing, ask Claude to run `list_serial_ports`, or run `obd2-mcp --list-ports`. To identify the adapter, unplug or unpair it, list again, and see which entry disappeared. Use the listed `serial:` value as `OBD2MCP_CONNECTION` (or the Claude Desktop extension's **Adapter connection**) and restart the server.
 
+With many serial ports, `find_adapter` starts no further check after 30 seconds, because AI clients commonly give up after 60. Ports it did not get to are listed under `skipped` as "not checked": if one of them may be your adapter, ask Claude to try that connection value. This applies to the `main` branch; it is not yet in a release.
+
 If listing fails because the optional `serialport` package is missing, reinstall where npm can install it, or use a WiFi adapter (`tcp:<host>:<port>`).
 
 On Linux systems without `udevadm` (some containers, minimal installs and WSL setups), obd2-mcp looks for `/dev/ttyUSB*`, `/dev/ttyACM*` and `/dev/rfcomm*` directly, so listing and `find_adapter` still work, without the port descriptions. If even that is not possible, the error keeps the original `spawn udevadm ENOENT` text; check `ls /dev/ttyUSB* /dev/ttyACM* /dev/rfcomm*` and set `serial:<path>` directly.
@@ -115,6 +117,8 @@ Open a [real setup report](https://github.com/shoka-jp/obd2-mcp/issues/new?templ
 ### 正しい接続先を調べる
 
 一番かんたんなのは、Claudeに「アダプタにつないで」と頼む方法です。`find_adapter` がアダプタらしいポートを確認し、`use_adapter` で接続します。それで見つからないときは、Claudeに `list_serial_ports` を実行してもらうか、`obd2-mcp --list-ports` を実行します。どれがアダプタか分からないときは、抜く（ペアリングを解除する）前後で一覧を比べます。表示された `serial:` の値を `OBD2MCP_CONNECTION`（Claude Desktop拡張機能では **Adapter connection**）に設定し、サーバーを再起動します。
+
+シリアルポートが多い場合、`find_adapter` は30秒を過ぎると新しいポートの確認を始めません。AIクライアントの多くが60秒ほどで待つのをやめるためです。確認できなかったポートは `skipped` に「not checked」と表示されます。その中に自分のアダプタがありそうなら、その接続値を試すようClaudeに頼んでください。これは `main` ブランチの挙動で、まだリリースには入っていません。
 
 任意依存の `serialport` がないため一覧表示できない場合は、npmがインストールできる環境で入れ直すか、WiFiアダプタ（`tcp:<ホスト>:<ポート>`）を使ってください。
 
