@@ -617,6 +617,7 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
       let started = now();
       const samples: Array<{ t: number; values: Record<string, number | null> }> = [];
       const errors: Record<string, number> = Object.fromEntries(names.map(name => [name, 0]));
+      const unusable: Record<string, string> = {};
       let stopped: string | undefined;
       for (let i = 0; i < count && !stopped && !extra.signal.aborted; i++) {
         const wait = started + i * interval_seconds * 1000 - now();
@@ -636,10 +637,15 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
           } catch (err) {
             values[name] = null;
             errors[name]++;
-            // A lost connection will not recover by asking again; stop and return what was read.
-            if (!(err instanceof NoDataError) && !(err instanceof Error && /^(Incomplete|Ambiguous) response/.test(err.message))) {
-              stopped = String(err instanceof Error ? err.message : err);
-              break;
+            if (!(err instanceof NoDataError)) {
+              const reason = String(err instanceof Error ? err.message : err);
+              // An answer that cannot be used, for example because two control modules answer, costs only its own value.
+              // A lost connection will not recover by asking again; stop and return what was read.
+              if (!/^(?:Incomplete|Ambiguous|Unexpected|Invalid)\b/.test(reason)) {
+                stopped = reason;
+                break;
+              }
+              unusable[name] = reason;
             }
           }
           // The first request after connecting can include the search for the vehicle: count the time from its answer.
@@ -655,7 +661,7 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
           }).catch(() => undefined);
         }
       }
-      const summary: Record<string, { unit: string; min: number | null; max: number | null; first: number | null; last: number | null; readings: number; failed: number }> = {};
+      const summary: Record<string, { unit: string; min: number | null; max: number | null; first: number | null; last: number | null; readings: number; failed: number; error?: string }> = {};
       for (const name of names) {
         const series = samples.map(s => s.values[name]).filter((v): v is number => typeof v === "number");
         summary[name] = {
@@ -666,13 +672,17 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
           last: series.length ? series[series.length - 1] : null,
           readings: series.length,
           failed: errors[name],
+          ...(unusable[name] ? { error: unusable[name] } : {}),
         };
       }
+      const problem = stopped ?? Object.values(unusable)[0];
+      const hint = problem && errorHint(problem, session.elm.describe());
       return wrap({
         interval_seconds,
         samples,
         summary,
         ...(stopped ? { stopped_early: stopped } : {}),
+        ...(hint ? { hint } : {}),
         note: "Values are read one sensor at a time, so each sample spans a short moment. null means no data for that read. Read only while parked.",
       });
     }
