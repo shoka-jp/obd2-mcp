@@ -320,3 +320,16 @@ test('parts that a report does not have are named, and nothing read is not "no c
   assert.match(part[0], /^No change in/);
   assert.match(part[1], /does not have it: freeze frame\./);
 });
+
+test('the monitor ac_refrigerant keeps its key, and the texts say that it is the particulate filter of a petrol car', () => {
+  for (const [before, after, sentence] of [
+    ['incomplete', 'complete', /^Monitors completed since the earlier report: ac_refrigerant \[petrol particulate filter; on older cars A\/C refrigerant\]\.$/],
+    ['complete', 'incomplete', /^Monitors became incomplete: ac_refrigerant \[petrol particulate filter;/],
+    ['incomplete', 'incomplete', /^No change/],
+  ]) {
+    const result = compare(report({ monitors: { ac_refrigerant: before } }), report({ monitors: { ac_refrigerant: after } }));
+    assert.match(result.observations[0], sentence);
+    assert.match(result.notes.at(-1), /^ac_refrigerant is the particulate filter \(GPF\) of a petrol car\./);
+  }
+  assert.ok(!compare(report(), report()).notes.some(note => /refrigerant/.test(note)));
+});

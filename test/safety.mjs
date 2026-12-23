@@ -298,6 +298,17 @@ test('without the diesel bit, the engine is a petrol one only if the fuel or an 
   }
 });
 
+test('a petrol particulate filter: the monitor is explained, but only on a car that has it', async () => {
+  for (const [answer, state, explained] of [['41 01 00 07 31 10', 'incomplete', true], ['41 01 00 07 31 00', 'complete', true], ['41 01 00 07 E5 00', 'not_supported', false], ['41 01 00 0D EB 00', undefined, false]]) {
+    const { client, server } = await clientFor({ '0101': answer });
+    try {
+      const data = JSON.parse((await client.callTool({ name: 'read_readiness', arguments: {} })).content[0].text);
+      assert.equal(data.readiness_monitors.ac_refrigerant, state);
+      assert.equal(/is the particulate filter \(GPF\) of a petrol car/.test(data.ac_refrigerant_note), explained, answer);
+    } finally { await client.close(); await server.close(); }
+  }
+});
+
 test('invalid VIN is returned as an error', async () => {
   const { client, server } = await clientFor({ '0902': '49 02 01 41 42' });
   try {

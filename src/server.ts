@@ -34,7 +34,7 @@ import { findAdapters, NOT_CHECKED, type FindAdapterResult, type ProbeResult } f
 import { parseConnection, sessionConnectionError } from "./connection.js";
 import type { Transport } from "./transport.js";
 import { decodeVin } from "./vin.js";
-import { decodeFuelSystemStatus, decodeFuelType, decodeObdStandard, decodeOxygenSensors, engineFor, type EngineType, type FuelSystemStatus, type OxygenSensors } from "./vehicle-info.js";
+import { decodeFuelSystemStatus, decodeFuelType, decodeObdStandard, decodeOxygenSensors, engineFor, REFRIGERANT_NOTE, type EngineType, type FuelSystemStatus, type OxygenSensors } from "./vehicle-info.js";
 
 const MONITORS_B = ["misfire", "fuel_system", "components"] as const;
 const MONITORS_CD = [
@@ -910,6 +910,7 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
         fuel_system_status: fuelSystemStatus,
         oxygen_sensors: oxygenSensors,
         readiness_monitors: monitors,
+        ...(["complete", "incomplete"].includes(monitors.ac_refrigerant) ? { ac_refrigerant_note: REFRIGERANT_NOTE } : {}),
         supported_count: supported.length,
         complete_count: supported.filter(([, state]) => state === "complete").length,
         incomplete_monitors: supported.filter(([, state]) => state === "incomplete").map(([name]) => name),

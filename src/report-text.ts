@@ -65,7 +65,8 @@ const MONITORS: Record<string, { en: string; ja: string }> = {
   heated_catalyst: { en: "Heated catalyst", ja: "触媒ヒーター" },
   evaporative_system: { en: "Evaporative system (EVAP)", ja: "蒸発ガス（EVAP）系統" },
   secondary_air_system: { en: "Secondary air system", ja: "二次空気系統" },
-  ac_refrigerant: { en: "A/C refrigerant", ja: "エアコン冷媒" },
+  // Two meanings of one bit (see REFRIGERANT_NOTE).
+  ac_refrigerant: { en: "Particulate filter (GPF, petrol; on older cars A/C refrigerant)", ja: "粒子状物質フィルター（GPF、ガソリン車。古い車ではエアコン冷媒）" },
   oxygen_sensor: { en: "Oxygen sensor", ja: "O2センサー" },
   oxygen_sensor_heater: { en: "Oxygen sensor heater", ja: "O2センサーヒーター" },
   egr_system: { en: "EGR system", ja: "EGR系統" },

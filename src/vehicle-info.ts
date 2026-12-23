@@ -73,6 +73,9 @@ const FUEL_SYSTEM_STATES: Record<number, string> = {
   16: "Closed loop: using at least one oxygen sensor, with a fault in the feedback system",
 };
 
+/** Newer tables give this monitor's bit another meaning. Its key stays, so that reports saved earlier can still be compared. */
+export const REFRIGERANT_NOTE = "ac_refrigerant is the particulate filter (GPF) of a petrol car. Older tables call this monitor A/C refrigerant, but hardly any car ever used it for that.";
+
 export type CodedValue = { code: number; name: string | null };
 export type FuelSystemStatus = { system_1: CodedValue | null; system_2: CodedValue | null };
 
