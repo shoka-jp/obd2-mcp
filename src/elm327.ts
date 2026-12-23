@@ -102,8 +102,12 @@ export class Elm327 {
         await this.transport.open();
         const identity = clean(await this.transport.sendRaw("ATZ", 12000)).join(" ");
         for (const cmd of ["ATE0", "ATL0", "ATS0", "ATH0", "ATSP0"]) {
-          const response = clean(await this.transport.sendRaw(cmd));
-          if (!response.includes("OK")) throw new Error(`Adapter rejected ${cmd}: ${response.join(" | ")}`);
+          const response = clean((await this.transport.sendRaw(cmd)).replace("ATE0", "")); // echo and OK can be one line
+          // Echo, line feeds and spaces only change how an answer looks, and it is understood either way. So an adapter
+          // need not know these three (ATS0 came with ELM327 v1.3). But with headers no answer can be read, and without
+          // the automatic protocol search the car may not be found.
+          const accepted = response.includes("OK") || (/^AT[ELS]0$/.test(cmd) && response.includes("?"));
+          if (!accepted) throw new Error(`Adapter rejected ${cmd}: ${response.join(" | ")}`);
         }
         this.initialized = true;
         this.vehicleAnswered = false;

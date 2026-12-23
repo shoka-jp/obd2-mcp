@@ -58,9 +58,14 @@ test('rejects truncated or ambiguous counted DTC data', () => {
   assert.deepEqual(parseDtcPayload([1, 4, 32, 0, 0], true), ['P0420']);
 });
 
-test('rejects unsupported adapter initialization commands', async () => {
-  const elm = new Elm327(adapter({ ATE0: '?' }));
-  await assert.rejects(elm.at('ATI'), /Adapter rejected ATE0/);
+test('a start needs headers off and the automatic protocol, but not echo, line feeds and spaces off', async () => {
+  const start = answers => new Elm327(adapter({ ATI: 'ELM327', ...answers })).at('ATI');
+  for (const command of ['ATH0', 'ATSP0']) await assert.rejects(start({ [command]: '?' }), new RegExp(`Adapter rejected ${command}: \\?$`));
+  for (const command of ['ATE0', 'ATL0', 'ATS0']) {
+    assert.equal(await start({ [command]: '?' }), 'ELM327');
+    // Not an answer to this command: the answers are out of step.
+    for (const answer of ['12.4V', '']) await assert.rejects(start({ [command]: answer }), new RegExp(`Adapter rejected ${command}: ${answer}$`));
+  }
 });
 
 test('rejects invalid or incomplete ISO-TP frames', async () => {

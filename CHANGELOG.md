@@ -112,6 +112,11 @@ In short, for the `read_diagnostic_report` entries that follow: with the default
 
   Nothing new is sent to the car. `docs/troubleshooting.md` mentions the longer connecting time and the unchecked ports in English and Japanese; the short Spanish guide is unchanged. Checked with simulated adapters only, not with a real one.
 
+- More adapters can be used, above all older and low-cost ones:
+  - An adapter that does not know `ATE0`, `ATL0` or `ATS0` is no longer refused (`Adapter rejected ATS0: ?`). These commands turn off the echo, line feeds and spaces, and answers are understood either way; `ATS0`, for example, came with ELM327 v1.3. `ATH0` (headers off) and `ATSP0` (automatic protocol) are still needed, because the readings depend on them. An adapter that prints the echo of `ATE0` and `OK` on one line is accepted as well.
+
+  Nothing new is sent to the car. Checked with simulated adapters only, not with a real one.
+
 - Trouble codes: if a byte of a short code list was lost between the adapter and the computer, another code could be reported (for example `P0104` instead of `P0420`). Such a list is now an error, so read again. The same few bytes can be a whole list from a CAN car and a damaged one from an older car, or the other way round. Only then the adapter is asked which protocol the car uses (`ATDPN`; nothing more is sent to the car). Rare cases remain: a whole line lost from the pending codes of an older car, and several codes of an older car when the adapter cannot name the protocol. Checked with simulated answers only.
 - Cars that refuse a request they do not support instead of staying silent (ISO 14230-4/KWP2000, many cars from before about 2008): a refused request for pending codes no longer hides the stored codes that were read, one refused value no longer hides the whole freeze frame, and the refusal of one control module no longer hides the answer of another. Checked with simulated answers only.
 - Readings go on when the adapter restarts by itself, for example because the voltage drops while the engine is started. The adapter then repeats every request in front of its answer, and all readings failed until someone reconnected. Checked with a simulated adapter only.
