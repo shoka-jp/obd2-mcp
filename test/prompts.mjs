@@ -7,8 +7,8 @@ import { Elm327 } from '../dist/elm327.js';
 import { MockTransport } from '../dist/mock.js';
 import { buildServer } from '../dist/server.js';
 
-async function withClient(check, { mock = true } = {}) {
-  const server = buildServer(new Elm327(new MockTransport()), mock);
+async function withClient(check, { mock = true, units } = {}) {
+  const server = buildServer(new Elm327(new MockTransport()), mock, { units });
   const client = new Client({ name: 'prompts-test', version: '1' });
   const [a, b] = InMemoryTransport.createLinkedPair();
   await Promise.all([server.connect(b), client.connect(a)]);
@@ -42,18 +42,10 @@ test('every prompt that reads a car first asks which one is connected, and offer
       const [first, ...others] = body.split('\n').filter(line => /^\d+\. /.test(line));
       assert.match(first, /^1\. Before the first reading, call connection_status\./, name);
       assert.match(first, /simulated: true and the user means a real car, say in one sentence that the simulated car is in use, offer to connect first \(find_adapter, then use_adapter\)/, name);
-      assert.match(first, /read the simulated car only if the user wants to practise/, name);
+      assert.match(first, /read the simulated car only if the user asks for it or wants to practise/, name);
       assert.ok(others.some(step => /call read_/i.test(step)), `${name} reads after that`);
       assert.doesNotMatch(body.slice(0, body.indexOf(first)), /read_/, `${name} reads nothing before`);
     }
-  });
-});
-
-test('the server instructions begin with the connection, so that it survives when a client shortens them', async () => {
-  await withClient(async client => {
-    const start = client.getInstructions().slice(0, 1700);
-    assert.match(start, /By default the server starts with a simulated car\..*say so whenever you use them\. Before the first reading, call connection_status\..*offer to connect first/);
-    assert.match(start, /USB or classic Bluetooth is the better choice\..*Before the user joins that network, say that a second internet connection is needed.*call find_adapter with include_wifi true/);
   });
 });
 
@@ -66,6 +58,32 @@ test('no tool description is longer than 2,000 characters', async () => {
       assert.ok(Buffer.byteLength(description) <= SHORT, `${name}: ${description.length} characters; what its result already says can go`);
     }
   });
+});
+
+test('what does harm when it is missing comes first in the server instructions, within 2,000 characters', async () => {
+  const rules = [
+    /flashing check-engine light, overheating, smoke, a fuel smell, or brake or steering problems, say this first: stop where it is safe, switch the engine off/,
+    /With smoke or a fuel smell, offer no reading at all/,
+    /only while the car is safely parked/,
+    /By default the server starts with a simulated car\..*say so whenever you use them\. Before the first reading, call connection_status\..*offer to connect first.*wants to practise/,
+    /Before the user joins that network, say that a second internet connection is needed at the same time/,
+    /Do not call clear_dtcs unless the user explicitly asks to clear codes after you have read the codes and freeze frame and explained that clearing erases that evidence and resets readiness monitors/,
+    /Results are observations, not a diagnosis\. .*not to a part that must be replaced\. null, unknown and errors are not clean results/,
+    /Many users are not technical\. .*one next step at a time/,
+  ];
+  for (const units of ['metric', 'imperial']) {
+    await withClient(async client => {
+      const instructions = client.getInstructions();
+      assert.ok(instructions.length <= 4000, `${instructions.length} characters`);
+      const places = rules.map(rule => instructions.slice(0, SHORT).search(rule));
+      assert.ok(places.every(place => place >= 0), `missing in the first ${SHORT}: ${rules[places.indexOf(-1)]}`);
+      assert.equal(Math.min(...places), places[0], 'stopping comes before everything else');
+      // What only certain questions need comes after that and may lie beyond the limit.
+      assert.match(instructions, /For a general check or a warning light, call read_diagnostic_report\./);
+      assert.match(instructions, /"manufacturer" or "varies", .*instead of stating a meaning from memory as fact\./);
+      assert.match(instructions, /codes were cleared recently .*question to ask .*not as proof\. Before you read a car that is for sale, ask whether the seller agrees\./);
+    }, { units });
+  }
 });
 
 test('a rule that concerns one tool stands in the description of that tool', async () => {
