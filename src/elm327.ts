@@ -72,6 +72,11 @@ export class Elm327 {
     return this.transport.describe();
   }
 
+  /** The connection was opened and not closed since, also when the adapter stopped answering. */
+  get inUse(): boolean {
+    return this.initialized;
+  }
+
   async init(): Promise<string> {
     if (this.initializing) return this.initializing;
     this.initializing = (async () => {

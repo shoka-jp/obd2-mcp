@@ -66,7 +66,7 @@ const LOCAL_READ_ONLY = { readOnlyHint: true, destructiveHint: false, idempotent
 
 /** Replaceable pieces, so tests can run adapter discovery and switching without hardware. */
 export interface ServerDeps {
-  findAdapters?: (options: { wifi: boolean; ble?: boolean }) => Promise<FindAdapterResult>;
+  findAdapters?: (options: { wifi: boolean; ble?: boolean; inUse?: string }) => Promise<FindAdapterResult>;
   connect?: (connection: string, baud?: number) => { transport: Transport; mock: boolean };
   /** Waiting between watch_live_data samples; tests replace it to run instantly. */
   sleep?: (ms: number) => Promise<void>;
@@ -345,7 +345,7 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
       try {
         const wifi = include_wifi === true;
         const ble = include_ble === true;
-        const result = await (deps.findAdapters ?? (options => findAdapters(options)))({ wifi, ...(ble ? { ble } : {}) });
+        const result = await (deps.findAdapters ?? (options => findAdapters(options)))({ wifi, ...(ble ? { ble } : {}), ...(!session.mock && session.elm.inUse ? { inUse: session.elm.describe() } : {}) });
         const inUse = result.found.find(r => r.status === "in_use");
         const first = result.found.find(r => r.status === "elm327_found");
         const failed = result.notes ? "A part of the search failed; notes gives the reason and what to do. " : "";

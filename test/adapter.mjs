@@ -272,3 +272,33 @@ test('a WiFi adapter on a real TCP socket is found', async t => {
   assert.deepEqual(result.found.map(f => f.connection), [connection]);
   assert.deepEqual(commands, ['ATZ']);
 });
+
+test('find_adapter leaves the USB or WiFi adapter alone that this session uses', async t => {
+  const port = path => ({ connection: `serial:${path}`, path, description: null, manufacturer: null, vendor_id: '1a86', product_id: null, usb_serial_chip: 'CH340/CH341' });
+  const opened = [];
+  const probe = connection => ({ describe: () => connection, open: async () => { opened.push(connection); }, close: async () => {}, sendRaw: async () => 'ELM327 v1.5' });
+  const search = (paths, inUse) => findAdapters({ list: async () => paths.map(port), open: path => probe(path), openTcp: host => probe(host), wifi: true, inUse });
+
+  let result = await search(['COM5', 'COM7'], 'serial:COM5@38400');
+  assert.deepEqual(result.checked.slice(0, 2).map(c => [c.connection, c.status]), [['serial:COM5', 'in_use'], ['serial:COM7', 'elm327_found']]);
+  assert.deepEqual(opened.splice(0), ['COM7', '192.168.0.10', '192.168.0.74']);
+  // macOS lists the same adapter as /dev/tty.X.
+  result = await search(['/dev/tty.OBDII'], 'serial:/dev/cu.OBDII@38400');
+  assert.equal(result.checked[0].status, 'in_use');
+  result = await search([], 'tcp:192.168.0.10:35000');
+  assert.deepEqual(result.found.map(c => [c.connection, c.status]), [['tcp:192.168.0.10:35000', 'in_use'], ['tcp:192.168.0.74:23', 'elm327_found']]);
+  assert.deepEqual(opened, ['192.168.0.10', '192.168.0.74', '192.168.0.74']);
+});
+
+test('find_adapter names the connection in use only while it is open', async t => {
+  const adapter = await fakeWifiAdapter(t);
+  const seen = [];
+  const { call } = await session(t, { findAdapters: async options => { seen.push(options.inUse); return { found: [], checked: [], skipped: [] }; } });
+  await call('read_dtcs');
+  await call('find_adapter');
+  await call('use_adapter', { connection: adapter.connection });
+  await call('find_adapter');
+  await call('use_adapter', { connection: 'mock' });
+  await call('find_adapter');
+  assert.deepEqual(seen, [undefined, adapter.connection, undefined]);
+});
