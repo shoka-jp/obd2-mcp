@@ -30,9 +30,11 @@ const SEARCH_PAUSE = 1000;
 
 /**
  * For this long after the adapter could not be started, requests fail at once with the same error: one attempt can
- * take 10 s and more. reconnect() and a new connection are not held back.
+ * take 10 s and more. reconnect() and a new connection are not held back, nor is anything after a failure within
+ * START_QUICK: that costs only its own request, because the next attempt may work.
  */
 const START_PAUSE = 1000;
+const START_QUICK = 3000;
 
 /** Failures further apart than this, in milliseconds, belong to different questions and do not add up. */
 const FAILURE_GAP = 5000;
@@ -62,6 +64,7 @@ export class Elm327 {
   async init(): Promise<string> {
     if (this.initializing) return this.initializing;
     this.initializing = (async () => {
+      const begun = performance.now();
       try {
         await this.transport.open();
         const identity = clean(await this.transport.sendRaw("ATZ", 12000)).join(" ");
@@ -77,7 +80,7 @@ export class Elm327 {
         return identity;
       } catch (err) {
         await this.transport.close();
-        this.failedStart = { until: performance.now() + START_PAUSE, error: err };
+        if (performance.now() - begun > START_QUICK) this.failedStart = { until: performance.now() + START_PAUSE, error: err };
         throw err;
       }
     })();

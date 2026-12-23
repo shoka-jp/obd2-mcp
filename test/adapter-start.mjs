@@ -129,7 +129,7 @@ test('what an adapter still had to say from an earlier session is not taken for 
       const elm = new Elm327(wifi());
       const { value, seconds } = await adapter.run(elm.init());
       assert.equal(value, name);
-      assert.ok(seconds <= (resets.length > 1 ? 8 : 2), `${seconds} s`);
+      assert.ok(seconds <= (resets.length > 1 ? 4 : 2), `${seconds} s`);
       assert.deepEqual(adapter.sent(), start(resets.length));
       assert.deepEqual((await adapter.run(elm.obd('0100', '4100'))).value, [0xbe, 0x3e, 0xb8, 0x11]);
     });
@@ -149,12 +149,25 @@ test('an adapter that never answers is given up after 12 seconds, as before; the
   assert.deepEqual(adapter.sent().slice(4), start(1));
 });
 
-test('an adapter whose answer to ATZ holds no name can still be used', async t => {
-  const adapter = simulate(t, { resets: [300, 300, 300], name: 'OK' });
-  const { value, seconds } = await adapter.run(new Elm327(wifi()).init());
-  assert.equal(value, 'OK');
-  assert.ok(seconds <= 12.5, `${seconds} s`);
-  assert.deepEqual(adapter.sent(), start(3));
+test('an adapter that connected before still does, whatever it prints', async t => {
+  for (const [label, name, answers, limit] of [
+    ['a name nobody has heard of', 'OBDII', {}, 1.5],
+    ['another one', 'Carista', {}, 1.5],
+    ['only OK', 'OK', {}, 3.5],
+    ['only a prompt', '', {}, 3.5],
+    ['ATRV is unknown', NAME, { ATRV: '?\r' }, 1.5],
+    ['ATRV is never answered', NAME, { ATRV: null }, 9.5],
+  ]) {
+    await t.test(label, async t => {
+      const adapter = simulate(t, { resets: [800], name, answers: { ...CAR, ...answers } });
+      const elm = new Elm327(wifi());
+      const { value, seconds } = await adapter.run(elm.init());
+      assert.equal(value, name);
+      assert.ok(seconds <= limit, `${seconds} s`);
+      assert.deepEqual(adapter.sent(), start(1));
+      assert.deepEqual((await adapter.run(elm.obd('0100', '4100'))).value, [0xbe, 0x3e, 0xb8, 0x11]);
+    });
+  }
 });
 
 test('when the link is lost during the start, that is reported at once and nothing more is sent', async t => {
@@ -198,7 +211,7 @@ test('find_adapter finds an adapter that loses the first ATZ or has leftovers, a
     ['the first is lost', { resets: [null, 800] }, 'elm327_found', ['ATZ', 'ATZ'], 5],
     ['data from an earlier session', { resets: [800], leftovers: [[400, '41 0C 1A F8\r\r>']] }, 'elm327_found', ['ATZ'], 1.2],
     ['nothing answers', {}, 'no_answer', ['ATZ', 'ATZ'], 4.1],
-    ['another kind of device', { resets: [100, 100], name: 'READY' }, 'not_elm327', ['ATZ', 'ATZ'], 4.1],
+    ['another kind of device', { resets: [100], name: 'READY' }, 'not_elm327', ['ATZ'], 1.2],
   ]) {
     await t.test(label, async t => {
       const adapter = simulate(t, options);
