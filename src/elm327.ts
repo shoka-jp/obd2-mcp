@@ -173,6 +173,9 @@ export class Elm327 {
     const raw = await this.transport.sendRaw(cmd, this.vehicleAnswered ? undefined : SEARCH_TIMEOUT);
     const ms = performance.now() - sent;
     const lines = clean(raw);
+    // The adapter repeats the request first when its echo is on again: the chip restarts with its defaults when the
+    // voltage drops, for example while the engine is started. No answer ever equals its request.
+    if (lines.length > 1 && compact(lines[0]) === cmd) lines.shift();
     const failure = lines.find(isFailure);
     if (failure === undefined && lines.some(l => /^[0-9A-F:\s]+$/i.test(l))) {
       this.vehicleAnswered = true;

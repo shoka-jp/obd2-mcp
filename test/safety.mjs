@@ -811,3 +811,18 @@ test('one module refusing a request does not hide the answer of another; other r
   await assert.rejects(new Elm327(adapter({ '04': '7F 04 11' })).obd('04', '44'), /Unexpected response to "04"/);
   await assert.rejects(new Elm327(adapter({ '04': '44\r7F 04 11' })).obd('04', '44'), /Ambiguous/);
 });
+
+test('reads go on after the adapter restarted with its echo on, as when the engine is started', async t => {
+  const echo = { '0101': '0101\r41 01 81 07 65 04 \r', '03': '03\rSEARCHING...\r43 01 04 20 \r', '07': '07\r47 00 \r', '010C': '01 0C\r41 0C 0B B8 \r', '0902': '0902\r014 \r0: 49 02 01 31 48 47 \r1: 46 43 32 46 35 36 47 \r2: 41 30 30 30 30 34 32 \r' };
+  const { client, server } = await clientFor(echo);
+  t.after(async () => { await client.close(); await server.close(); });
+  const call = async (name, args = {}) => JSON.parse((await client.callTool({ name, arguments: args })).content[0].text);
+  const codes = await call('read_dtcs');
+  assert.deepEqual([codes.stored_dtcs, codes.pending_dtcs], [['P0420'], []]);
+  assert.equal((await call('read_live_data', { pids: ['rpm'] })).live_data.rpm.value, 750);
+  assert.equal((await call('read_vin')).vin, '1HGFC2F56GA000042');
+  // Only the request itself, and only as the first line, is an echo.
+  for (const response of ['0101', '41 01 81 07 65 04\r0101', '0103\r41 01 81 07 65 04', '0101\r0101\r41 01 81 07 65 04']) {
+    await assert.rejects(new Elm327(adapter({ '0101': response })).obd('0101', '4101'), /response to "0101"/, response);
+  }
+});
