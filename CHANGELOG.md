@@ -73,6 +73,8 @@ In short, for the `read_diagnostic_report` entries that follow: with the default
 
 - WiFi adapters: before the user joins the adapter's network, Claude is now told to say that this network usually has no internet, that Claude cannot answer without it, and that a second internet connection is needed at the same time, for example a phone connected by USB cable (not tested). The server instructions, the `connect_adapter` prompt, `find_adapter` and the hint after a failed WiFi connection say this; the first two also call USB or classic Bluetooth the better choice.
 
+- Claude Desktop extension: its description now says that Bluetooth LE-only adapters (often sold for iPhone) do not work with it and names USB or classic Bluetooth as the choice; the longer text also mentions the second internet connection that a WiFi adapter needs. Wording only; not looked at in Claude Desktop.
+
 - The MCP server now leaves when its client is gone (stdin ends or stdout breaks): it drops requests that are still running, closes the adapter and exits. Before, an open WiFi adapter connection kept the process running without a client. A script that pipes requests into the server has to keep stdin open until it has the answers. Checked with simulated adapters, not with a real one.
 
 - `find_adapter`: a part of the search that fails no longer hides what the others find; the reason is given in `notes`. For example, WiFi adapters are now found also when the optional `serialport` package is missing.
@@ -110,6 +112,8 @@ In short, for the `read_diagnostic_report` entries that follow: with the default
 - Serial adapters (USB, or Bluetooth with a serial port): when the connection is closed while the port is still opening, for example because the search for an adapter gives up, the port is now closed as soon as it has opened. Before, it stayed open. After a port could not be opened, closing the connection no longer tries to close that port. Tested with simulated ports only, not with a real adapter. Thanks @playlikeboy.
 
 ### Documentation
+
+- The form for reports from real setups has a choice for Bluetooth LE-only adapters, and mentions `--ble` next to `--wifi` for `obd2-mcp --check`.
 
 - `docs/troubleshooting.md` (English and Japanese) explains what to expect on cars from before about 2008: a longer first reading, what can be read, and that some of these cars do not answer generic OBD-II requests at all. The short Spanish guide is unchanged.
 
