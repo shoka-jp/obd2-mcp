@@ -6,11 +6,15 @@ This project has not yet verified a real vehicle or adapter combination. The ste
 
 ## English
 
+**Jump to:** [no tools in Claude Desktop](#the-server-does-not-start-in-claude-desktop-or-no-tools-appear) · [adapter not found](#find-the-right-connection-value) · [Bluetooth](#bluetooth-adapters) · [USB](#usb-adapters) · [WiFi](#wifi-adapters) · [the adapter answers, the car does not](#the-adapter-answers-but-the-vehicle-does-not) · [older cars](#cars-from-before-about-2008-older-protocols)
+
 ### Start with the mock vehicle
 
 If the server does not start at all, check it without hardware first: run `obd2-mcp --demo --summary` (or the README demo command) and `obd2-mcp --help`. A message that names a setting, such as `Invalid OBD2MCP_BAUD` or `Unknown argument`, points to the configuration rather than the adapter.
 
 ### The server does not start in Claude Desktop, or no tools appear
+
+**Installed as an extension (`.mcpb`)?** Quit Claude Desktop completely and start it again, or turn obd2-mcp off and on under **Settings → Extensions**. You can skip the checks below.
 
 These are general checks for a server started from `claude_desktop_config.json`. The log locations and the restart step follow the Model Context Protocol documentation ("Connect to local MCP servers" and "Debugging", read on 2026-12-03); they were not tried with obd2-mcp in Claude Desktop.
 
@@ -34,7 +38,7 @@ On Linux systems without `udevadm` (some containers, minimal installs and WSL se
 
 ### Bluetooth adapters
 
-- Pair the adapter in the operating system first. Only classic Bluetooth adapters that provide a serial port (SPP) appear as a serial port.
+- Plug the adapter into the car and turn the ignition on, then pair it in the operating system. It gets its power from the car, so the computer cannot find it anywhere else. Only classic Bluetooth adapters that provide a serial port (SPP) appear as a serial port.
 - Many low-cost "Bluetooth 4.0 / BLE" adapters do not create a serial port on a computer, so they cannot be used with `serial:`. See [Bluetooth LE adapters](#bluetooth-le-adapters-experimental) below and [choosing an adapter](./adapters.md).
 - **Windows:** a paired SPP device can get two COM ports. In Bluetooth settings → More Bluetooth settings → COM Ports, use the one marked **Outgoing**.
 - **macOS:** if opening a `/dev/tty.*` path waits without a response, try the matching `/dev/cu.*` path.
@@ -45,7 +49,7 @@ On Linux systems without `udevadm` (some containers, minimal installs and WSL se
 
 ### Bluetooth LE adapters (experimental)
 
-Available since v0.10.0, not tested with a real adapter yet. [How to set it up](./adapters.md#bluetooth-le-only-adapters-experimental).
+Available since v0.10.0, but not in the Claude Desktop extension, and not tested with a real adapter yet. [How to set it up](./adapters.md#bluetooth-le-only-adapters-experimental).
 
 - **The package is missing:** install it as described there, again after every `npm install` or `npm ci` in your clone. The Claude Desktop extension cannot use it yet.
 - **Bluetooth is off or not allowed:** turn Bluetooth on. On **macOS**, the app that starts obd2-mcp (for example Terminal) needs permission under System Settings → Privacy & Security → Bluetooth; if the server stops as soon as Bluetooth LE is used, a missing permission is a likely cause. On **Linux**, set `NOBLE_BINDINGS=dbus` and install both packages as described there; without it, the library needs extra rights ([its README](https://github.com/stoprocent/noble#readme)). If you switch Bluetooth off on Linux while data is being read, the server can stop; start it again.
@@ -60,7 +64,7 @@ Available since v0.10.0, not tested with a real adapter yet. [How to set it up](
 
 ### WiFi adapters
 
-- The computer must join the adapter's WiFi network. It often has no internet access while connected.
+- The computer must join the adapter's WiFi network. It often has no internet access while connected, and then Claude cannot answer. It needs a second connection to the internet at the same time, for example a phone connected by USB cable (tethering; not tested).
 - Then ask Claude to connect: `find_adapter` with `include_wifi` tries the usual factory addresses (`192.168.0.10:35000`, and `192.168.0.74:23` for OBDLink MX WiFi) with the identification command only. If yours uses another address, check the adapter's manual.
 - A connection that is not accepted within 10 seconds fails with a timeout. Check the network and the address, and check that a firewall does not block the connection.
 
@@ -98,11 +102,15 @@ Open a [real setup report](https://github.com/shoka-jp/obd2-mcp/issues/new?templ
 
 このプロジェクトでは、実車とアダプタの組み合わせをまだ検証していません。以下はOSとELM327に関する一般的な手順で、動作を保証するものではありません。作業は安全な場所に停車し、イグニッションON、エンジン停止または屋外でのアイドリング状態で行ってください。
 
+**項目へ移動：** [Claude Desktopにツールが出ない](#claude-desktopでサーバーが起動しないツールが表示されない) · [アダプタが見つからない](#正しい接続先を調べる) · [Bluetooth](#bluetoothアダプタ) · [USB](#usbアダプタ) · [WiFi](#wifiアダプタ) · [アダプタは応答するが、車が応答しない](#アダプタは応答するが車両が応答しない) · [古い車](#おおむね2008年より前の車古い通信規格)
+
 ### まず模擬車両で確認する
 
 サーバー自体が起動しない場合は、ハードウェアなしで `obd2-mcp --demo --summary`（またはREADMEのデモコマンド）と `obd2-mcp --help` を実行します。`Invalid OBD2MCP_BAUD` や `Unknown argument` のように設定名を示すメッセージは、アダプタではなく設定の問題です。
 
 ### Claude Desktopでサーバーが起動しない、ツールが表示されない
+
+**拡張機能（`.mcpb`）として入れた場合は、** Claude Desktopを完全に終了して起動し直すか、**設定 → 拡張機能** でobd2-mcpをオフにしてからオンにします。下の確認は必要ありません。
 
 `claude_desktop_config.json` から起動するサーバーについての一般的な確認です。ログの場所と再起動の手順は Model Context Protocol のドキュメント（「Connect to local MCP servers」と「Debugging」、2026-12-03 に確認）に基づきます。obd2-mcp を Claude Desktop で動かして確かめたものではありません。
 
@@ -126,7 +134,7 @@ Open a [real setup report](https://github.com/shoka-jp/obd2-mcp/issues/new?templ
 
 ### Bluetoothアダプタ
 
-- 先にOSでペアリングします。シリアルポート（SPP）を提供する従来型Bluetoothのアダプタだけが、シリアルポートとして表示されます。
+- アダプタを車に挿してイグニッションをONにしてから、OSでペアリングします。アダプタは車から電気をもらって動くため、車に挿していないとパソコンから見つかりません。シリアルポート（SPP）を提供する従来型Bluetoothのアダプタだけが、シリアルポートとして表示されます。
 - 安価な「Bluetooth 4.0／BLE」アダプタの多くは、パソコンにシリアルポートを作らないため、`serial:` では使えません。下の[Bluetooth LEアダプタ](#bluetooth-leアダプタ実験的)と[アダプタの選び方](./adapters.md#日本語)も参照してください。
 - **Windows:** SPP機器には2つのCOMポートが割り当てられることがあります。Bluetoothの設定 →「その他のBluetooth設定（オプション）」→「COMポート」で、**発信**と表示されたポートを使います。
 - **macOS:** `/dev/tty.*` を開いたまま応答がない場合は、対応する `/dev/cu.*` を試してください。
@@ -137,7 +145,7 @@ Open a [real setup report](https://github.com/shoka-jp/obd2-mcp/issues/new?templ
 
 ### Bluetooth LEアダプタ（実験的）
 
-v0.10.0からの機能で、実際のアダプタでは未検証です。[準備の手順](./adapters.md#bluetooth-le専用アダプタ実験的)
+v0.10.0からの機能ですが、Claude Desktopの拡張機能では使えず、実際のアダプタでは未検証です。[準備の手順](./adapters.md#bluetooth-le専用アダプタ実験的)
 
 - **パッケージがないと表示される:** 上の手順で入れます。クローン内で `npm install` や `npm ci` を実行したあとは、もう一度入れてください。Claude Desktop拡張機能ではまだ使えません。
 - **Bluetoothがオフ、または許可されていない:** Bluetoothをオンにします。**macOS** では、obd2-mcpを起動するアプリ（ターミナルなど）に「システム設定 → プライバシーとセキュリティ → Bluetooth」の許可が必要です。Bluetooth LEを使った直後にサーバーが止まる場合は、許可がないことが原因と考えられます。**Linux** では、上の手順のとおり `NOBLE_BINDINGS=dbus` を設定し、2つのパッケージを入れます。設定しない場合、ライブラリに追加の権限が必要です（[ライブラリのREADME](https://github.com/stoprocent/noble#readme)）。Linuxでデータの読み取り中にBluetoothをオフにすると、サーバーが止まることがあります。その場合は起動し直してください。
@@ -152,7 +160,7 @@ v0.10.0からの機能で、実際のアダプタでは未検証です。[準備
 
 ### WiFiアダプタ
 
-- パソコンをアダプタのWiFiに接続します。接続中はインターネットにつながらないことがよくあります。
+- パソコンをアダプタのWiFiに接続します。接続中はインターネットにつながらないことがよくあり、その間はClaudeが答えられません。スマートフォンをUSBケーブルでつなぐ（USBテザリング）など、別のインターネット接続が同時に必要です（未検証）。
 - そのうえでClaudeに接続を頼むと、`find_adapter`（`include_wifi`）がよく使われる初期アドレス（`192.168.0.10:35000`、OBDLink MX WiFiの `192.168.0.74:23`）に識別コマンドだけを送って確かめます。別のアドレスを使うアダプタは説明書で確認してください。
 - 10秒以内に接続できない場合はタイムアウトになります。ネットワークとアドレスに加え、ファイアウォールが接続を妨げていないか確認してください。
 
@@ -172,7 +180,7 @@ v0.10.0からの機能で、実際のアダプタでは未検証です。[準備
 
 - **最初の読み取りに時間がかかることがあります。** アダプタは通信規格を1つずつ順番に試し、Kラインは接続を始めるだけで数秒かかります。obd2-mcpは、接続後に車が最初に応答するまで最長30秒待ちます。その後の読み取りは通常の速さに戻ります。探している間はアダプタを挿したままにしてください。抜いたり再接続したりすると、最初から探し直しになります。
 - **`BUS INIT: OK` は正常な表示です。** `BUS INIT: ...ERROR` は車との接続を始められなかったことを示します。まずイグニッションを確認してください。
-- **読み取れるもの：** 故障コード、フリーズフレーム、ライブデータ、レディネスと、車が報告する場合はVINです（日本国内向けの車の多くは17文字のVINではなく、それより短い車台番号を使います）。`read_ecu_info` と `read_monitor_tests` はCAN車だけに対応しています。また、これらの車のほとんどは永久コードに対応していません。
+- **読み取れるもの：** 故障コード、フリーズフレーム、ライブデータ、レディネスと、車が報告する場合はVINです（日本国内向けの車の多くは17文字のVINではなく、それより短い車台番号を使います）。`read_ecu_info` と `read_monitor_tests` はCAN車だけに対応しています。また、これらの車のほとんどは「消去しても残る故障コード」に対応していません。
 - **複数の制御ユニットが同じ要求に応答することがあります**（エンジンと自動変速機など）。CANを使う車でも同じです。その場合、故障コードはすべてのユニットから読み取り、どのユニットのコードかを `modules` に示します。ライブデータ、レディネス、フリーズフレームはエンジンのユニットの値です。アドレスからどれがエンジンか分からない場合や、どのユニットの応答かをアダプタが示さない場合は、推測せずその旨のエラーを返します。（v0.9.0までは、このような車ではほとんどの読み取りがエラーになります。）
 - **一般的なOBD-IIの要求にまったく応答しない車もあります。** 16ピンのコネクタがあっても、メーカー独自の通信規格しか使わない車です。イグニッションがONで、アダプタが奥まで挿さっているのに `UNABLE TO CONNECT` になる場合は、これが理由かもしれません。コードが記録されていないという意味ではありません。整備工場に相談するか、そのメーカーに対応した診断機を使ってください。
 
