@@ -48,6 +48,9 @@ const SEARCH_PAUSE = 1000;
 const START_PAUSE = 1000;
 const START_QUICK = 3000;
 
+/** An adapter answers its own settings within a fraction of a second, also over Bluetooth or WiFi. */
+const LATE_ANSWER = 1000;
+
 /** Failures further apart than this, in milliseconds, belong to different questions and do not add up. */
 const FAILURE_GAP = 5000;
 
@@ -108,6 +111,9 @@ export class Elm327 {
           // the automatic protocol search the car may not be found.
           const accepted = response.includes("OK") || (/^AT[ELS]0$/.test(cmd) && response.includes("?"));
           if (!accepted) throw new Error(`Adapter rejected ${cmd}: ${response.join(" | ")}`);
+          // "?" can also be the late answer to an earlier command, and then every answer would belong to the command before it.
+          // After a pause nothing is late any more: what arrives until then is dropped by the next command.
+          if (!response.includes("OK")) await new Promise(resolve => setTimeout(resolve, LATE_ANSWER));
         }
         this.initialized = true;
         this.vehicleAnswered = false;
@@ -144,7 +150,7 @@ export class Elm327 {
   async at(cmd: string): Promise<string> {
     return this.exclusive(async () => {
       await this.ensureInit();
-      return clean(await this.transport.sendRaw(cmd)).join(" ");
+      return (await this.setting(cmd)).join(" ");
     });
   }
 
@@ -179,11 +185,21 @@ export class Elm327 {
     }
   }
 
+  /**
+   * Send an AT command and return its cleaned lines. Two characters less make 14V of 12.4V, so an answer with a NUL byte is
+   * marked, and whoever needs the value finds it unreadable. Only the name may have one.
+   */
+  private async setting(cmd: string): Promise<string[]> {
+    const lines = clean(await this.transport.sendRaw(cmd));
+    return this.transport.hadNul && cmd !== "ATI" ? [...lines, "(NUL byte)"] : lines;
+  }
+
   /** Send a command and return its cleaned lines; NO DATA and adapter errors throw. */
   private async lines(cmd: string): Promise<string[]> {
-    const lines = /^AT/i.test(cmd) ? clean(await this.transport.sendRaw(cmd)) : await this.askVehicle(cmd);
-    // Live data, freeze frames and the VIN have a fixed length, which shows whether something is missing. Lists do not.
-    if (this.transport.nulInLine && /^0(?![12]|902$)/.test(cmd)) throw new Error(`Incomplete response to "${cmd}": a part of the answer may be missing (NUL byte)`);
+    const lines = /^AT/i.test(cmd) ? await this.setting(cmd) : await this.askVehicle(cmd);
+    // Live data, freeze frames and the VIN have a fixed length, which shows whether something is missing. Lists do not, and
+    // neither does 0101 (the warning light): several modules can answer it, and the NUL can stand for the line of one of them.
+    if (this.transport.hadNul && (cmd === "0101" || /^0(?![12]|902$)/.test(cmd))) throw new Error(`Incomplete response to "${cmd}": a part of the answer may be missing (NUL byte)`);
     if (lines.some(l => l.includes("NO DATA"))) {
       if (lines.some(l => !l.includes("NO DATA"))) throw new Error(`Ambiguous response to "${cmd}": NO DATA mixed with other responses`);
       throw new NoDataError(cmd);

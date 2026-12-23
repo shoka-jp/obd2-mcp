@@ -8,10 +8,10 @@ export interface Transport {
   close(): Promise<void>;
   describe(): string;
   /**
-   * The last answer had a NUL byte behind a character of a line. sendRaw() leaves NUL bytes out, because the chip can
-   * insert them for no reason (ELM327 data sheet). But one can also stand where a disturbance has swallowed characters.
+   * The last answer had a NUL byte. sendRaw() leaves NUL bytes out, because the chip can insert them for no reason (ELM327
+   * data sheet). But one can also stand where a disturbance has swallowed characters or a whole line.
    */
-  readonly nulInLine?: boolean;
+  readonly hadNul?: boolean;
 }
 
 /** Time limit of a normal request, in milliseconds. */
@@ -30,7 +30,7 @@ export const isName = (answer: string) => answer.split(/[\r\n]+/).some(line => !
 
 export abstract class StreamTransport implements Transport {
   protected buffer = "";
-  nulInLine = false;
+  hadNul = false;
   private queue: Promise<unknown> = Promise.resolve();
   private waiter: { accept: (s: string) => boolean; resolve: (s: string) => void; reject: (e: Error) => void; timer: NodeJS.Timeout } | null = null;
   private unusable: Error | null = null;
@@ -70,7 +70,7 @@ export abstract class StreamTransport implements Transport {
       const raw = this.buffer.slice(0, idx);
       this.buffer = this.buffer.slice(idx + 1);
       const out = raw.replaceAll("\0", "");
-      this.nulInLine = /[^\r\n\0]\0/.test(raw);
+      this.hadNul = raw.includes("\0");
       if (!w.accept(out)) continue;
       this.waiter = null;
       clearTimeout(w.timer);

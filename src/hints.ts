@@ -26,7 +26,8 @@ const HINTS: Array<[RegExp, string]> = [
     /ECONNREFUSED|EHOSTUNREACH|ENETUNREACH|ETIMEDOUT|Timed out after \d+ ms connecting/i,
     "Could not reach the WiFi adapter. This computer must be on the adapter's own WiFi network (often named OBDII or WiFi_OBDII). That network usually has no internet, and Claude cannot answer without it (obd2-mcp --check can): before joining, set up a second internet connection, for example a phone connected by USB cable (this has not been tested). Then check the address, commonly tcp:192.168.0.10:35000.",
   ],
-  [/Adapter rejected AT|Invalid adapter identity/i, "The device on this port answered, but not like an ELM327 adapter. It may be the wrong port: ask to find the adapter again (find_adapter), or check list_serial_ports."],
+  [/Adapter rejected AT/i, "The device on this port answered, but not like an ELM327 adapter. It may be the wrong port: ask to find the adapter (find_adapter), or check list_serial_ports. If find_adapter has already named this device, try once more; if that fails too, obd2-mcp cannot use it, and searching again does not help."],
+  [/Invalid adapter identity/i, "The device on this port answered, but not like an ELM327 adapter. It may be the wrong port: ask to find the adapter again (find_adapter), or check list_serial_ports."],
   [
     // Two lines that begin with the same answer code (4101... | 4101...).
     /Ambiguous or invalid response to "[^"]*": (4[\dA-F]{1,3})[\dA-F ]* \| \1/i,
