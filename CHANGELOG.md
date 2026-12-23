@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- Adapters that do not say which protocol the car uses (`ATDPN` is not known, or its answer is always `0`): `read_ecu_info` and `read_monitor_tests` now work on cars with CAN, with no further request, and on older cars they say that such a car is not supported. Before, they said that the protocol was not found. A list of trouble codes that is only clear when the protocol is known is read once more with headers; before, it was an error.
+
+  All of this was checked with simulated cars and adapters only, not with real ones.
+
 ## [0.10.0] - 2026-12-23
 
 Reads cars that v0.9.0 could not. On cars with CAN (most cars since about 2008), v0.9.0 usually showed an error instead of the trouble codes when there were three or more, and it could fail to connect to older cars with a K-line connection (many Japanese cars from before about 2008), or connect without showing their codes. On cars on which several control modules answer, for example the engine and an automatic transmission, it showed an error; now the codes of all of them are read. The first connection fails less often, more adapters can be used, and Claude is now told to say first when it is reading the simulated car and not yours. New: the diagnostic report reads a few related sensors when certain codes are present; 63 live sensors instead of 38; the region, the maker and the possible model years that the VIN itself gives; the fuel type and the fitted oxygen sensors that the car reports; next steps that fit the error; and, as an experiment, adapters with Bluetooth LE only. Checked with simulated cars and adapters only, not with real ones.

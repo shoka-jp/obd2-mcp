@@ -5,7 +5,7 @@ import { parseDtcPayload, decodeDtcPair } from "./dtc.js";
 import { codeInfo } from "./dtc-info.js";
 import { PIDS, PID_BY_NAME, DEFAULT_PIDS, FREEZE_PIDS, oxygenLayoutError, resolvePidName, unknownPidMessage } from "./pids.js";
 import { discoverSupportedPids } from "./supported-pids.js";
-import { allCodes, anyOn, decodeAnswers, moduleName, type ModuleValue } from "./modules.js";
+import { allCodes, anyOn, decodeAnswers, moduleName, type ModuleAnswer, type ModuleValue } from "./modules.js";
 import { listSerialPorts } from "./ports.js";
 import { registerPrompts } from "./prompts.js";
 import { registerResources, KEPT_REPORTS, type SessionRecord } from "./resources.js";
@@ -18,6 +18,7 @@ import {
   calibrationVerificationNumbers,
   ecuName,
   isNegative,
+  protocolKind,
   protocolName,
   protocolNumber,
   reassembleByHeader,
@@ -475,13 +476,23 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
 
   /** Trouble codes by module. */
   const readCodes = async (mode: "03" | "07" | "0A", answer: string) => {
-    const answers = await session.elm.answers(mode, answer);
+    const { elm } = session;
+    const answers = await elm.answers(mode, answer);
+    const decode = (lists: ModuleAnswer[], can?: boolean) => decodeAnswers(lists, (bytes, module) => parseDtcPayload(bytes, module === null ? can : module.length > 2));
     // Lists of these lengths can be whole or have lost a byte, depending on the car's protocol. The address of a module
     // shows it, and for a car with one module the adapter knows it.
     const doubtful = answers.some(({ module, bytes }) => module === null && [2, 4, 5].includes(bytes.length));
-    const protocol = doubtful ? protocolNumber([await session.elm.at("ATDPN")]) : null;
-    const can = protocol === null ? undefined : protocol > "5"; // 1 to 5 are the older ones
-    return decodeAnswers(answers, (bytes, module) => parseDtcPayload(bytes, module === null ? can : module.length > 2));
+    const protocol = doubtful ? protocolNumber([await elm.at("ATDPN")]) : null;
+    if (protocol !== null) return decode(answers, protocol > "5"); // 1 to 5 are the older ones
+    try {
+      return decode(answers);
+    } catch (err) {
+      if (!doubtful) throw err;
+      // This adapter does not tell the protocol, and without it the list is not clear. The address of the module shows it, too.
+      const [named, ...others] = await elm.withAddresses(mode, answer).catch(() => []);
+      if (!named?.module || named.error || others.length > 0) throw err;
+      return decode([{ module: null, bytes: named.bytes }], named.module.length > 2);
+    }
   };
 
   const readDtcs = async () => {
@@ -1158,16 +1169,20 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
     }
   );
 
-  /** The protocol number (ATDPN); the adapter finds the vehicle's protocol on the first request. */
+  /**
+   * The protocol number (ATDPN); the adapter finds the vehicle's protocol on the first request. Some adapters never tell
+   * it. The headers of the answer to that request then show at least the kind of protocol.
+   */
   const findProtocol = async (send: (cmd: string) => Promise<string[]>) => {
     let protocol = protocolNumber(await send("ATDPN"));
     if (!protocol) {
+      let answer: string[] = [];
       try {
-        await send("0100");
+        answer = await send("0100");
       } catch (err) {
         if (!(err instanceof NoDataError)) throw err;
       }
-      protocol = protocolNumber(await send("ATDPN"));
+      protocol = protocolNumber(await send("ATDPN")) ?? protocolKind(answer);
     }
     return protocol;
   };

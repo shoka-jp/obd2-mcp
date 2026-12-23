@@ -13,6 +13,9 @@ export const CAN_PROTOCOLS: Record<string, { name: string; headerHexDigits: numb
   "7": { name: "ISO 15765-4 CAN (29-bit ID, 500 kbaud)", headerHexDigits: 8 },
   "8": { name: "ISO 15765-4 CAN (11-bit ID, 250 kbaud)", headerHexDigits: 3 },
   "9": { name: "ISO 15765-4 CAN (29-bit ID, 250 kbaud)", headerHexDigits: 8 },
+  // From protocolKind(): the headers do not show the speed.
+  "11-bit": { name: "ISO 15765-4 CAN (11-bit ID)", headerHexDigits: 3 },
+  "29-bit": { name: "ISO 15765-4 CAN (29-bit ID)", headerHexDigits: 8 },
 };
 
 const OTHER_PROTOCOLS: Record<string, string> = {
@@ -24,6 +27,7 @@ const OTHER_PROTOCOLS: Record<string, string> = {
   A: "SAE J1939 CAN",
   B: "USER1 CAN",
   C: "USER2 CAN",
+  older: "older than CAN (ISO 9141-2, ISO 14230-4 KWP or SAE J1850)",
 };
 
 /** The protocol number from ATDPN ("A6" while automatic, "6" when fixed); null if unreadable or not yet found. */
@@ -31,6 +35,17 @@ export function protocolNumber(lines: string[]): string | null {
   const match = /^A?([0-9A-C])$/i.exec(lines.join("").trim());
   if (!match || match[1] === "0") return null;
   return match[1].toUpperCase();
+}
+
+/**
+ * The kind of protocol, from the lines of an answer to 0100 with headers. For adapters that do not know ATDPN or always
+ * answer 0: on CAN the address and a length byte stand in front of 41 00, on the older protocols three header bytes.
+ */
+export function protocolKind(lines: string[]): "11-bit" | "29-bit" | "older" | null {
+  const plain = lines.map(line => line.replace(/\s+/g, "").toUpperCase());
+  if (plain.some(line => /^7E[89A-F]064100/.test(line))) return "11-bit";
+  if (plain.some(line => /^18DAF1[0-9A-F]{2}064100/.test(line))) return "29-bit";
+  return plain.some(line => /^[0-9A-F]{6}4100/.test(line)) ? "older" : null;
 }
 
 export function protocolName(number: string): string {

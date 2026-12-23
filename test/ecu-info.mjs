@@ -6,7 +6,7 @@ import { Elm327 } from '../dist/elm327.js';
 import { MockTransport } from '../dist/mock.js';
 import { buildServer } from '../dist/server.js';
 import {
-  protocolNumber, protocolName, reassembleByHeader, supportedInfoPids,
+  protocolKind, protocolNumber, protocolName, reassembleByHeader, supportedInfoPids,
   calibrationIds, calibrationVerificationNumbers, ecuName, isNegative,
 } from '../dist/mode09.js';
 
@@ -157,6 +157,26 @@ test('older protocols, no mode 09 answer, and no protocol are not supported, nev
   assert.equal(unknown.supported, false);
   assert.match(unknown.note, /has not found the vehicle's protocol/);
   assert.equal(off.commands.at(-1), 'ATH0');
+});
+
+test('an adapter that does not tell the protocol: the headers of the answer to 0100 show the kind, with no request more', async t => {
+  const usual = (await (await session(t)).call('read_ecu_info')).data;
+  for (const answer of ['?\r', 'A0\r', '0\r', 'OK\r']) {
+    const { call, commands } = await session(t, { override: c => (c === 'ATDPN' ? answer : undefined) });
+    const { data } = await call('read_ecu_info');
+    assert.equal(data.protocol, 'ISO 15765-4 CAN (11-bit ID)');
+    assert.deepEqual({ ...data, protocol: usual.protocol }, usual);
+    assert.deepEqual(commands.slice(commands.indexOf('ATH1')), ['ATH1', 'ATDPN', '0100', 'ATDPN', '0900', '090A', '0904', '0906', 'ATH0']);
+  }
+  const older = await session(t, { override: c => ({ ATDPN: '?\r', '0100': '48 6B 10 41 00 BE 3E B8 11 CD\r' })[c] });
+  const { data } = await older.call('read_ecu_info');
+  assert.deepEqual([data.supported, data.protocol], [false, 'older than CAN (ISO 9141-2, ISO 14230-4 KWP or SAE J1850)']);
+  assert(!older.commands.includes('0900'));
+  for (const [lines, kind] of [
+    [['7E8 06 41 00 BE 3E B8 13 00', '7E9 06 41 00 80 00 00 00 00'], '11-bit'], [['18DAF110064100BE3EB813AA'], '29-bit'], [['7E9037F0111AAAAAAAA', '7E8064100BE3EB813AA'], '11-bit'],
+    [['86 F1 10 41 00 BE 3E B8 11 6B'], 'older'], [['416B104100BE3EB81177'], 'older'],
+    [['4100BE3EB813'], null], [['E8064100BE3EB81300'], null], [[], null], // no headers, a damaged line, no answer
+  ]) assert.equal(protocolKind(lines), kind, lines.join());
 });
 
 test('a module that advertises but does not answer, a negative answer, and a garbled answer', async t => {

@@ -89,6 +89,47 @@ test('echo, line feeds and spaces make no difference, also if the adapter does n
   }).map(async ([what, quirk]) => assert.deepEqual(await results(new Adapter(quirk)), wanted, what)));
 });
 
+/** On an older car with one module, whose lines are not filled up with zeros. */
+class OnOlderCar extends Adapter {
+  answer(command) {
+    const line = { '0101': '41018107E504', '03': '430171', '07': '4701330300' }[command];
+    if (!line || !this.settings.H) return line ? [line] : super.answer(command.startsWith('AT') ? command : 'nothing');
+    const sum = `486B10${line}`.match(/../g).reduce((total, byte) => total + parseInt(byte, 16), 0) & 0xff;
+    return [`486B10${line}${sum.toString(16).padStart(2, '0')}`.toUpperCase()];
+  }
+}
+
+test('an adapter that does not tell the protocol: a list that is only clear with it is read once more, with headers', async () => {
+  const read = async adapter => {
+    const elm = new Elm327(adapter);
+    const server = buildServer(elm, false, { reportDir: null });
+    const client = new Client({ name: 'clones-test', version: '1' });
+    const [a, b] = InMemoryTransport.createLinkedPair();
+    await Promise.all([server.connect(b), client.connect(a)]);
+    try {
+      const { error, stored_dtcs, pending_dtcs } = JSON.parse((await client.callTool({ name: 'read_dtcs', arguments: {} })).content[0].text);
+      return { codes: [stored_dtcs, pending_dtcs], error, sent: adapter.sent.slice(adapter.sent.indexOf('0101')) };
+    } finally { await client.close(); await server.close(); }
+  };
+  const empty = { '0101': '41018107E504', '03': '430104200000' }; // one code and an empty place, on CAN
+  const known = { ...CAR };
+  try {
+    for (const quirk of [{ unknown: ['ATDPN'] }, { text: out => out.replace(/^(ATDPN\r)?A6/, 'A0') }]) {
+      assert.deepEqual(await read(new OnOlderCar(quirk)), { codes: [['P0171'], ['P0133', 'P0300']], error: undefined, sent: ['0101', '03', 'ATDPN', 'ATH1', '03', 'ATH0', '07', 'ATDPN', 'ATH1', '07', 'ATH0'] });
+      Object.assign(CAR, empty);
+      assert.deepEqual(await read(new Adapter(quirk)), { codes: [['P0420'], []], error: undefined, sent: ['0101', '03', 'ATDPN', 'ATH1', '03', 'ATH0', '07'] });
+      // Two codes need no such help, so nothing more is sent than before.
+      CAR['03'] = '430204200171';
+      CAR['0101'] = '41018207E504';
+      assert.deepEqual(await read(new Adapter(quirk)), { codes: [['P0420', 'P0171'], []], error: undefined, sent: ['0101', '03', 'ATDPN', '07'] });
+      Object.assign(CAR, known);
+    }
+    // Without headers as well, it stays an error.
+    Object.assign(CAR, empty);
+    assert.match((await read(new Adapter({ unknown: ['ATDPN', 'ATH1'] }))).error, /^Incomplete DTC response/);
+  } finally { Object.assign(CAR, known); }
+});
+
 test('an adapter that prints a second prompt and does not know ATRV or ATE0 does not start one answer behind', async () => {
   // The second prompt is taken for the answer to ATRV, and the "?" to ATRV for the answer to ATE0.
   for (const unknown of [['ATRV'], ['ATRV', 'ATE0']]) {

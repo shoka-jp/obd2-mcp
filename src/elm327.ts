@@ -290,6 +290,11 @@ export class Elm327 {
     });
   }
 
+  /** The same, but with headers also when only one module answers: its address shows whether the car uses CAN. */
+  async withAddresses(cmd: string, prefix: string): Promise<ModuleAnswer[]> {
+    return this.withHeaders(async send => splitByModule(await send(cmd), cmd, prefix, this.padded) ?? []);
+  }
+
   /** Remember which modules the car has. */
   private note(cmd: string, answers: ModuleAnswer[]): void {
     for (const { module, error } of answers) {
