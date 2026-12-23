@@ -23,7 +23,7 @@ Very cheap copies sometimes behave unreliably. If connecting keeps failing even 
 
 ### Will your car answer?
 
-The 16-pin socket alone does not mean that a car can be read. Some cars sold in Japan before about 2008 answer only the maker's own tester. Others use an older protocol: v0.10.0 is made to read them too, but this was tested with simulated replies only ([more about these cars](./troubleshooting.md#cars-from-before-about-2008-older-protocols)).
+The 16-pin socket alone does not mean that a car can be read. Many electric cars do not answer the usual OBD-II requests, and neither do some of the newest cars: they follow a newer standard (SAE J1979-2), which obd2-mcp cannot read yet. Some cars sold in Japan before about 2008 answer only the maker's own tester. Others use an older protocol: v0.10.0 is made to read them too, but this was tested with simulated replies only ([more about these cars](./troubleshooting.md#cars-from-before-about-2008-older-protocols)).
 
 ### Where to plug it in
 
@@ -74,7 +74,7 @@ obd2-mcpは、広く出回っている安価な **ELM327互換** アダプタに
 
 ### 車は応答するか
 
-16ピンのコネクタがあっても、読み取れるとは限りません。おおむね2008年より前の国内向けの車には、メーカーの診断機にしか応答しないものがあります。古い通信規格を使う車にはv0.10.0で対応しましたが、模擬の応答で確かめただけです（[詳しく](./troubleshooting.md#おおむね2008年より前の車古い通信規格)）。
+16ピンのコネクタがあっても、読み取れるとは限りません。多くの電気自動車は、通常のOBD-IIの要求に応答しません。一部の最新の車も同じで、新しい規格（SAE J1979-2）を使っており、obd2-mcpはまだ読み取れません。おおむね2008年より前の国内向けの車には、メーカーの診断機にしか応答しないものがあります。古い通信規格を使う車にはv0.10.0で対応しましたが、模擬の応答で確かめただけです（[詳しく](./troubleshooting.md#おおむね2008年より前の車古い通信規格)）。
 
 ### 差し込む場所
 

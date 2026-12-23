@@ -1,5 +1,5 @@
 import type { Elm327 } from "./elm327.js";
-import { NoDataError } from "./elm327.js";
+import { NoDataError, NotSupportedError } from "./elm327.js";
 import { PIDS } from "./pids.js";
 
 type Support = "supported" | "not_advertised" | "unknown";
@@ -50,7 +50,7 @@ export async function discoverSupportedPids(elm: Pick<Elm327, "answers" | "engin
       blocks.push({
         request,
         supported_pids: null,
-        error: error instanceof NoDataError
+        error: error instanceof NoDataError && !(error instanceof NotSupportedError)
           ? "No data: support is unknown; the ignition may be off or the vehicle may not have responded."
           : String(error instanceof Error ? error.message : error),
       });

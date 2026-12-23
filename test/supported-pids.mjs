@@ -106,13 +106,13 @@ test('no initial data leaves every sensor unknown, not unsupported', async t => 
 });
 
 test('when nothing could be read, the cause and a next step are at the top of the result', async t => {
-  for (const [reply, error] of [['UNABLE TO CONNECT', /UNABLE TO CONNECT/], ['NO DATA', /support is unknown/]]) {
+  for (const [reply, error, hint] of [['UNABLE TO CONNECT', /UNABLE TO CONNECT/, /ignition/i], ['NO DATA', /support is unknown/, /ignition/i], ['7F 01 11', /does not support "0100"/, /electric car/]]) {
     const { read } = await session(t, { '0100': reply });
     const { response, data } = await read();
     assert.equal(response.isError, true);
     assert.match(data.error, error);
     assert.equal(data.error, data.blocks[0].error);
-    assert.match(data.hint, /ignition/i);
+    assert.match(data.hint, hint);
   }
   // A later range failed: the earlier results count, so there is no error for the whole read.
   const { read } = await session(t, { '0120': 'UNABLE TO CONNECT' });

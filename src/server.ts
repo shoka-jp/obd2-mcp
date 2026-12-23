@@ -654,7 +654,10 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
         values[name] = { error: err instanceof NoDataError ? "No data: the PID may be unsupported, the ignition may be off, or the vehicle may not have responded." : String(err instanceof Error ? err.message : err) };
       }
     }
-    return wrap({ live_data: values, ...(Object.keys(renamed).length ? { names_used: renamed } : {}) });
+    // When no value could be read, the first error is the cause of all.
+    const errors = Object.values(values).map(v => ("error" in v ? v.error : undefined));
+    const hint = errors.every(error => error !== undefined) && errorHint(errors[0]!, session.elm.describe());
+    return wrap({ live_data: values, ...(hint ? { hint } : {}), ...(Object.keys(renamed).length ? { names_used: renamed } : {}) });
   };
 
   server.registerTool(

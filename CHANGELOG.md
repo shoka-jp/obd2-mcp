@@ -24,6 +24,13 @@
 
 - Older cars without trouble codes get the answer "none". With the protocols J1850 and ISO 9141-2 (many cars from before about 2008), a car without codes may stay silent when it is asked for them, and `read_dtcs` then showed `null`, unknown. The status of the warning light (`0101`) has a count of the stored codes. If the same control module counts 0, its list is now empty, and `stored_dtcs_note` and the readable report say how this is known. Pending and permanent codes stay unknown when the car does not answer, because nothing counts them. With several control modules, each one only speaks for itself. From SAE J1979 as remembered; tested with simulated cars only.
 
+- The advice when the car is silent names the likely cause.
+  - The ignition was switched off during a session: the advice was to unplug the adapter. It now begins with the ignition, then reconnects, and unplugging comes last. An adapter that looks for the car again and says so ("SEARCHING...") gets up to 20 seconds instead of 8. It is then not given up, and the next reading works without a reconnect once the ignition is on. An adapter that says nothing is still given up after 8 seconds.
+  - Many electric cars and some of the newest cars, which follow a newer standard (SAE J1979-2), do not answer the usual requests at all. The advice was only to turn the ignition on. It now names these cars, also when a car refuses the first request.
+  - `read_live_data` gives a next step, too, when no value could be read.
+
+  The guides say the same in English, Japanese and Spanish. Tested with simulated adapters only.
+
 ## [0.10.0] - 2026-12-23
 
 Reads cars that v0.9.0 could not. On cars with CAN (most cars since about 2008), v0.9.0 usually showed an error instead of the trouble codes when there were three or more, and it could fail to connect to older cars with a K-line connection (many Japanese cars from before about 2008), or connect without showing their codes. On cars on which several control modules answer, for example the engine and an automatic transmission, it showed an error; now the codes of all of them are read. The first connection fails less often, more adapters can be used, and Claude is now told to say first when it is reading the simulated car and not yours. New: the diagnostic report reads a few related sensors when certain codes are present; 63 live sensors instead of 38; the region, the maker and the possible model years that the VIN itself gives; the fuel type and the fitted oxygen sensors that the car reports; next steps that fit the error; and, as an experiment, adapters with Bluetooth LE only. Checked with simulated cars and adapters only, not with real ones.

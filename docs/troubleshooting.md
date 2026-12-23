@@ -72,6 +72,7 @@ Available since v0.10.0, but not in the Claude Desktop extension, and not tested
 
 - `connection_status` confirms the adapter only (`vehicle_communication: not_checked`).
 - `UNABLE TO CONNECT` or `BUS INIT: ...ERROR` usually means the adapter could not talk to the vehicle: check that the ignition is on and the adapter is fully seated in the OBD-II port. If that does not help on an older car, see the next section.
+- **Many electric cars and some of the newest cars** do not answer the usual OBD-II requests, also with the ignition on. The newest ones follow a newer standard (SAE J1979-2), which obd2-mcp cannot read yet. This says nothing about trouble codes; a workshop can read them.
 - `CAN ERROR`, `BUS ERROR` or `DATA ERROR` means the adapter and the car could not exchange clean data: make sure the ignition is on and try again. If it keeps happening, unplug the adapter, push it back in fully and reconnect; after that, try another adapter. `STOPPED` means the adapter was interrupted; just try again.
 - If clearing codes ends with an error, read the codes again before you do anything else: they may have been cleared already.
 - `NO DATA` for one reading means the vehicle did not answer that request. Run `read_supported_pids` and request only supported sensors. A missing reading is not a clean result.
@@ -92,7 +93,7 @@ This applies since v0.10.0. It was checked with simulated responses only, not on
 
 ### After a timeout or disconnect
 
-Ask Claude to reconnect (*"Reconnect to the adapter"*). The `reconnect` tool closes the connection, opens it again and initializes the adapter, without restarting anything; nothing is sent to the car. If the adapter was unplugged, plug it back in first; for classic Bluetooth, check that it is still paired; for WiFi, that the computer is still on the adapter's network. If reconnecting fails, restart the MCP server (in Claude Desktop, turn the obd2-mcp extension off and on).
+If the ignition was switched off, turn it on again. Then ask Claude to reconnect (*"Reconnect to the adapter"*). The `reconnect` tool closes the connection, opens it again and initializes the adapter, without restarting anything; nothing is sent to the car. If the adapter was unplugged, plug it back in first; for classic Bluetooth, check that it is still paired; for WiFi, that the computer is still on the adapter's network. If reconnecting fails, unplug the adapter for a few seconds, plug it back in and reconnect again. After that, restart the MCP server (in Claude Desktop, turn the obd2-mcp extension off and on).
 
 ### Report what you found
 
@@ -168,6 +169,7 @@ v0.10.0からの機能ですが、Claude Desktopの拡張機能では使えず�
 
 - `connection_status` で確認できるのはアダプタまでです（`vehicle_communication: not_checked`）。
 - `UNABLE TO CONNECT`・`BUS INIT: ...ERROR` は、多くの場合アダプタが車両と通信できていません。イグニッションがONか、アダプタがOBD-IIポートの奥まで差し込まれているか確認します。古い車でそれでも変わらないときは、次の項目を見てください。
+- **多くの電気自動車と一部の最新の車** は、イグニッションがONでも、通常のOBD-IIの要求に応答しません。最新の車は新しい規格（SAE J1979-2）を使っており、obd2-mcpはまだ読み取れません。故障コードの有無を示すものではないので、整備工場で読み取ってもらってください。
 - `CAN ERROR`・`BUS ERROR`・`DATA ERROR` は、アダプタと車の間でデータを正しくやり取りできなかったことを示します。イグニッションがONになっていることを確認して、もう一度試してください。繰り返すときは、アダプタを抜いて奥まで挿し直し、再接続します。それでも変わらなければ、別のアダプタを試します。`STOPPED` はアダプタの動作が途中で中断されたという意味なので、もう一度試すだけで大丈夫です。
 - コードの消去がエラーで終わったときは、すでに消えている可能性があります。ほかの操作をする前に、もう一度コードを読み取ってください。
 - 個別の読み取りで `NO DATA` になるのは、車両がその要求に応答しなかったためです。`read_supported_pids` で対応センサーを確認し、対応しているものだけを要求します。値がないことは「異常なし」を意味しません。
@@ -188,7 +190,7 @@ v0.10.0からの機能ですが、Claude Desktopの拡張機能では使えず�
 
 ### タイムアウトや切断のあと
 
-Claudeに「アダプタに再接続して」と頼んでください。`reconnect` ツールが接続を閉じて開き直し、アダプタを初期化します。再起動は不要で、車には何も送りません。アダプタを抜いた場合は挿し直してから、クラシックBluetoothはペアリングが残っているか、WiFiはPCがアダプタのネットワークにつながっているかを確認してください。再接続に失敗したら、MCPサーバーを再起動します（Claude Desktopでは拡張機能をオフにしてからオンにします）。
+イグニッションをOFFにした場合は、もう一度ONにします。それからClaudeに「アダプタに再接続して」と頼んでください。`reconnect` ツールが接続を閉じて開き直し、アダプタを初期化します。再起動は不要で、車には何も送りません。アダプタを抜いた場合は挿し直してから、クラシックBluetoothはペアリングが残っているか、WiFiはPCがアダプタのネットワークにつながっているかを確認してください。再接続に失敗したら、アダプタを数秒抜いて挿し直し、もう一度再接続します。それでもだめなら、MCPサーバーを再起動します（Claude Desktopでは拡張機能をオフにしてからオンにします）。
 
 ### 結果を報告する
 

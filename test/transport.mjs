@@ -117,9 +117,10 @@ test("a missing serialport package is still reported clearly", async () => {
 
 /**
  * An adapter behind the real TCP transport, on a fake clock. `replies` lists, in order, what the vehicle requests
- * return and after how many milliseconds; adapter commands are answered at once.
+ * return and after how many milliseconds, and what part of it comes at once; adapter commands are answered at once.
+ * `left` is what the adapter still has to say from an earlier session when a connection opens.
  */
-function slowAdapter(t, replies) {
+function slowAdapter(t, replies, left = "") {
   let clock = 0;
   t.mock.method(performance, "now", () => clock);
   t.mock.timers.enable({ apis: ["setTimeout"] });
@@ -129,13 +130,15 @@ function slowAdapter(t, replies) {
       const reply = text => socket.emit("data", `${text}\r\r>`);
       if (data.startsWith("AT")) queueMicrotask(() => reply(data === "ATZ\r" ? "ELM327 v1.5" : "OK"));
       else {
-        const [text, ms] = replies.shift();
+        const [text, ms, first] = replies.shift();
+        if (first) queueMicrotask(() => socket.emit("data", first));
         setTimeout(() => reply(text), ms);
       }
       return true;
     };
     queueMicrotask(() => {
       socket.emit("connect");
+      if (left) socket.emit("data", left);
       setImmediate(() => pass(250)); // a start first waits for leftovers of an earlier session
     });
     return socket;
@@ -174,6 +177,32 @@ test("the first vehicle request may take as long as a slow protocol search, a la
 test("a first request that is never answered still ends well before an MCP client gives up", async t => {
   const { ask } = slowAdapter(t, [[FOUND, 60000]]);
   assert.match((await ask("0100", 30000)).message, /Timeout waiting for adapter response to "0100" \(30000 ms\)/);
+});
+
+test("an adapter that looks for the car again, as after the ignition was switched off, has not stopped answering", async t => {
+  for (const [first, text] of [["SEARCHING...\r", "UNABLE TO CONNECT"], ["BUS INIT: ", "...ERROR"], ["SEARCHING...BUS INIT: ", "...ERROR"]]) {
+    await t.test(first, async t => {
+      const { ask, pass } = slowAdapter(t, [[RPM, 100], [text, 12000, first], [FOUND, 3000]]);
+      assert.equal((await ask("010C")).value?.length, 2);
+      assert.match((await ask("0105")).message, /^Adapter error for "0105": (?:UNABLE TO CONNECT|BUS INIT: \.\.\.ERROR)$/);
+      assert.equal((await ask("010D")).sent, false, "the other values of the same call do not search again");
+      // The ignition is on again: the next request is answered, without a reconnect.
+      pass(1000);
+      assert.equal((await ask("0100")).value?.length, 4);
+    });
+  }
+  await t.test("not for longer than 20 seconds, and not for one that says nothing", async t => {
+    const { elm, ask, pass } = slowAdapter(t, [[RPM, 100], [FOUND, 60000, "SEARCHING...\r"], [FOUND, 3000], [RPM, 60000]], "SEARCHING...\r");
+    await ask("010C");
+    const late = ask("0105", 8000);
+    for (let i = 0; i < 4; i++) await new Promise(resolve => setImmediate(resolve));
+    pass(12000);
+    assert.match((await late).message, /Timeout waiting for adapter response to "0105" \(20000 ms\)/);
+    // What an earlier search left behind does not hold up the new start.
+    await elm.reconnect();
+    assert.equal((await ask("0100")).value?.length, 4);
+    assert.match((await ask("010C", 8000)).message, /Timeout waiting for adapter response to "010C" \(8000 ms\)/);
+  });
 });
 
 test("the longer limit comes back when the vehicle is lost, but not after no data for an unsupported request", async t => {
