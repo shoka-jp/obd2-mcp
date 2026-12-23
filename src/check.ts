@@ -98,7 +98,8 @@ export async function runCheck(target: CheckTarget, now: () => number = () => Da
     await call("Trouble codes (03, 07)", "read_dtcs", d => {
       const stored = Array.isArray(d.stored_dtcs) ? d.stored_dtcs.length : "unknown";
       const pending = Array.isArray(d.pending_dtcs) ? d.pending_dtcs.length : "unknown";
-      return `OK: ${stored} stored, ${pending} pending, warning light ${d.mil_on === true ? "on" : d.mil_on === false ? "off" : "unknown"}`;
+      const modules = Array.isArray(d.modules) ? `, from ${d.modules.length} control module${d.modules.length === 1 ? "" : "s"}` : "";
+      return `OK: ${stored} stored, ${pending} pending, warning light ${d.mil_on === true ? "on" : d.mil_on === false ? "off" : "unknown"}${modules}`;
     });
     await call("Permanent codes (0A)", "read_permanent_dtcs", d =>
       Array.isArray(d.permanent_dtcs) ? `OK: ${d.permanent_dtcs.length}` : "no answer or not supported"

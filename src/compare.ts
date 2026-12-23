@@ -38,7 +38,7 @@ const ISO_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z$/;
 export const MAX_SAVED_REPORT_CHARS = 200_000;
 
 type Section = { is_error: boolean; data: Record<string, unknown> };
-type Known<T> = { known: true; value: T } | { known: false; reason: string };
+type Known<T> = { known: true; value: T; from?: string } | { known: false; reason: string };
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 
@@ -51,6 +51,14 @@ function section(report: Report, name: string, label: string): Known<Record<stri
   return { known: true, value: sec.data };
 }
 
+/**
+ * The control modules that gave a value, when the car has several. Two reports are compared only if the same ones did:
+ * what a module says that was silent in the other report is neither new nor gone.
+ */
+const sources = (data: Record<string, unknown>, key: string) =>
+  (Array.isArray(data.modules) ? data.modules : []).filter(m => isObject(m) && m[key] !== null && m[key] !== undefined).map(m => String(m.address)).sort().join();
+const OTHER_MODULES_ANSWERED = { status: "unknown" as const, reason: "not the same control modules answered in both reports" };
+
 function codeList(report: Report, key: "stored_dtcs" | "pending_dtcs" | "permanent_dtcs", label: string): Known<string[]> {
   const sec = section(report, key === "permanent_dtcs" ? "read_permanent_dtcs" : "read_dtcs", label);
   if (!sec.known) return sec;
@@ -62,13 +70,13 @@ function codeList(report: Report, key: "stored_dtcs" | "pending_dtcs" | "permane
   }
   const codes = list.filter((c): c is string => typeof c === "string" && CODE.test(c));
   if (codes.length !== list.length) return { known: false, reason: `the ${label} report has malformed ${key}` };
-  return { known: true, value: [...new Set(codes)] };
+  return { known: true, value: [...new Set(codes)], from: sources(sec.value, key) };
 }
 
 function milState(report: Report, label: string): Known<boolean> {
   for (const name of ["read_dtcs", "read_readiness"]) {
     const sec = section(report, name, label);
-    if (sec.known && typeof sec.value.mil_on === "boolean") return { known: true, value: sec.value.mil_on };
+    if (sec.known && typeof sec.value.mil_on === "boolean") return { known: true, value: sec.value.mil_on, from: sources(sec.value, "mil_on") };
   }
   return { known: false, reason: `the ${label} report has no warning light state` };
 }
@@ -147,6 +155,7 @@ const list = (codes: string[]) => codes.join(", ");
 function diffCodes(a: Known<string[]>, b: Known<string[]>) {
   if (!a.known) return { status: "unknown" as const, reason: a.reason };
   if (!b.known) return { status: "unknown" as const, reason: b.reason };
+  if (a.from !== b.from) return OTHER_MODULES_ANSWERED;
   return {
     status: "compared" as const,
     earlier: a.value,
@@ -172,7 +181,7 @@ export function compareReports(earlierInput: CompareInput, laterInput: CompareIn
   const milE = milState(earlier, "earlier");
   const milL = milState(later, "later");
   const warningLight = milE.known && milL.known
-    ? { status: "compared" as const, earlier: milE.value, later: milL.value, changed: milE.value !== milL.value }
+    ? milE.from !== milL.from ? OTHER_MODULES_ANSWERED : { status: "compared" as const, earlier: milE.value, later: milL.value, changed: milE.value !== milL.value }
     : { status: "unknown" as const, reason: !milE.known ? milE.reason : (milL as { reason: string }).reason };
 
   const stored = diffCodes(codeList(earlier, "stored_dtcs", "earlier"), codeList(later, "stored_dtcs", "later"));

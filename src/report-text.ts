@@ -1,3 +1,4 @@
+import { usualRole } from "./modules.js";
 import { PID_BY_NAME } from "./pids.js";
 import { VERSION } from "./version.js";
 import { displayValue, type UnitSystem } from "./units.js";
@@ -52,6 +53,8 @@ const THROTTLE_CODE = /^P0(?:12[0-4]|22[0-9])$/;
 /** The intake air temperature sensor circuit codes (P0110-P0114) add the outside air temperature. */
 const ADDED_INTAKE_TEMP = ["ambient_temp"];
 const INTAKE_TEMP_CODE = /^P011[0-4]$/;
+/** A control module: a CAN address, or the sender byte on the older protocols. */
+const ADDRESS = /^(?:7E[89A-F]|(?:18DAF1)?[0-9A-F]{2})$/;
 const ISO_TIME = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})(?::\d{2}(?:\.\d+)?)?Z$/;
 
 const MONITORS: Record<string, { en: string; ja: string }> = {
@@ -156,11 +159,18 @@ const T = {
     none: "none",
     unavailable: "not available",
     noAnswer: "no answer from the car",
+    notAll: "unknown, because not every control module answered",
+    modules: "What each control module said",
+    role: { engine: "usually the engine", transmission: "usually the transmission" },
+    moduleNames: { mil_on: "light", stored_dtcs: "stored", pending_dtcs: "pending", permanent_dtcs: "permanent" },
+    moduleSilent: "no answer",
     definedBy: { sae: "SAE", manufacturer: "manufacturer-defined", varies: "definition varies" } as Record<string, string>,
     freezeHeading: "Freeze frame (conditions when the code was stored)",
     freezeNone: "No freeze frame stored.",
     freezeUnknown: "Not available: the car did not answer, which does not confirm that no freeze frame is stored.",
     freezeCode: "Code that stored it",
+    freezeNoneIn: (module: string) => `No freeze frame stored in ${module}; this does not cover the other control modules.`,
+    freezeOther: (module: string, code: string) => `- ${module} has a freeze frame for ${code}; its values were not read.`,
     liveHeading: "Live data (read now, one sensor at a time)",
     sensor: "Reading",
     value: "Value",
@@ -183,6 +193,7 @@ const T = {
         ? `- Also asked for, but the car did not answer (many cars do not report it): ${sensors}.`
         : `- Asked for because of ${codes}, but the car did not answer (many cars do not report it): ${sensors}.`,
     readinessHeading: "Readiness monitors",
+    readinessFrom: (module: string, others: string) => `- Read from ${module}.${others ? ` The monitors of ${others} are not shown here.` : ""}`,
     complete: "Complete",
     incomplete: "Incomplete",
     notSupported: "Not supported by this car",
@@ -206,11 +217,18 @@ const T = {
     none: "なし",
     unavailable: "取得できず",
     noAnswer: "車から応答なし",
+    notAll: "不明（応答しなかった制御ユニットがあります）",
+    modules: "制御ユニットごとの応答",
+    role: { engine: "通常はエンジン", transmission: "通常は変速機" },
+    moduleNames: { mil_on: "警告灯", stored_dtcs: "記録", pending_dtcs: "保留中", permanent_dtcs: "消去しても残る" },
+    moduleSilent: "応答なし",
     definedBy: { sae: "SAE定義", manufacturer: "メーカー定義", varies: "定義は車種による" } as Record<string, string>,
     freezeHeading: "フリーズフレーム（コードが記録されたときの状態）",
     freezeNone: "フリーズフレームは記録されていません。",
     freezeUnknown: "取得できず：車から応答がありませんでした。フリーズフレームがないことを示すものではありません。",
     freezeCode: "記録したコード",
+    freezeNoneIn: (module: string) => `${module}には、フリーズフレームは記録されていません（ほかの制御ユニットは含みません）。`,
+    freezeOther: (module: string, code: string) => `- ${module}には ${code} のフリーズフレームがあります。値は読み取っていません。`,
     liveHeading: "ライブデータ（読み取り時点、1項目ずつ順に取得）",
     sensor: "項目",
     value: "値",
@@ -233,6 +251,7 @@ const T = {
         ? `- あわせて要求しましたが、車から応答がありませんでした（多くの車は報告しません）：${sensors}。`
         : `- ${codes} があるため要求しましたが、車から応答がありませんでした（多くの車は報告しません）：${sensors}。`,
     readinessHeading: "レディネスモニター",
+    readinessFrom: (module: string, others: string) => `- ${module}から読み取りました。${others ? `${others}のモニターは、ここには含めていません。` : ""}`,
     complete: "完了",
     incomplete: "未完了",
     notSupported: "この車は非対応",
@@ -287,7 +306,7 @@ export function renderReport(report: Record<string, unknown>, lang: ReportLangua
   const dtcs = section(report, "read_dtcs");
   const info = (data: Record<string, unknown>) => (isObject(data.code_info) ? data.code_info : {});
   const codes = (list: unknown, data: Record<string, unknown>): string => {
-    if (!Array.isArray(list)) return t.noAnswer;
+    if (!Array.isArray(list)) return Array.isArray(data.modules) ? t.notAll : t.noAnswer;
     const valid = list.filter((c): c is string => typeof c === "string" && CODE.test(c));
     if (valid.length !== list.length) return t.unavailable;
     if (valid.length === 0) return t.none;
@@ -308,22 +327,27 @@ export function renderReport(report: Record<string, unknown>, lang: ReportLangua
   if (permanent.ok || permanent.error !== null) {
     lines.push(`- ${t.permanent}${sep}${permanent.ok ? codes(permanent.data.permanent_dtcs, permanent.data) : failure(permanent)}`);
   }
+  const modules = moduleLines(report, lang);
+  if (modules.length > 0) lines.push(`- ${t.modules}${sep.trimEnd()}`, ...modules);
   lines.push("");
 
   // Freeze frame
   lines.push(`## ${t.freezeHeading}`, "");
   const freeze = section(report, "read_freeze_frame");
+  const freezeModule = freeze.ok && typeof freeze.data.module === "string" && ADDRESS.test(freeze.data.module) ? freeze.data.module : null;
   if (!freeze.ok) {
     lines.push(failure(freeze));
   } else if (freeze.data.freeze_frame === null || !isObject(freeze.data.freeze_frame)) {
     const note = typeof freeze.data.note === "string" ? freeze.data.note : "";
-    lines.push(/^No freeze frame stored/.test(note) ? t.freezeNone : t.freezeUnknown);
+    lines.push(!/^No freeze frame stored/.test(note) ? t.freezeUnknown : freezeModule ? t.freezeNoneIn(moduleLabel(freezeModule, lang)) : t.freezeNone);
   } else {
     const frame = freeze.data.freeze_frame;
     const code = typeof frame.dtc === "string" && CODE.test(frame.dtc) ? frame.dtc : t.unavailable;
-    lines.push(`- ${t.freezeCode}${sep}${code}`, "");
+    lines.push(`- ${t.freezeCode}${sep}${code}${notEngine(freezeModule)}`, "");
     lines.push(...table(isObject(frame.conditions) ? frame.conditions : {}, lang, system));
   }
+  const otherFrames = rowsOf(report, "read_freeze_frame", "other_modules").filter(m => typeof m.dtc === "string" && CODE.test(m.dtc));
+  if (otherFrames.length > 0) lines.push("", ...otherFrames.map(m => t.freezeOther(moduleLabel(m.address, lang), String(m.dtc))));
   lines.push("");
 
   // Live data
@@ -341,6 +365,11 @@ export function renderReport(report: Record<string, unknown>, lang: ReportLangua
   if (!readiness.ok) {
     lines.push(failure(readiness));
   } else {
+    const { module } = readiness.data;
+    if (typeof module === "string" && ADDRESS.test(module)) {
+      const others = rowsOf(report, "read_readiness", "modules").filter(m => m.address !== module && m.reports_monitors === true);
+      lines.push(t.readinessFrom(moduleLabel(module, lang), others.map(m => moduleLabel(m.address, lang)).join(lang === "ja" ? "、" : ", ")));
+    }
     const monitors = isObject(readiness.data.readiness_monitors) ? readiness.data.readiness_monitors : {};
     const by = (state: string) => Object.keys(MONITORS).filter(name => monitors[name] === state).map(name => MONITORS[name][lang]);
     const row = (label: string, names: string[]) => `- ${label}${sep}${names.length ? names.join(lang === "ja" ? "、" : ", ") : t.none}`;
@@ -358,6 +387,41 @@ export function renderReport(report: Record<string, unknown>, lang: ReportLangua
   return lines.join("\n");
 }
 
+type ModuleRow = Record<string, unknown> & { address: string };
+
+/** What the control modules said, also when the section failed because one of them could not be read. */
+function rowsOf(report: Record<string, unknown>, name: string, key: string): ModuleRow[] {
+  const raw = isObject(report.sections) ? report.sections[name] : undefined;
+  const rows = isObject(raw) && isObject(raw.data) ? raw.data[key] : undefined;
+  return (Array.isArray(rows) ? rows : []).filter((m): m is ModuleRow => isObject(m) && typeof m.address === "string" && ADDRESS.test(m.address));
+}
+
+function moduleLabel(address: string, lang: ReportLanguage): string {
+  const role = usualRole(address);
+  return !role ? address : lang === "ja" ? `${address}（${T.ja.role[role]}）` : `${address} (${T.en.role[role]})`;
+}
+
+/** Values are those of the engine module, unless another module is named with them. */
+const notEngine = (module: unknown) => (typeof module === "string" && ADDRESS.test(module) && usualRole(module) !== "engine" ? ` (${module})` : "");
+
+/** One line per control module: its warning light state and its codes. */
+function moduleLines(report: Record<string, unknown>, lang: ReportLanguage): string[] {
+  const t = T[lang];
+  const rows = [...rowsOf(report, "read_dtcs", "modules"), ...rowsOf(report, "read_permanent_dtcs", "modules")];
+  const shown = (row: ModuleRow, key: string) => {
+    const said = row[key];
+    if (isObject(row.errors) && key in row.errors) return t.unavailable;
+    if (said === null) return t.moduleSilent;
+    if (typeof said === "boolean") return said ? t.on : t.off;
+    if (!Array.isArray(said) || !said.every(c => typeof c === "string" && CODE.test(c))) return t.unavailable;
+    return said.length ? said.join(lang === "ja" ? "、" : ", ") : t.none;
+  };
+  return [...new Set(rows.map(row => row.address))].map(address => {
+    const said = Object.entries(t.moduleNames).flatMap(([key, name]) => rows.filter(row => row.address === address && key in row).map(row => `${name} ${shown(row, key)}`));
+    return `  - ${moduleLabel(address, lang)}${lang === "ja" ? "：" : ": "}${said.join(lang === "ja" ? "／" : "; ")}`;
+  });
+}
+
 function table(readings: Record<string, unknown>, lang: ReportLanguage, system: UnitSystem): string[] {
   const t = T[lang];
   const rows: string[] = [`| ${t.sensor} | ${t.value} |`, "|---|---|"];
@@ -366,7 +430,7 @@ function table(readings: Record<string, unknown>, lang: ReportLanguage, system: 
     if (!def) continue;
     const label = lang === "ja" ? SENSORS_JA[name] ?? def.desc : def.desc;
     const shown = isObject(entry) && typeof entry.value === "number" && Number.isFinite(entry.value) ? value(entry.value, def.unit, system) : t.failed;
-    rows.push(`| ${label} | ${shown} |`);
+    rows.push(`| ${label} | ${shown}${isObject(entry) ? notEngine(entry.module) : ""} |`);
   }
   return rows.length > 2 ? rows : [t.none];
 }
