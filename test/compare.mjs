@@ -278,3 +278,29 @@ test(`a session keeps the last ${KEPT_REPORTS} reports`, async t => {
   assert.match((await call('compare_diagnostic_reports', { earlier: 1 })).data.error, new RegExp(`Reports kept in this session: 2, .*${KEPT_REPORTS + 1}\\.`));
   assert.equal((await call('compare_diagnostic_reports')).data.earlier.report_number, KEPT_REPORTS);
 });
+
+test('reports of two different cars are recognized by what a car always reports the same way', () => {
+  const facts = { engine_type: 'spark_ignition', obd_standard: { code: 1, name: 'x' }, oxygen_sensors: { pid: '13', present: ['B1S1', 'B1S2'] } };
+  const car = (changes = {}, options = {}) => {
+    const r = report(options);
+    Object.assign(r.sections.read_readiness.data, facts, changes);
+    return r;
+  };
+  const first = (a, b) => compare(a, b).observations[0];
+  assert.match(first(car(), car({ engine_type: 'compression_ignition', obd_standard: { code: 6, name: 'x' } }, { stored: ['P0420'] })), /^The reports do not seem to come from the same car \(different: engine type, OBD standard\)/);
+  assert.match(first(car(), car({ oxygen_sensors: { pid: '1D', present: ['B1S1', 'B1S2', 'B2S1', 'B2S2'] } })), /different: oxygen sensors/);
+  assert.match(first(car(), car({}, { monitors: { egr_system: 'incomplete' } })), /different: supported monitors/);
+  // The same car: a monitor that ran, a value that one report could not read, and older reports without these facts.
+  for (const later of [car({}, { monitors: { catalyst: 'incomplete' } }), car({ obd_standard: null, oxygen_sensors: null }), report()]) {
+    assert.doesNotMatch(first(car(), later), /same car/);
+  }
+  assert.match(first(car({}, { simulated: true }), car({ engine_type: 'compression_ignition' })), /simulated vehicle/);
+});
+
+test('parts that a report does not have are named, and nothing read is not "no change"', () => {
+  const errors = Object.fromEntries(['read_dtcs', 'read_permanent_dtcs', 'read_freeze_frame', 'read_live_data', 'read_readiness'].map(name => [name, 'UNABLE TO CONNECT']));
+  assert.deepEqual(compare(report({ errors }), report({ errors })).observations, ['Not compared, because at least one report does not have it: warning light, stored codes, pending codes, permanent codes, freeze frame, readiness monitors. This is unknown, not unchanged.']);
+  const part = compare(report(), report({ errors: { read_freeze_frame: 'Timed out' } })).observations;
+  assert.match(part[0], /^No change in/);
+  assert.match(part[1], /does not have it: freeze frame\./);
+});
