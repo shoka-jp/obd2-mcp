@@ -533,3 +533,27 @@ test('older cars: a module that is silent about codes has none if it counts none
   assert.match(damaged.codes.data.error, /18 stored_dtcs: Incomplete answer from 18/);
   assert.deepEqual(damaged.codes.data.modules.map(m => m.stored_dtcs), [[], null]);
 });
+
+test('sensors that only another module offers are listed by its name, not as missing', async t => {
+  const engine = { ...says({}), '0100': '4100983B8011', '0120': '412000000001', '0140': '414040000000', '010C': ENGINE['010C'] };
+  const hybrid = { ...says({}), '0100': '410080000001', '0120': '412000000001', '0140': '414000000021', '0160': '416000000001', '0180': '418000000001', '01A0': '41A004000000', '015B': '415BB3', '01A6': '41A6000CD97C', '010C': undefined };
+  const car = carWith({ '7E8': engine, '7EA': hybrid });
+  const call = await session(t, car);
+  const supported = await call('read_supported_pids');
+  assert.deepEqual([supported.isError, supported.complete, supported.module], [false, true, '7E8']);
+  assert.deepEqual(supported.other_module_sensor_names, { hybrid_battery_remaining: '7EA', odometer: '7EA' });
+  for (const name of ['hybrid_battery_remaining', 'odometer']) assert.ok(![...supported.supported_sensor_names, ...supported.not_advertised_sensor_names, ...supported.unknown_sensor_names].includes(name), name);
+  assert.match(supported.other_module_note, /read_live_data reads them, too/);
+  // The engine module ends at 0140; the later lists are asked for because the other module has them.
+  assert.deepEqual(requests(car), ['0100', '0100', '0120', '0140', '0160', '0180', '01A0']);
+  assert.deepEqual(supported.blocks.map(b => b.supported_pids?.length), [11, 1, 1, 0, 0, 0]);
+  assert.deepEqual((await call('read_live_data', { pids: Object.keys(supported.other_module_sensor_names) })).live_data, {
+    hybrid_battery_remaining: { value: 70.2, unit: '%', module: '7EA' }, odometer: { value: 84210.8, unit: 'km', module: '7EA' },
+  });
+  // What both have is the engine's, and a list of the other module that cannot be read leaves its sensors unknown.
+  const [shared, damaged] = [await session(t, carWith({ '7E8': { ...engine, '0140': '414000000020' }, '7EA': hybrid })), await session(t, carWith({ '7E8': engine, '7EA': { ...hybrid, '01A0': '41A004' } }))];
+  assert.deepEqual((await shared('read_supported_pids')).other_module_sensor_names, { odometer: '7EA' });
+  const partly = await damaged('read_supported_pids');
+  assert.match(partly.blocks.at(-1).error, /Invalid support bitmap for 01A0/);
+  assert.deepEqual([partly.complete, partly.other_module_sensor_names, partly.unknown_sensor_names.includes('odometer')], [true, { hybrid_battery_remaining: '7EA' }, true]);
+});

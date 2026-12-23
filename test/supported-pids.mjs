@@ -435,3 +435,68 @@ test('the scale of one car is not used for the next one, with a new connection o
   await client.callTool({ name: 'reconnect', arguments: {} });
   assert.equal(await maf(), 62.5);
 });
+
+// Newer cars can report these values with another PID, whose first byte says which sensors there are.
+const NEWER_LIST = { '0160': '41 60 07 00 00 00' }; // 66, 67 and 68
+const NO_USUAL = Object.fromEntries(['0105', '010F', '0110'].map(command => [command, 'NO DATA']));
+const NEWER = { '0166': '41 66 01 02 80 00 00', '0167': '41 67 03 7B 50', '0168': '41 68 01 3C 00' };
+
+test('coolant, intake air and air flow come from the newer PIDs when the car has no usual ones', async t => {
+  const read = async (answers, pids = ['coolant_temp', 'intake_air_temp', 'maf']) => {
+    const { client, commands } = await session(t, { ...NO_USUAL, ...answers });
+    await client.callTool({ name: 'read_live_data', arguments: { pids: ['rpm'] } });
+    const from = commands.length;
+    const { live_data } = JSON.parse((await client.callTool({ name: 'read_live_data', arguments: { pids } })).content[0].text);
+    return { live: live_data, sent: commands.slice(from) };
+  };
+  const { live, sent } = await read({ ...NEWER_LIST, ...NEWER });
+  assert.deepEqual(live, { coolant_temp: { value: 83, unit: 'degC', pid: '67' }, intake_air_temp: { value: 20, unit: 'degC', pid: '68' }, maf: { value: 20, unit: 'g/s', pid: '66' } });
+  assert.deepEqual(sent, ['0105', '0160', '0167', '010F', '0168', '0110', '0166'], 'the list of these PIDs is asked for once');
+  // The usual PID comes first: such a car gets no other request.
+  assert.deepEqual((await read({ ...NEWER_LIST, ...NEWER, '0105': '41 05 7B' }, ['coolant_temp'])).sent, ['0105']);
+  // Up to six intake air sensors in one answer.
+  assert.equal((await read({ ...NEWER_LIST, '0168': '009\r0: 41 68 09 3C 00 00\r1: 50 00 00 00 00 00 00\r' }, ['intake_air_temp'])).live.intake_air_temp.value, 20);
+  // Without the list, or when the car does not say it has them, they are not asked for.
+  for (const list of ['41 60 00 00 00 01', 'NO DATA', '7F 01 12', '41 60 07']) {
+    const { live, sent } = await read({ '0160': list, ...NEWER });
+    for (const name of Object.keys(live)) assert.match(live[name].error, /^No data/, `${list}: ${name}`);
+    assert.deepEqual(sent, ['0105', '0160', '010F', '0110'], list);
+  }
+  // The list before (0140) says that there is no such list. It is known here, because lambda needs it.
+  for (const before of [LIST_WITHOUT.replace(/1$/, '0'), 'NO DATA']) {
+    assert.deepEqual((await read({ '0140': before, '0144': RAW['0144'], ...NEWER_LIST, ...NEWER }, ['commanded_lambda', 'maf'])).sent, ['0144', '0140', '0110'], before);
+  }
+  assert.equal((await read({ '0140': LIST_WITHOUT, '0144': RAW['0144'], ...NEWER_LIST, ...NEWER }, ['commanded_lambda', 'maf'])).live.maf.value, 20);
+  // Not the usual sensor, no sensor, silence and answers of another size: still no data, not a guess.
+  for (const [pid, name, answers] of [
+    ['0167', 'coolant_temp', ['41 67 02 00 50', '41 67 00 7B 50', 'NO DATA', '41 67 03 7B', 'CAN ERROR']],
+    ['0168', 'intake_air_temp', ['41 68 02 00 50', '41 68 01 3C']],
+    ['0166', 'maf', ['41 66 02 00 00 02 80', '41 66 00 02 80 02 80', '41 66 01 02 80']],
+  ]) for (const answer of answers) assert.match((await read({ ...NEWER_LIST, [pid]: answer }, [name])).live[name].error, /^No data/, answer);
+  // Two air flow sensors probably add up, but that is not certain, so both are named.
+  const two = await read({ ...NEWER_LIST, '0166': '41 66 03 01 90 01 87' }, ['maf', 'rpm']);
+  assert.equal(two.live.maf.error, 'Not shown as one value: this car has two air flow sensors, which show 12.5 and 12.2 g/s (PID 66).');
+  assert(Number.isFinite(two.live.rpm.value));
+});
+
+test('the freeze frame has the coolant temperature of the newer PID, too, and a bad answer to it costs nothing else', async t => {
+  const frame = { '020200': '42 02 00 02 99', '020C00': '42 0C 00 2E E0', ...Object.fromEntries(['04', '05', '06', '07', '0B', '0D'].map(pid => [`02${pid}00`, 'NO DATA'])) };
+  for (const [answer, coolant] of [['42 67 00 01 84 00', 92], ['NO DATA', undefined], ['7F 02 22', undefined], ['42 67 00 01', undefined]]) {
+    const { client } = await session(t, { ...frame, ...NEWER_LIST, '026700': answer });
+    const { conditions } = JSON.parse((await client.callTool({ name: 'read_freeze_frame', arguments: {} })).content[0].text).freeze_frame;
+    assert.deepEqual([conditions.rpm.value, conditions.coolant_temp?.value], [3000, coolant], answer);
+  }
+});
+
+test('a value counts as supported with its newer PID, and as unknown when that is not known', async t => {
+  // 0100 lists 0C and the next range, but neither 05 nor 0F nor 10.
+  const lists = { '0100': '41 00 00 10 00 01', '0120': '41 20 00 00 00 01', '0140': '41 40 00 00 00 01' };
+  const { data } = await (await session(t, { ...lists, ...NEWER_LIST })).read();
+  assert.deepEqual(data.supported_sensor_names, ['coolant_temp', 'rpm', 'intake_air_temp', 'maf']);
+  const { data: partly } = await (await session(t, { ...lists, '0160': 'CAN ERROR' })).read();
+  assert.deepEqual(partly.supported_sensor_names, ['rpm']);
+  for (const name of ['coolant_temp', 'intake_air_temp', 'maf']) assert(partly.unknown_sensor_names.includes(name), name);
+  assert(partly.not_advertised_sensor_names.includes('intake_map'), 'PID 87 is not read');
+  const { data: older } = await (await session(t, { '0100': '41 00 00 10 00 00' })).read();
+  for (const name of ['coolant_temp', 'intake_air_temp', 'maf']) assert(older.not_advertised_sensor_names.includes(name), name);
+});

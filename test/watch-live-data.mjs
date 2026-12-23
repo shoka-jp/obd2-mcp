@@ -154,7 +154,7 @@ test('the search for the vehicle in the first reading is not counted as watching
     const { data, took } = await call({ pids: [pid] });
     assert.deepEqual(data.samples.map(s => s.t), [0, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20], pid);
     assert.equal('stopped_early' in data, false);
-    assert.equal(took, 45250);
+    assert.equal(took, pid === 'maf' ? 45500 : 45250, 'without maf, the car is asked once whether it has the newer PID for it');
   }
 });
 

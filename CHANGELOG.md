@@ -31,6 +31,12 @@
 
   The guides say the same in English, Japanese and Spanish. Tested with simulated adapters only.
 
+- Values that a car offers in another place than usual.
+  - Newer cars can report coolant temperature, intake air temperature and air flow with PID 67, 68 and 66 instead of 05, 0F and 10. These values were "no data". They are now read from there (coolant temperature in the freeze frame, too) if the car does not answer the usual PID and lists the newer one, and `pid` in the result says so. If a car has two air flow sensors, both numbers are given instead of one value: they probably add up, but that is not certain. Intake pressure from PID 87 is not read, because its layout is not certain.
+  - `read_supported_pids` called a sensor "not advertised" when only another control module than the engine's offers it, for example the battery of a hybrid. It is now listed under `other_module_sensor_names` with the address of that module. `read_live_data` could read such a sensor before.
+
+  A car that does not answer one of the three usual PIDs gets one more read-only request (`0160`, its list of the newer ones), once, and again after a pause of 10 seconds. From SAE J1979 as remembered; tested with simulated cars only.
+
 ## [0.10.0] - 2026-12-23
 
 Reads cars that v0.9.0 could not. On cars with CAN (most cars since about 2008), v0.9.0 usually showed an error instead of the trouble codes when there were three or more, and it could fail to connect to older cars with a K-line connection (many Japanese cars from before about 2008), or connect without showing their codes. On cars on which several control modules answer, for example the engine and an automatic transmission, it showed an error; now the codes of all of them are read. The first connection fails less often, more adapters can be used, and Claude is now told to say first when it is reading the simulated car and not yours. New: the diagnostic report reads a few related sensors when certain codes are present; 63 live sensors instead of 38; the region, the maker and the possible model years that the VIN itself gives; the fuel type and the fitted oxygen sensors that the car reports; next steps that fit the error; and, as an experiment, adapters with Bluetooth LE only. Checked with simulated cars and adapters only, not with real ones.

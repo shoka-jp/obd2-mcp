@@ -20,6 +20,12 @@ export interface PidDef {
    * number then stands for that maximum. 0 there, or a car without this PID, means the usual scale.
    */
   max?: { pid: "4F" | "50"; byte: number; times: number };
+  /**
+   * Newer cars can give this value with another PID, which has room for several sensors: the first byte says which of them
+   * there are. `parse` returns the value, or a text when there is more than one, or undefined when the usual sensor is not
+   * among them. (Intake pressure has such a PID, too, 87. It is not read, because its layout is not certain.)
+   */
+  newer?: { pid: string; sizes: number[]; parse: (b: number[]) => number | string | undefined };
 }
 
 /** A value in its unit. `max` is the car's own maximum for it, 0 for the usual scale. */
@@ -41,11 +47,19 @@ const lambda = (b: number[]) => (word(b) * 2) / 65536;
 const MAX_LAMBDA = { pid: "4F", byte: 0, times: 1 } as const;
 const MAX_INTAKE_PRESSURE = { pid: "4F", byte: 3, times: 10 } as const; // kPa
 const MAX_AIR_FLOW = { pid: "50", byte: 0, times: 10 } as const; // g/s
+/** Sensor 1 is the usual one. Another one can sit elsewhere, for example behind the radiator. */
+const firstTemp = (b: number[]) => (b[0] & 0x01 ? temp(b[1]) : undefined);
+const airFlows = (b: number[]) => {
+  const [first, second] = [0, 1].map(i => (b[0] & (1 << i) ? word(b.slice(1 + 2 * i)) / 32 : undefined));
+  // They probably add up, one for each intake of the engine. But that is not certain.
+  if (first !== undefined && second !== undefined) return `this car has two air flow sensors, which show ${first.toFixed(1)} and ${second.toFixed(1)} g/s`;
+  return first;
+};
 const lambdaEnc = (v: number, rest: number[]) => [...wordEnc(Math.min(0xffff, Math.round((v * 65536) / 2))), ...rest];
 
 export const PIDS: PidDef[] = [
   { pid: "04", name: "engine_load", desc: "Calculated engine load", bytes: 1, unit: "%", parse: b => pct(b[0]), encode: pctEnc },
-  { pid: "05", name: "coolant_temp", desc: "Engine coolant temperature", bytes: 1, unit: "degC", parse: b => temp(b[0]), encode: tempEnc },
+  { pid: "05", name: "coolant_temp", desc: "Engine coolant temperature", bytes: 1, unit: "degC", parse: b => temp(b[0]), encode: tempEnc, newer: { pid: "67", sizes: [3], parse: firstTemp } },
   { pid: "06", name: "stft_b1", desc: "Short term fuel trim, bank 1", bytes: 1, unit: "%", parse: b => trim(b[0]), encode: trimEnc },
   { pid: "07", name: "ltft_b1", desc: "Long term fuel trim, bank 1", bytes: 1, unit: "%", parse: b => trim(b[0]), encode: trimEnc },
   { pid: "08", name: "stft_b2", desc: "Short term fuel trim, bank 2", bytes: 1, unit: "%", parse: b => trim(b[0]), encode: trimEnc },
@@ -55,8 +69,8 @@ export const PIDS: PidDef[] = [
   { pid: "0C", name: "rpm", desc: "Engine RPM", bytes: 2, unit: "rpm", parse: b => word(b) / 4, encode: v => wordEnc(Math.round(v * 4)) },
   { pid: "0D", name: "vehicle_speed", desc: "Vehicle speed", bytes: 1, unit: "km/h", parse: b => b[0], encode: v => [Math.round(v)] },
   { pid: "0E", name: "timing_advance", desc: "Timing advance before TDC", bytes: 1, unit: "deg", parse: b => b[0] / 2 - 64, encode: v => [Math.round((v + 64) * 2)] },
-  { pid: "0F", name: "intake_air_temp", desc: "Intake air temperature", bytes: 1, unit: "degC", parse: b => temp(b[0]), encode: tempEnc },
-  { pid: "10", name: "maf", desc: "Mass air flow rate", bytes: 2, unit: "g/s", parse: b => word(b) / 100, encode: v => wordEnc(Math.round(v * 100)), max: MAX_AIR_FLOW },
+  { pid: "0F", name: "intake_air_temp", desc: "Intake air temperature", bytes: 1, unit: "degC", parse: b => temp(b[0]), encode: tempEnc, newer: { pid: "68", sizes: [3, 7], parse: firstTemp } },
+  { pid: "10", name: "maf", desc: "Mass air flow rate", bytes: 2, unit: "g/s", parse: b => word(b) / 100, encode: v => wordEnc(Math.round(v * 100)), max: MAX_AIR_FLOW, newer: { pid: "66", sizes: [5], parse: airFlows } },
   { pid: "11", name: "throttle", desc: "Throttle position", bytes: 1, unit: "%", parse: b => pct(b[0]), encode: pctEnc },
   { pid: "14", name: "o2_b1s1_voltage", desc: "O2 sensor bank 1 sensor 1 voltage", bytes: 2, unit: "V", parse: b => b[0] / 200, encode: v => [Math.round(v * 200), 0xff] },
   { pid: "15", name: "o2_b1s2_voltage", desc: "O2 sensor bank 1 sensor 2 voltage", bytes: 2, unit: "V", parse: b => b[0] / 200, encode: v => [Math.round(v * 200), 0xff] },

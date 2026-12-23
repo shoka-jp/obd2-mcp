@@ -4,7 +4,7 @@ import { Elm327, NoDataError, NotSupportedError } from "./elm327.js";
 import { parseDtcPayload, decodeDtcPair } from "./dtc.js";
 import { codeInfo } from "./dtc-info.js";
 import { PIDS, PID_BY_NAME, DEFAULT_PIDS, FREEZE_PIDS, oxygenLayoutError, resolvePidName, unknownPidMessage } from "./pids.js";
-import { NotShownError, requireBytes, sensorReader } from "./sensors.js";
+import { NotShownError, requireBytes, sensorReader, type Reading } from "./sensors.js";
 import { discoverSupportedPids } from "./supported-pids.js";
 import { allCodes, anyOn, decodeAnswers, moduleName, type ModuleAnswer, type ModuleValue } from "./modules.js";
 import { listSerialPorts } from "./ports.js";
@@ -597,7 +597,7 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
     "read_supported_pids",
     {
       title: "Discover supported live sensors",
-      description: "Discover advertised Mode 01 support for this server's live sensors (Mode 01 support queries 0100 onwards, only as far as the car advertises). Returns supported_sensor_names for a later read_live_data or read_diagnostic_report call, plus not_advertised_sensor_names and unknown_sensor_names (support unknown is not unsupported). Partial failures retain earlier results. Support does not guarantee a reading. If no names are supported, do not pass an empty pids array expecting no reads: it selects the defaults. No VIN request or code clearing.",
+      description: "Discover advertised Mode 01 support for this server's live sensors (Mode 01 support queries 0100 onwards, only as far as the car advertises). Returns supported_sensor_names for a later read_live_data or read_diagnostic_report call, plus not_advertised_sensor_names, unknown_sensor_names (support unknown is not unsupported) and, on some cars, other_module_sensor_names (offered by another control module than the engine's, for example of a hybrid battery; pass them, too). Partial failures retain earlier results. Support does not guarantee a reading. If no names are supported, do not pass an empty pids array expecting no reads: it selects the defaults. No VIN request or code clearing.",
       inputSchema: {},
       annotations: READ_ONLY,
     },
@@ -626,7 +626,7 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
   };
 
   const readLiveData = async ({ pids }: { pids?: string[] }) => {
-    const values: Record<string, { value: number; unit: string; module?: string } | { error: string }> = {};
+    const values: Record<string, Reading | { error: string }> = {};
     const renamed: Record<string, string> = {};
     // Asked at most once per call, and only when a requested sensor depends on it.
     let oxygenLayout: "13" | "1D" | null | undefined;
