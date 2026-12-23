@@ -20,6 +20,9 @@ export class NotSupportedError extends NoDataError {
 
 const FATAL_PATTERNS = ["UNABLE TO CONNECT", "CAN ERROR", "BUS INIT", "BUS ERROR", "BUS BUSY", "FB ERROR", "STOPPED", "DATA ERROR"];
 
+/** Some adapters print their messages without the spaces, as they do with data after ATS0: NODATA. */
+const MESSAGES = ["NO DATA", "RX ERROR", ...FATAL_PATTERNS].map(text => ({ text, spelled: new RegExp(text.replaceAll(" ", " ?"), "gi") }));
+
 /**
  * Status text in front of an answer, on its own line or joined to what follows: the protocol search, and a
  * K-line bus initialization that succeeded ("BUS INIT: OK", "BUS INIT: ...OK"), in slightly different spellings.
@@ -470,7 +473,7 @@ const isFailure = (line: string) => FATAL_PATTERNS.some(p => line.includes(p));
 function clean(raw: string): string[] {
   return raw
     .split(/[\r\n]+/)
-    .map(l => l.trim().replace(STATUS_TEXT, ""))
+    .map(l => MESSAGES.reduce((line, { spelled, text }) => line.replace(spelled, text), l.trim().replace(STATUS_TEXT, "")))
     .filter(l => l.length > 0 && !/^AT/i.test(l));
 }
 

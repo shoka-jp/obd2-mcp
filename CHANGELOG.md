@@ -5,6 +5,7 @@
 ### Fixed
 
 - Adapters that do not say which protocol the car uses (`ATDPN` is not known, or its answer is always `0`): `read_ecu_info` and `read_monitor_tests` now work on cars with CAN, with no further request, and on older cars they say that such a car is not supported. Before, they said that the protocol was not found. A list of trouble codes that is only clear when the protocol is known is read once more with headers; before, it was an error.
+- Adapters that print their own messages without spaces, such as `NODATA`: a value that the car does not have no longer makes the whole freeze frame an error, and messages such as `UNABLETOCONNECT` come with the usual next step.
 
   All of this was checked with simulated cars and adapters only, not with real ones.
 
