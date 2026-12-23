@@ -108,6 +108,13 @@ test('long commands are split into 20-byte packets, in order', async t => {
   await ble.close();
 });
 
+test('NUL bytes are left out', async t => {
+  const ble = transport(t, central([device({ answer: () => '\0OK\r\0\r>' })]));
+  await ble.open();
+  assert.equal(await ble.sendRaw('ATI'), 'OK\r\r');
+  await ble.close();
+});
+
 test('a dropped link fails the request and the same transport can reconnect', async t => {
   let silent = true;
   const adapter = device({ answer: () => (silent ? null : 'OK\r>') });

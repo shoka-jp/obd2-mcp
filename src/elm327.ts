@@ -182,6 +182,8 @@ export class Elm327 {
   /** Send a command and return its cleaned lines; NO DATA and adapter errors throw. */
   private async lines(cmd: string): Promise<string[]> {
     const lines = /^AT/i.test(cmd) ? clean(await this.transport.sendRaw(cmd)) : await this.askVehicle(cmd);
+    // Live data, freeze frames and the VIN have a fixed length, which shows whether something is missing. Lists do not.
+    if (this.transport.nulInLine && /^0(?![12]|902$)/.test(cmd)) throw new Error(`Incomplete response to "${cmd}": a part of the answer may be missing (NUL byte)`);
     if (lines.some(l => l.includes("NO DATA"))) {
       if (lines.some(l => !l.includes("NO DATA"))) throw new Error(`Ambiguous response to "${cmd}": NO DATA mixed with other responses`);
       throw new NoDataError(cmd);

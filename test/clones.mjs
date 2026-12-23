@@ -66,7 +66,7 @@ async function results(adapter) {
   } finally { await client.close(); await server.close(); }
 }
 
-test('echo, line feeds and spaces make no difference, also if the adapter does not know how to turn them off', async t => {
+test('echo, line feeds, spaces and NUL bytes make no difference, also if the adapter does not know how to turn them off', async t => {
   process.env.OBD2MCP_ENABLE_CLEAR = '1';
   t.after(() => { delete process.env.OBD2MCP_ENABLE_CLEAR; });
   const wanted = await results(new Adapter());
@@ -79,5 +79,28 @@ test('echo, line feeds and spaces make no difference, also if the adapter does n
     'ATL0 is not known, and line feeds are on': { unknown: ['ATL0'], L: true },
     'none of the three is known': { unknown: ['ATE0', 'ATL0', 'ATS0'], L: true },
     'the echo of ATE0 and OK are one line': { text: out => out.replace('ATE0\r', 'ATE0') },
+    'a NUL byte in front of every answer': { text: out => `\0${out}` },
+    'a NUL byte behind every line end': { text: out => out.replaceAll('\r', '\r\0') },
   }).map(async ([what, quirk]) => assert.deepEqual(await results(new Adapter(quirk)), wanted, what)));
+});
+
+test('a NUL byte within a line: a value of known length is read, a list is an error, because characters may be missing there', async () => {
+  const adapter = new Adapter();
+  const elm = new Elm327(adapter);
+  await elm.init();
+  const read = async (command, prefix, text) => {
+    adapter.text = text;
+    return elm.obd(command, prefix).catch(err => err.message);
+  };
+  const lost = (at, count) => out => `${out.slice(0, at)}\0${out.slice(at + count)}`;
+  for (let at = 0; at <= '410C1AF8\r\r'.length; at++) assert.deepEqual(await read('010C', '410C', lost(at, 0)), [0x1a, 0xf8], `at ${at}`);
+  assert.match(await read('010C', '410C', lost(4, 1)), /^Unexpected response to "010C"/);
+  assert.equal(Buffer.from((await read('0902', '4902', lost('014\r0:4902'.length, 0))).slice(1)).toString(), '1HGFC2F56GA000042');
+  for (const at of [0, 5, 6]) assert.deepEqual(await read('07', '47', lost(at, 0)), [0], `at ${at}`);
+  for (const at of [1, 2, 3, 4]) assert.match(await read('07', '47', lost(at, 0)), /^Incomplete response to "07"/, `at ${at}`);
+  assert.match(await read('04', '44', lost(1, 0)), /^Incomplete response to "04"/);
+  await assert.rejects(elm.withHeaders(send => { adapter.text = lost(9, 0); return send('090A').finally(() => { adapter.text = out => out; }); }), /^Error: Incomplete response to "090A"/);
+  // Without this, 4A010420 that lost four of its characters is 4A00: no codes.
+  for (let count = 1; count <= 6; count++) for (let at = 0; at + count <= '4A010420'.length; at++) assert.match(String(await read('0A', '4A', lost(at, count))), /response to "0A"/, `${count} at ${at}`);
+  await elm.close();
 });
