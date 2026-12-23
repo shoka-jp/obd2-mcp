@@ -39,6 +39,7 @@ On Linux systems without `udevadm` (some containers, minimal installs and WSL se
 - **Linux:** pairing alone does not create a serial port. Pair and trust the adapter (for example with `bluetoothctl`: `scan on`, `pair <address>`, `trust <address>`), then bind it to a serial device: `sudo rfcomm bind 0 <address>` creates `/dev/rfcomm0`, which `find_adapter` and `list_serial_ports` can then see (`serial:/dev/rfcomm0`). The binding is gone after a restart, so run it again. The `rfcomm` command is part of BlueZ; some distributions ship it in a separate package for deprecated BlueZ tools. `Permission denied` on `/dev/rfcomm0` is the same serial-group issue as for USB below.
 - If pairing asks for a PIN, ELM327 adapters commonly use `1234` or `0000`; the adapter's manual has the right one.
 - After pairing, the operating system may show the adapter as "Paired" but not "Connected". That is normal for a serial-port adapter: the connection is made only while a program has the port open.
+- **Connecting can take about 10 seconds.** Some adapters are reported to lose the first command right after the link is up. When there is no answer, obd2-mcp sends it again, up to three times in all. This was checked with simulated adapters only; it applies to the `main` branch and is not yet in a release.
 
 ### Bluetooth LE adapters (experimental)
 
@@ -128,6 +129,7 @@ Open a [real setup report](https://github.com/shoka-jp/obd2-mcp/issues/new?templ
 - **Linux:** ペアリングだけではシリアルポートは作られません。アダプタをペアリングして信頼済みにし（例: `bluetoothctl` で `scan on`、`pair <アドレス>`、`trust <アドレス>`）、シリアルデバイスに割り当てます。`sudo rfcomm bind 0 <アドレス>` で `/dev/rfcomm0` が作られ、`find_adapter` と `list_serial_ports` から見えるようになります（`serial:/dev/rfcomm0`）。この割り当ては再起動で消えるので、その都度実行してください。`rfcomm` コマンドはBlueZの一部で、ディストリビューションによっては非推奨ツールの別パッケージに入っています。`/dev/rfcomm0` で `Permission denied` になる場合は、下のUSBと同じシリアル用グループの問題です。
 - ペアリングでPINを求められた場合、ELM327アダプタでは `1234` か `0000` がよく使われます。正しい値はアダプタの説明書で確認してください。
 - ペアリング後、OSの表示が「ペアリング済み」のままで「接続済み」にならないことがあります。シリアルポート型のアダプタでは正常で、プログラムがポートを開いている間だけ接続されます。
+- **接続に10秒ほどかかることがあります。** つながった直後の最初のコマンドを取りこぼすアダプタがあると報告されています。応答がなければ、obd2-mcpは同じコマンドを送り直します（合計で最大3回）。模擬のアダプタだけで確認した `main` ブランチの挙動で、まだリリースには入っていません。
 
 ### Bluetooth LEアダプタ（実験的）
 

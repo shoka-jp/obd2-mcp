@@ -309,7 +309,7 @@ for (const disconnectMs of [2300, 8000]) {
     const radio = central([adapter]);
     const [first, second] = [session(t, radio), session(t, radio)];
     const opened = first.init();
-    await pass(200);
+    await pass(500);
     await opened;
     let closed = false;
     void first.close().then(() => { closed = true; });
@@ -319,7 +319,7 @@ for (const disconnectMs of [2300, 8000]) {
     await pass(disconnectMs - 2300);
     assert.equal(closed, disconnectMs > 6000, 'but not without end');
     assert.deepEqual([adapter.link, adapter.calls, radio.calls], [true, ['connect', 'disconnect'], ['start', 'stop']]);
-    await pass(500);
+    await pass(800);
     assert.equal(await reopened, 'ELM327 v2.3');
     assert.equal(await second.at('ATI'), 'ELM327 v2.3');
     const ended = second.close();
@@ -334,7 +334,7 @@ test('an adapter can be used again even if the end of its link is never reported
   const radio = central([adapter]);
   const live = session(t, radio);
   const opened = live.init();
-  await pass(200);
+  await pass(500);
   await opened;
   adapter.disconnectAsync = function () { this.link = false; this.state = 'disconnecting'; return new Promise(() => undefined); };
   const again = live.reconnect();
@@ -446,6 +446,25 @@ test('find_adapter looks for BLE adapters only when asked, and contacts only lik
   assert.deepEqual(result.skipped, [{ connection: 'ble:000000000002', description: 'Unnamed Bluetooth LE device' }]);
   assert.deepEqual(adapter.writer.writes.map(w => w.text), ['ATZ\r'], 'only the identification command is sent');
   assert.equal(adapter.state, 'disconnected');
+});
+
+test('an adapter that loses the first ATZ of every connection is found and can be used', async t => {
+  const pass = clock(t);
+  let count = 0;
+  const answer = command => (command !== 'ATZ' ? 'OK\r\r>' : count++ % 2 ? '\r\rELM327 v2.3\r\r>' : null);
+  const adapter = device({ answer });
+  const radio = central([adapter]);
+  const searched = search(radio);
+  await pass(6000);
+  assert.deepEqual((await searched).found.map(f => f.adapter), ['ELM327 v2.3']);
+  const live = session(t, radio);
+  const started = live.init();
+  await pass(8000);
+  assert.equal(await started, 'ELM327 v2.3');
+  assert.deepEqual(adapter.writer.writes.map(w => w.text.trim()), ['ATZ', 'ATZ', 'ATZ', 'ATZ', 'ATRV', 'ATE0', 'ATL0', 'ATS0', 'ATH0', 'ATSP0']);
+  const ended = live.close();
+  await pass(100);
+  await ended;
 });
 
 test('one part of the search that fails does not hide what the others find', async () => {
