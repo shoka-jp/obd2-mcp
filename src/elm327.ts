@@ -1,4 +1,4 @@
-import type { Transport } from "./transport.js";
+import { DEFAULT_TIMEOUT, type Transport } from "./transport.js";
 
 export class NoDataError extends Error {
   constructor(cmd: string) {
@@ -6,12 +6,43 @@ export class NoDataError extends Error {
   }
 }
 
-const FATAL_PATTERNS = ["UNABLE TO CONNECT", "CAN ERROR", "BUS INIT", "BUS ERROR", "STOPPED", "DATA ERROR"];
+const FATAL_PATTERNS = ["UNABLE TO CONNECT", "CAN ERROR", "BUS INIT", "BUS ERROR", "BUS BUSY", "FB ERROR", "STOPPED", "DATA ERROR"];
+
+/**
+ * Status text in front of an answer, on its own line or joined to what follows: the protocol search, and a
+ * K-line bus initialization that succeeded ("BUS INIT: OK", "BUS INIT: ...OK"), in slightly different spellings.
+ * Without "OK" it does not match, so a failed initialization stays an error.
+ */
+const STATUS_TEXT = /^(?:(?:SEARCHING:?|BUS ?INIT:?[ .]*OK)[ .]*)+/i;
+
+/**
+ * Time limit for a request until the vehicle has answered once. The adapter then tries one protocol after
+ * another, and each slow K-line initialization takes 2 to 3 seconds (ELM327 data sheet, "Bus Initiation").
+ * It stays below the 60 seconds after which MCP clients commonly give up on a tool call.
+ */
+const SEARCH_TIMEOUT = 30000;
+
+/**
+ * For this long after searching in vain, further requests fail at once. Otherwise a tool that reads many values,
+ * or several tools called together, would repeat the whole search for each request.
+ */
+const SEARCH_PAUSE = 1000;
+
+/** Failures further apart than this, in milliseconds, belong to different questions and do not add up. */
+const FAILURE_GAP = 5000;
+
+/** Requests for trouble codes: stored, pending and permanent. */
+const CODE_REQUESTS = ["03", "07", "0A"];
 
 /** ELM327 session: initialization, command hygiene, and OBD response parsing. */
 export class Elm327 {
   private initialized = false;
   private initializing: Promise<string> | null = null;
+  /** Until this is true, a request can include a search through all protocols. */
+  private vehicleAnswered = false;
+  /** Time spent on failed requests and searches in a row since the vehicle last answered, and when the last one ended. */
+  private unanswered = { ms: 0, ended: 0 };
+  private pause: { until: number; text: string } | null = null;
   /** Serializes requests, so a headers-on section (withHeaders) never interleaves with another request. */
   private queue: Promise<unknown> = Promise.resolve();
 
@@ -32,6 +63,9 @@ export class Elm327 {
           if (!response.includes("OK")) throw new Error(`Adapter rejected ${cmd}: ${response.join(" | ")}`);
         }
         this.initialized = true;
+        this.vehicleAnswered = false;
+        this.unanswered.ms = 0;
+        this.pause = null;
         return identity;
       } catch (err) {
         await this.transport.close();
@@ -69,32 +103,69 @@ export class Elm327 {
   async withHeaders<T>(fn: (send: (cmd: string) => Promise<string[]>) => Promise<T>): Promise<T> {
     return this.exclusive(async () => {
       await this.ensureInit();
-      const on = clean(await this.transport.sendRaw("ATH1"));
-      if (!on.includes("OK")) throw new Error(`Adapter rejected ATH1: ${on.join(" | ")}`);
-      try {
-        return await fn(cmd => this.lines(cmd));
-      } finally {
-        let restored = false;
-        try {
-          restored = clean(await this.transport.sendRaw("ATH0")).includes("OK");
-        } catch {
-          restored = false;
-        }
-        if (!restored) await this.close();
-      }
+      return this.headersOn(fn);
     });
+  }
+
+  private async headersOn<T>(fn: (send: (cmd: string) => Promise<string[]>) => Promise<T>): Promise<T> {
+    const on = clean(await this.transport.sendRaw("ATH1"));
+    if (!on.includes("OK")) throw new Error(`Adapter rejected ATH1: ${on.join(" | ")}`);
+    try {
+      return await fn(cmd => this.lines(cmd));
+    } finally {
+      let restored = false;
+      try {
+        restored = clean(await this.transport.sendRaw("ATH0")).includes("OK");
+      } catch {
+        restored = false;
+      }
+      if (!restored) await this.close();
+    }
   }
 
   /** Send a command and return its cleaned lines; NO DATA and adapter errors throw. */
   private async lines(cmd: string): Promise<string[]> {
-    const lines = clean(await this.transport.sendRaw(cmd));
+    const lines = /^AT/i.test(cmd) ? clean(await this.transport.sendRaw(cmd)) : await this.askVehicle(cmd);
     if (lines.some(l => l.includes("NO DATA"))) {
       if (lines.some(l => !l.includes("NO DATA"))) throw new Error(`Ambiguous response to "${cmd}": NO DATA mixed with other responses`);
       throw new NoDataError(cmd);
     }
-    for (const l of lines) {
-      for (const p of FATAL_PATTERNS) {
-        if (l.includes(p)) throw new Error(`Adapter error for "${cmd}": ${l}`);
+    const failure = lines.find(isFailure);
+    if (failure !== undefined) throw new Error(`Adapter error for "${cmd}": ${failure}`);
+    return lines;
+  }
+
+  /**
+   * Send a request to the vehicle and keep track of whether the adapter has found it. One failure costs only its
+   * own value. But once requests without an answer have taken longer than a normal request may take, the adapter
+   * was searching in vain, and the next requests are not sent for a moment.
+   */
+  private async askVehicle(cmd: string): Promise<string[]> {
+    if (this.pause && performance.now() < this.pause.until) {
+      throw new Error(`Adapter error for "${cmd}": ${this.pause.text} (not sent: the adapter has just searched for the vehicle)`);
+    }
+    const sent = performance.now();
+    const raw = await this.transport.sendRaw(cmd, this.vehicleAnswered ? undefined : SEARCH_TIMEOUT);
+    const ms = performance.now() - sent;
+    const lines = clean(raw);
+    const failure = lines.find(isFailure);
+    if (failure === undefined && lines.some(l => /^[0-9A-F:\s]+$/i.test(l))) {
+      this.vehicleAnswered = true;
+      this.unanswered.ms = 0;
+      return lines;
+    }
+    // No answer can simply mean that the vehicle does not support this request. Not so after an adapter error, and
+    // not for 0100 and 0101, which every OBD-II vehicle supports.
+    const lost = failure !== undefined || /^010[01]$/.test(cmd);
+    if (lost || /SEARCHING/i.test(raw) || ms > DEFAULT_TIMEOUT) {
+      this.vehicleAnswered = false;
+      const before = sent - this.unanswered.ended > FAILURE_GAP ? 0 : this.unanswered.ms;
+      this.unanswered = { ms: before + ms, ended: sent + ms };
+      // When that is not certain, this search may still have found the vehicle. The next request will show it, so
+      // for now only the time before this request counts.
+      if ((lost ? this.unanswered.ms : before) > DEFAULT_TIMEOUT) {
+        this.pause = { until: performance.now() + SEARCH_PAUSE, text: failure ?? lines.join(" | ") };
+        this.unanswered.ms = 0;
       }
     }
     return lines;
@@ -138,9 +209,15 @@ export class Elm327 {
       if (hex.length < length || hex.length > length + 12) throw new Error(`Incomplete multi-frame response to "${cmd}"`);
       hex = hex.slice(0, length);
     } else {
+      const prefix = expectPrefix.toUpperCase();
       const responses = lines.filter(l => /^[0-9A-F\s]+$/i.test(l));
-      if (responses.length !== 1) throw new Error(`Ambiguous or invalid response to "${cmd}": ${lines.join(" | ")}`);
-      hex = responses[0].replace(/\s/g, "").toUpperCase();
+      // Text beside the one valid line can be a second answer that arrived damaged, or a sign that a list was cut.
+      // For trouble codes and for clearing them, any text counts. For other requests only text that starts like the
+      // answer does, because an adapter may print harmless remarks.
+      const text = lines.filter(l => !responses.includes(l));
+      const doubtful = cmd === "04" || CODE_REQUESTS.includes(cmd) ? text.length > 0 : text.some(l => compact(l).startsWith(prefix));
+      if (responses.length === 1 && !doubtful) hex = compact(responses[0]);
+      else hex = await this.joinLegacyLines(cmd, prefix, lines);
     }
     if (hex.length % 2 || !hex.startsWith(expectPrefix.toUpperCase())) {
       throw new Error(`Unexpected response to "${cmd}": ${lines.join(" | ") || "(empty)"}`);
@@ -151,6 +228,36 @@ export class Elm327 {
       bytes.push(parseInt(payload.slice(i, i + 2), 16));
     }
     return bytes;
+  }
+
+  /**
+   * The older protocols (J1850, ISO 9141-2, ISO 14230-4) carry at most seven data bytes per line, so a longer
+   * answer takes several full lines. Two control modules answering look much the same, so the lines are joined
+   * only when they are known to come from one module; anything else throws.
+   */
+  private async joinLegacyLines(cmd: string, prefix: string, raw: string[]): Promise<string> {
+    const lines = raw.map(compact);
+    const fullLines = lines.length > 1 && lines.every(l => /^[0-9A-F]{14}$/.test(l) && l.startsWith(prefix));
+    // Mode 09 numbers its lines from 01: a second module's answer or a lost line breaks the numbering.
+    if (fullLines && cmd.startsWith("09") && lines.every((l, i) => parseInt(l.slice(4, 6), 16) === i + 1)) {
+      return prefix + lines.map(l => l.slice(6)).join("");
+    }
+    if (!fullLines || !CODE_REQUESTS.includes(cmd)) throw new Error(`Ambiguous or invalid response to "${cmd}": ${raw.join(" | ")}`);
+    // Trouble codes have no numbering, so read them once more with headers: three header bytes (the third is the
+    // sender), the same seven data bytes, one checksum byte. No data now is a changed answer, not a missing one.
+    const headered = (await this.headersOn(send => send(cmd)).catch(err => {
+      if (err instanceof NoDataError) return [];
+      throw err;
+    })).map(compact);
+    const complete = headered.every(l => l.length === 22);
+    const senders = new Set(headered.map(l => l.slice(4, 6)));
+    if (complete && senders.size > 1) {
+      throw new Error(`Ambiguous response to "${cmd}": ${senders.size} control modules answered (${[...senders].join(", ")}); their codes are not combined`);
+    }
+    if (!complete || headered.map(l => l.slice(6, 20)).join() !== lines.join()) {
+      throw new Error(`Ambiguous response to "${cmd}": a second read with headers did not match (${lines.join(" | ")}, then ${headered.join(" | ") || "no data"})`);
+    }
+    return prefix + lines.map(l => l.slice(prefix.length)).join("");
   }
 
   async close(): Promise<void> {
@@ -172,10 +279,14 @@ export class Elm327 {
   }
 }
 
-/** Split a raw adapter response into trimmed, useful lines (echo and noise removed). */
+const isFailure = (line: string) => FATAL_PATTERNS.some(p => line.includes(p));
+
+/** Split a raw adapter response into trimmed, useful lines (echo, status text and noise removed). */
 function clean(raw: string): string[] {
   return raw
     .split(/[\r\n]+/)
-    .map(l => l.trim())
-    .filter(l => l.length > 0 && l !== "SEARCHING..." && !/^AT/i.test(l));
+    .map(l => l.trim().replace(STATUS_TEXT, ""))
+    .filter(l => l.length > 0 && !/^AT/i.test(l));
 }
+
+const compact = (line: string) => line.replace(/\s/g, "").toUpperCase();

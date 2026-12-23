@@ -9,8 +9,13 @@ const RESTART =
 
 const HINTS: Array<[RegExp, string]> = [
   [
-    /UNABLE TO CONNECT|BUS INIT|BUS ERROR|CAN ERROR|STOPPED|DATA ERROR/i,
-    "The adapter is working but could not talk to the car. Turn the ignition ON (the engine can stay off, or idle outdoors), push the adapter fully into the OBD-II port, wait a few seconds and try again. Some cars and some low-cost adapters do not work together.",
+    /UNABLE TO CONNECT|BUS INIT/i,
+    "The adapter is working but could not talk to the car. Turn the ignition ON (the engine can stay off, or idle outdoors), push the adapter fully into the OBD-II port, wait a few seconds and try again. If that does not help, this adapter and car may not work together; some cars sold in Japan before about 2008 answer only the maker's own tester. Codes may still be stored: a workshop can read them.",
+  ],
+  [/STOPPED/i, "The adapter was interrupted before the car had answered. Just try again."],
+  [
+    /(?:CAN|BUS|DATA|FB|RX) ERROR|BUS BUSY/i,
+    "The adapter and the car could not exchange clean data. Make sure the ignition is ON and try again. If it keeps happening, unplug the adapter, push it back in fully and ask Claude to reconnect; after that, try another adapter.",
   ],
   [/NO DATA/i, "The car did not answer this request. Make sure the ignition is ON. If it still has no data, this car may not support this reading; that does not mean the result is clean."],
   [/Timeout waiting for adapter response|Adapter connection is unusable|adapter connection closed/i, `The adapter stopped answering. Check that it is plugged in and its light is on; for Bluetooth, that it is still paired and close to the computer. ${RESTART}`],
@@ -26,4 +31,15 @@ export function errorHint(message: string): string | undefined {
   // serialport package) are left as they are.
   if (/See docs\/troubleshooting\.md|optional dependency/.test(message)) return undefined;
   return HINTS.find(([pattern]) => pattern.test(message))?.[1];
+}
+
+/**
+ * The next step after a failed request to clear codes, if it may have reached the car: some or all codes may be gone
+ * already, so repeating it is not the next step. Undefined if the car was not reached; then errorHint is right.
+ */
+export function clearingHint(message: string): string | undefined {
+  // An error names the request ("04"), except when the link drops while it is on its way.
+  if (!/"04"|connection closed|ECONNRESET/i.test(message)) return undefined;
+  if (/UNABLE TO CONNECT|BUS INIT|not sent|unusable/i.test(message)) return undefined;
+  return "It is not certain whether the codes were cleared. Read the codes again before you do anything else.";
 }
