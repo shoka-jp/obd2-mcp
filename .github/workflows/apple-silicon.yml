@@ -4,19 +4,16 @@ name: Apple silicon Mac
 # have. Pull requests run them on an Intel Mac instead: from Tuesday to
 # Thursday, GitHub often has no Apple silicon Mac to give (24 runs of ci.yml
 # failed for that from 2026-11-27 to 12-23, UTC, none of the 195 from Friday to
-# Monday). So this runs on Sundays, for new dependencies, for each release (its
-# version stands in package-lock.json too), and by hand. Without a machine, the
-# job is "cancelled" after 15 minutes in the queue and the run counts as failed:
-# start it again later. Merging does not wait for it.
+# Monday). So no pull request starts this. It runs on Sundays and by hand, for
+# example on the branch of an update of serialport: its Mac binary has one part
+# for Intel and one for Apple silicon. Without a machine, the job is "cancelled"
+# after 15 minutes in the queue and the run counts as failed: start it again
+# later.
 
 on:
   schedule:
     - cron: "41 7 * * 0"
   workflow_dispatch:
-  pull_request:
-    # serialport's Mac binary has one part for Intel and one for Apple silicon.
-    paths:
-      - package-lock.json
 
 permissions:
   contents: read
