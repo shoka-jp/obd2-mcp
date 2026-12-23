@@ -78,7 +78,8 @@ export interface ServerDeps {
   units?: UnitSystem;
 }
 
-const MOCK_NOTE = "Mock vehicle data — no real car is connected.";
+/** In every result of the simulated car, for clients that do not pass on the server instructions. */
+const MOCK_NOTE = "Mock vehicle data — no real car is connected. If the user means a real car, tell them and offer to connect first (find_adapter, then use_adapter).";
 
 /**
  * Limits for watch_live_data: a short look at how values change while parked, not a driving logger.
@@ -886,6 +887,7 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
         simulated: session.mock,
         sections,
         notes: [
+          ...(session.mock ? [MOCK_NOTE] : []),
           "Collection times describe this read session. Freeze-frame values were recorded earlier by the vehicle; live values are read sequentially.",
           "Keep null values, section errors and per-sensor errors as unknown or unavailable. A trouble code alone does not identify a failed part.",
         ],

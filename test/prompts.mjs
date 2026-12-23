@@ -7,8 +7,8 @@ import { Elm327 } from '../dist/elm327.js';
 import { MockTransport } from '../dist/mock.js';
 import { buildServer } from '../dist/server.js';
 
-async function withClient(check) {
-  const server = buildServer(new Elm327(new MockTransport()), true);
+async function withClient(check, { mock = true } = {}) {
+  const server = buildServer(new Elm327(new MockTransport()), mock);
   const client = new Client({ name: 'prompts-test', version: '1' });
   const [a, b] = InMemoryTransport.createLinkedPair();
   await Promise.all([server.connect(b), client.connect(a)]);
@@ -31,6 +31,44 @@ test('six guided prompts are listed with titles and optional arguments', async (
       assert.ok(prompt.arguments.some(arg => arg.name === 'language'), `${prompt.name} accepts a reply language`);
     }
   });
+});
+
+test('every prompt that reads a car first asks which one is connected, and offers to connect', async () => {
+  await withClient(async client => {
+    const names = (await client.listPrompts()).prompts.map(p => p.name).filter(name => name !== 'connect_adapter');
+    assert.equal(names.length, 5);
+    for (const name of names) {
+      const body = text(await client.getPrompt({ name, arguments: {} }));
+      const [first, ...others] = body.split('\n').filter(line => /^\d+\. /.test(line));
+      assert.match(first, /^1\. Before the first reading, call connection_status\./, name);
+      assert.match(first, /simulated: true and the user means a real car, say in one sentence that the simulated car is in use, offer to connect first \(find_adapter, then use_adapter\)/, name);
+      assert.match(first, /read the simulated car only if the user wants to practise/, name);
+      assert.ok(others.some(step => /call read_/i.test(step)), `${name} reads after that`);
+      assert.doesNotMatch(body.slice(0, body.indexOf(first)), /read_/, `${name} reads nothing before`);
+    }
+  });
+});
+
+test('the server instructions begin with the connection, so that it survives when a client shortens them', async () => {
+  await withClient(async client => {
+    const start = client.getInstructions().slice(0, 1700);
+    assert.match(start, /By default the server starts with a simulated car\..*say so whenever you use them\. Before the first reading, call connection_status\..*offer to connect first/);
+    assert.match(start, /To connect a real adapter, do not ask the user for a port name/);
+  });
+});
+
+test('results of the simulated car offer to connect, those of a real one do not', async () => {
+  const offer = /no real car is connected\. If the user means a real car, tell them and offer to connect first \(find_adapter, then use_adapter\)/;
+  const read = async (client, name) => JSON.parse((await client.callTool({ name, arguments: {} })).content[0].text);
+  await withClient(async client => {
+    for (const name of ['connection_status', 'read_dtcs', 'read_live_data']) assert.match((await read(client, name)).note, offer, name);
+    const report = await read(client, 'read_diagnostic_report');
+    assert.match(report.notes[0], offer);
+    assert.equal(JSON.stringify(report).match(/offer to connect/g).length, 1, 'the report says it once');
+  });
+  await withClient(async client => {
+    for (const name of ['connection_status', 'read_dtcs', 'read_diagnostic_report']) assert.doesNotMatch(JSON.stringify(await read(client, name)), /offer to connect|simulated":true/, name);
+  }, { mock: false });
 });
 
 test('check_engine_light uses the report, keeps evidence separate and never clears codes', async () => {

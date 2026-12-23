@@ -1,6 +1,7 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { completable } from "@modelcontextprotocol/sdk/server/completable.js";
+import { CONNECT_FIRST } from "./instructions.js";
 
 /**
  * Guided prompts for people who do not know which tool to call. Clients show
@@ -31,6 +32,9 @@ function compose(steps: string[], language: string | undefined, extra: string[] 
   return [...lines, "", reply].join("\n");
 }
 
+/** For the prompts that read a car: which car is connected comes before every other step. */
+const readCar: typeof compose = (steps, language, extra) => compose([CONNECT_FIRST, ...steps], language, extra);
+
 function reported(symptoms: string | undefined): string {
   const text = symptoms?.trim();
   return text
@@ -55,7 +59,7 @@ export function registerPrompts(server: McpServer): void {
           "",
           reported(symptoms),
           "",
-          compose(
+          readCar(
             [
               "Call read_diagnostic_report with no arguments.",
               "For each stored or pending code, explain in plain words what the system monitors and what commonly sets it, without naming a single cause as certain.",
@@ -87,7 +91,7 @@ export function registerPrompts(server: McpServer): void {
           "",
           reported(symptoms),
           "",
-          compose(
+          readCar(
             [
               "Call read_diagnostic_report with no arguments, then format_diagnostic_report (language ja if the reply is in Japanese, otherwise en) and give its text to the user unchanged as the report to hand over.",
               "Then add a short covering note with these sections: collection time and data source; driver-reported symptoms (quoted, marked as reported); stored, pending and permanent codes with MIL state; freeze frame; live readings; readiness monitors; values that were unavailable, unknown or failed, with the error text; questions for the workshop.",
@@ -150,7 +154,7 @@ export function registerPrompts(server: McpServer): void {
             ? `What the listing or seller says (their words, not verified by the vehicle):\n"""\n${notes.trim()}\n"""`
             : "I have not shared what the seller says. Ask only if it would change what to check.",
           "",
-          compose(
+          readCar(
             [
               "Before reading anything, confirm that the seller has agreed to the scan and that the car is parked with the ignition on (engine idling outdoors is fine). Readings are only taken while parked.",
               "Call read_diagnostic_report with no arguments. It includes permanent codes (read_permanent_dtcs).",
@@ -190,7 +194,7 @@ export function registerPrompts(server: McpServer): void {
             ? `About the car (the user's words, not verified by the vehicle):\n"""\n${vehicle.trim()}\n"""`
             : "I have not said the model year, fuel or region. Ask only if the answer would change, for example when one or two monitors are incomplete.",
           "",
-          compose(
+          readCar(
             [
               "Confirm the car is parked with the ignition on (engine idling outdoors is fine). Readings are only taken while parked.",
               "Call read_dtcs, read_readiness and read_permanent_dtcs. Then call read_supported_pids and, if it lists warmups_since_clear and distance_since_clear, read them with read_live_data: they show how long ago codes were last cleared (by a scan tool, a battery disconnect or a repair).",
@@ -231,7 +235,7 @@ export function registerPrompts(server: McpServer): void {
             ? `About the repair (the user's words, not verified by the vehicle):\n"""\n${repair.trim()}\n"""`
             : "I have not said what was repaired. Ask which code or problem the repair was for, because the answer depends on it.",
           "",
-          compose(
+          readCar(
             [
               "Confirm the car is parked with the ignition on (engine idling outdoors is fine). Readings are only taken while parked.",
               "Call read_diagnostic_report with no arguments; it includes permanent codes (read_permanent_dtcs). Call read_supported_pids and, if it lists warmups_since_clear and distance_since_clear, read them with read_live_data: they show how much driving has happened since codes were cleared, which a workshop usually does after a repair.",
