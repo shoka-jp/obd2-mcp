@@ -157,6 +157,8 @@ In short, for the `read_diagnostic_report` entries that follow: with the default
 
 - The form for reports from real setups has a choice for Bluetooth LE-only adapters, and mentions `--ble` next to `--wifi` for `obd2-mcp --check`.
 
+- README, adapter guide, used-car guide and troubleshooting (English and Japanese, and the Spanish guides where they would be wrong), after reading them as three first-time readers: what works with the Claude Desktop extension (a Bluetooth LE-only adapter does not, and a WiFi adapter needs a second internet connection, because Claude works online), what to do at home and what at the car (a Bluetooth adapter can be paired only when it is plugged into the car), and a step "connect before you read" for a used-car viewing, without which the simulated car is read. The README says near the top that nothing has been confirmed on a real car yet, and its Resources table shows all rows again.
+
 - `docs/troubleshooting.md` (English and Japanese) explains what to expect on cars from before about 2008: a longer first reading, what can be read, and that some of these cars do not answer generic OBD-II requests at all. The short Spanish guide is unchanged.
 
 - Spanish index (`docs/README.es.md`): a short paragraph now points to [Choosing an OBD-II MCP server](docs/alternatives.md), saying that the page exists in English and Japanese only, where obd2-mcp fits and where another project may suit better, and that its notes on other projects come from their own READMEs and descriptions and were not run by this project. The page itself is not translated. Documentation only; the Spanish has not been reviewed by a native speaker.
