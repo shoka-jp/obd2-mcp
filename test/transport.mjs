@@ -97,7 +97,7 @@ test("a missing serialport package is still reported clearly", async () => {
 
 /**
  * An adapter behind the real TCP transport, on a fake clock. `replies` lists, in order, what the vehicle requests
- * return and after how many milliseconds; adapter commands are answered with OK at once.
+ * return and after how many milliseconds; adapter commands are answered at once.
  */
 function slowAdapter(t, replies) {
   let clock = 0;
@@ -107,14 +107,17 @@ function slowAdapter(t, replies) {
     const socket = silentSocket();
     socket.write = data => {
       const reply = text => socket.emit("data", `${text}\r\r>`);
-      if (data.startsWith("AT")) queueMicrotask(() => reply("OK"));
+      if (data.startsWith("AT")) queueMicrotask(() => reply(data === "ATZ\r" ? "ELM327 v1.5" : "OK"));
       else {
         const [text, ms] = replies.shift();
         setTimeout(() => reply(text), ms);
       }
       return true;
     };
-    queueMicrotask(() => socket.emit("connect"));
+    queueMicrotask(() => {
+      socket.emit("connect");
+      setImmediate(() => pass(250)); // a start first waits for leftovers of an earlier session
+    });
     return socket;
   });
   const elm = new Elm327(new TcpTransport("192.168.0.10", 35000));
@@ -127,7 +130,7 @@ function slowAdapter(t, replies) {
     const left = replies.length;
     const prefix = (parseInt(cmd.slice(0, 2), 16) + 0x40).toString(16).toUpperCase() + cmd.slice(2);
     const outcome = elm.obd(cmd, prefix).then(value => ({ value }), error => ({ error, message: error.message }));
-    await new Promise(resolve => setImmediate(resolve));
+    for (let i = 0; i < 2; i++) await new Promise(resolve => setImmediate(resolve));
     const sent = replies.length < left;
     if (sent) pass(wait);
     return { ...(await outcome), sent };

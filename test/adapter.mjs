@@ -6,7 +6,7 @@ import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { Elm327 } from '../dist/elm327.js';
 import { MockTransport } from '../dist/mock.js';
 import { buildServer } from '../dist/server.js';
-import { adapterCandidates, findAdapters } from '../dist/discover.js';
+import { adapterCandidates, findAdapters, NOT_CHECKED } from '../dist/discover.js';
 
 /** A local TCP "WiFi adapter" that answers like an ELM327, using the mock vehicle's responses. */
 async function fakeWifiAdapter(t) {
@@ -110,6 +110,15 @@ test('find_adapter explains next steps when no port looks like an adapter', asyn
   assert(!response.isError);
   assert.match(data.next_step, /pair the Bluetooth adapter/);
   assert.match(data.next_step, /Bluetooth LE-only adapter .* include_ble true \(experimental/);
+});
+
+test('find_adapter says what to do about ports the search had no time for', async t => {
+  let skipped = [];
+  const silent = { connection: 'serial:COM5', description: null, reason: 'test', status: 'no_answer' };
+  const { call } = await session(t, { findAdapters: async () => ({ found: [], checked: [silent], skipped }) });
+  assert.doesNotMatch((await call('find_adapter')).data.next_step, /ran out of time/);
+  skipped = [{ connection: 'serial:COM8', description: `COM8 ${NOT_CHECKED}` }];
+  assert.match((await call('find_adapter')).data.next_step, /^No adapter answered\..*ran out of time: an entry marked not checked in skipped may be the adapter, so ask the user, then try it with use_adapter\.$/);
 });
 
 const port =(path, extra = {}) => ({ connection: `serial:${path}`, path, description: null, manufacturer: null, vendor_id: null, product_id: null, usb_serial_chip: null, ...extra });

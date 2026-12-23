@@ -28,6 +28,12 @@ const SEARCH_TIMEOUT = 30000;
  */
 const SEARCH_PAUSE = 1000;
 
+/**
+ * For this long after the adapter could not be started, requests fail at once with the same error: one attempt can
+ * take 10 s and more. reconnect() and a new connection are not held back.
+ */
+const START_PAUSE = 1000;
+
 /** Failures further apart than this, in milliseconds, belong to different questions and do not add up. */
 const FAILURE_GAP = 5000;
 
@@ -43,6 +49,7 @@ export class Elm327 {
   /** Time spent on failed requests and searches in a row since the vehicle last answered, and when the last one ended. */
   private unanswered = { ms: 0, ended: 0 };
   private pause: { until: number; text: string } | null = null;
+  private failedStart: { until: number; error: unknown } | null = null;
   /** Serializes requests, so a headers-on section (withHeaders) never interleaves with another request. */
   private queue: Promise<unknown> = Promise.resolve();
 
@@ -66,9 +73,11 @@ export class Elm327 {
         this.vehicleAnswered = false;
         this.unanswered.ms = 0;
         this.pause = null;
+        this.failedStart = null;
         return identity;
       } catch (err) {
         await this.transport.close();
+        this.failedStart = { until: performance.now() + START_PAUSE, error: err };
         throw err;
       }
     })();
@@ -76,7 +85,9 @@ export class Elm327 {
   }
 
   private async ensureInit(): Promise<void> {
-    if (!this.initialized) await this.init();
+    if (this.initialized) return;
+    if (this.failedStart && performance.now() < this.failedStart.until) throw this.failedStart.error;
+    await this.init();
   }
 
   private exclusive<T>(fn: () => Promise<T>): Promise<T> {

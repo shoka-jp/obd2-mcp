@@ -95,6 +95,14 @@ In short, for the `read_diagnostic_report` entries that follow: with the default
 
 ### Fixed
 
+- The first connection to an adapter fails less often, and an adapter that cannot be reached no longer costs minutes:
+  - Some Bluetooth adapters are reported to lose the first command right after the link is up. When there is no answer, the identification command `ATZ` is now sent again on the same connection: up to three times in all, or twice when `find_adapter` checks a port. An adapter that loses one command now connects after about 7 seconds; before, connecting failed after 12 seconds and `find_adapter` reported `no_answer`. When nobody answers, both take as long as before (12 seconds, or 4 for a check). No other command is ever repeated.
+  - What an adapter still had to say from an earlier session is no longer taken for the answer to a new command. That ended in `Adapter rejected ATE0`, or in `not_elm327` from `find_adapter`. For this, every connection now begins with a pause of a quarter of a second, and `ATZ` is followed by a question for the adapter's voltage (`ATRV`), whose answer cannot be mistaken for a late answer to `ATZ`. An adapter whose answer to `ATZ` holds no name that is recognized still connects, but only after 12 seconds.
+  - When an adapter could not be reached, requests in the next second return the same error without trying again. Before, every value tried again: with a WiFi adapter out of range, a diagnostic report took 140 seconds (14 attempts) and `obd2-mcp --check` 80 seconds (8 attempts). Both now take 10 seconds. `reconnect` and `use_adapter` still try at once.
+  - `find_adapter` starts no further serial port after 30 seconds. MCP clients commonly give up after 60 seconds and then show no result at all, and five silent USB ports took longer than that. Ports it did not get to are listed under `skipped` as "not checked", and `next_step` says what to do about them.
+
+  Nothing new is sent to the car. `docs/troubleshooting.md` mentions the longer connecting time and the unchecked ports in English and Japanese; the short Spanish guide is unchanged. Checked with simulated adapters only, not with a real one.
+
 - Cars with one of the older K-line protocols (ISO 9141-2 and ISO 14230-4/KWP2000, used by many Japanese cars from before about 2008) could fail to connect, or connect without showing their codes:
   - The first request after connecting may now take up to 30 seconds instead of 8. The adapter then tries one protocol after another, and each slow K-line initialization alone takes 2 to 3 seconds; when the time ran out, reconnecting started the search from the beginning. Requests after the car's first answer keep the 8-second limit.
   - `BUS INIT: OK` and `BUS INIT: ...OK` are recognised as the success messages they are, also when an adapter spells them slightly differently or joins them, or `SEARCHING...`, to the text that follows. `BUS INIT: ...ERROR` is still an error with the same next step.

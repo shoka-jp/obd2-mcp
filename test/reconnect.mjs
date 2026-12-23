@@ -101,6 +101,72 @@ test('a failed reconnect reports the error with a next step', async t => {
   assert.match(data.hint, /adapter's own WiFi network/);
 });
 
+/** An adapter that is out of reach at first: an attempt to connect then takes 10 seconds of a fake clock, and giving it up 2 more. */
+function distantAdapter(t) {
+  const mock = new MockTransport('catalyst');
+  const adapter = { clock: 0, opens: 0, inReach: false };
+  let givingUp = 0;
+  t.mock.method(performance, 'now', () => adapter.clock);
+  adapter.transport = {
+    describe: () => 'tcp:192.168.0.10:35000',
+    open: async () => {
+      adapter.opens++;
+      if (adapter.inReach) return;
+      adapter.clock += 10000;
+      givingUp = 2000;
+      throw new Error('Timed out after 10000 ms connecting to the adapter at tcp:192.168.0.10:35000.');
+    },
+    close: async () => {
+      adapter.clock += givingUp;
+      givingUp = 0;
+    },
+    sendRaw: c => mock.sendRaw(c),
+  };
+  return adapter;
+}
+
+test('an adapter that cannot be reached is tried once for a whole report, and again a second later', async t => {
+  const adapter = distantAdapter(t);
+  const call = await session(t, new Elm327(adapter.transport));
+  const live = (await call('read_live_data')).data.live_data;
+  assert.ok(Object.keys(live).length > 5);
+  for (const [sensor, value] of Object.entries(live)) assert.match(value.error, /^Timed out after 10000 ms connecting/, sensor);
+  assert.equal(adapter.opens, 1);
+  adapter.clock += 1000;
+  const { read_live_data, ...sections } = (await call('read_diagnostic_report')).data.sections;
+  for (const [name, { is_error, data }] of Object.entries(sections)) {
+    assert.equal(is_error, true, name);
+    assert.match(data.error, /^Timed out after 10000 ms connecting/, name);
+    assert.match(data.hint, /adapter's own WiFi network/, name);
+  }
+  assert.equal(adapter.opens, 2);
+  adapter.inReach = true;
+  adapter.clock += 999;
+  assert.equal((await call('read_dtcs')).result.isError, true);
+  adapter.clock += 1;
+  assert.deepEqual((await call('read_dtcs')).data.stored_dtcs, ['P0420']);
+  assert.equal(adapter.opens, 3);
+});
+
+test('after a failed start, reconnect and use_adapter still try at once', async t => {
+  const adapter = distantAdapter(t);
+  const elm = new Elm327(adapter.transport);
+  const call = await session(t, elm, { connect: () => ({ transport: adapter.transport, mock: false }) });
+  await call('read_dtcs');
+  await call('reconnect');
+  assert.equal(adapter.opens, 2);
+  assert.match((await call('read_dtcs')).data.error, /^Timed out/);
+  assert.equal(adapter.opens, 2, 'a failed reconnect counts as well');
+  adapter.inReach = true;
+  assert.equal((await call('reconnect')).data.reconnected, true);
+  await elm.close();
+  assert.deepEqual((await call('read_dtcs')).data.stored_dtcs, ['P0420'], 'the start that worked ends the wait');
+  adapter.inReach = false;
+  await call('reconnect');
+  adapter.inReach = true;
+  assert.equal((await call('use_adapter', { connection: 'tcp:192.168.0.10:35000' })).data.connected, true);
+});
+
 test('switching to the same adapter again closes the current connection first', async t => {
   const events = [];
   const make = name => {
