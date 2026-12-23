@@ -184,14 +184,27 @@ export class SerialTransport extends StreamTransport {
     }
     const gen = this.beginOpen();
     await new Promise<void>((resolve, reject) => {
-      const p = new SerialPort({ path: this.path, baudRate: this.baudRate }, (err: Error | null) =>
-        err ? reject(serialOpenError(this.path, err)) : resolve()
-      );
+      let portRef: { write(d: string): void; close(cb: (e?: Error | null) => void): void } | null = null;
+      let opened = false;
+      let shouldClose = false;
+      const p = new SerialPort({ path: this.path, baudRate: this.baudRate }, (err: Error | null) => {
+        if (err) return reject(serialOpenError(this.path, err));
+        if (this.generation !== gen) {
+          shouldClose = true;
+          portRef?.close(() => undefined);
+          return reject(new Error("Serial adapter connection closed"));
+        }
+        opened = true;
+        if (portRef) this.port = portRef;
+        resolve();
+      });
+      portRef = p;
       p.setEncoding("ascii");
       p.on("data", (d: unknown) => this.onData(String(d), gen));
       p.on("error", (err: Error) => this.fail(err, gen));
       p.on("close", () => this.fail(new Error("Serial adapter connection closed"), gen));
-      this.port = p;
+      if (shouldClose) p.close(() => undefined);
+      else if (opened && this.generation === gen) this.port = p;
     });
   }
   protected write(data: string): void {
@@ -200,9 +213,10 @@ export class SerialTransport extends StreamTransport {
   close(): Promise<void> {
     this.endConnection();
     return new Promise(resolve => {
-      if (!this.port) return resolve();
-      this.port.close(() => resolve());
+      const port = this.port;
       this.port = null;
+      if (!port) return resolve();
+      port.close(() => resolve());
     });
   }
 }

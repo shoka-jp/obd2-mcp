@@ -14,7 +14,7 @@ The package check starts from a temporary source copy without `dist`, runs `npm 
 
 `prepack` builds the JavaScript for both `npm pack` and `npm publish`. English/Japanese READMEs, demo guides, the example client, and the contribution guide are included. `npm fund` can discover the maintainer's GitHub Sponsors link from package metadata.
 
-CI checks Node.js 22 and 24 on Linux. These checks use simulated vehicle data, skip dependency install scripts, and do not validate serial adapters, Bluetooth pairing, or real vehicles.
+CI checks Node.js 22 and 24 on Linux, and Node.js 22 on Windows and on an Intel Mac. GitHub often has no Apple silicon Mac to give, so the `Apple silicon Mac` workflow tests there on Sundays, when `package-lock.json` changes, and when you start it by hand. These checks use simulated vehicle data, skip dependency install scripts, and do not validate serial adapters, Bluetooth pairing, or real vehicles.
 
 ## GitHub release / GitHubでのリリース
 
@@ -27,7 +27,7 @@ Both files are available as workflow artifacts for manual testing.
 
 To release:
 
-1. Merge a reviewed commit to `main` whose `package.json` version, `CHANGELOG.md` entry and README release URLs all name the new version, and whose CI and `Release packages` checks passed.
+1. Merge a reviewed commit to `main` whose `package.json` version, `CHANGELOG.md` entry and README release URLs all name the new version, and whose CI and `Release packages` checks passed. Before the merge, read the result of `Apple silicon Mac` too: it starts by itself in this pull request, because the version also stands in `package-lock.json`. If its job was cancelled after 15 minutes in the queue (the run then counts as failed), GitHub had no machine to give: start it again later with **Re-run jobs**. From Saturday to Monday there was always one so far.
 2. Create a GitHub release with a new tag `v<version>` on that commit and publish it right away: until it is published, the README install links point to files that do not exist yet. The external job of the `Links` workflow reports them; if publishing has to wait, point the links back to the previous release.
 3. The workflow attaches `obd2-mcp-<version>.tgz`, `obd2-mcp-<version>.mcpb` and `SHA256SUMS`. It refuses to attach anything if the file versions do not match the tag.
 4. After the packages are attached, the workflow lists the release's `.mcpb` in the [official MCP Registry](https://registry.modelcontextprotocol.io) as `io.github.shoka-jp/obd2-mcp`. It fills in `server.json` with the version, download URL and SHA-256, and signs in with GitHub OIDC, so no secret is needed. To list an already published release, run the `Release packages` workflow manually with `registry_tag` set (for example `v0.6.0`). The repository's `server.json` describes the latest release.
@@ -74,7 +74,7 @@ Sources: [npm trusted publishers](https://docs.npmjs.com/trusted-publishers), [n
 
 `npm pack` と `npm publish` の前に自動ビルドし、英日README・デモ資料・サンプル・貢献ガイドを同梱します。npmの支援情報にはGitHub Sponsorsを設定しています。
 
-CIの対象はLinux上のNode.js 22/24です。モックを使った検証で、実車やシリアル接続の互換性を保証するものではありません。実際のnpm公開には権限を持つアカウントが必要です。公開後に取得・動作を確認してから、npm経由の導入案内やディレクトリ掲載を進めてください。
+CIの対象は、Linux上のNode.js 22/24と、WindowsとIntelのMac上のNode.js 22です。AppleシリコンのMacはGitHubに空きがないことが多いため、`Apple silicon Mac` ワークフローで、毎週日曜日と `package-lock.json` を変えたとき、手動で動かしたときに確かめます。リリース用のPRでは、バージョンが `package-lock.json` にも書かれているため自動で動くので、マージの前に結果を確認してください。15分待ってジョブが取り消されたとき（実行全体は失敗と表示されます）は、空きがなかったという意味なので、時間をおいて **Re-run jobs** で動かし直します（これまで、土曜から月曜は毎回空きがありました）。どれもモックを使った検証で、実車やシリアル接続の互換性を保証するものではありません。実際のnpm公開には権限を持つアカウントが必要です。公開後に取得・動作を確認してから、npm経由の導入案内やディレクトリ掲載を進めてください。
 
 ### npmレジストリへの公開
 
