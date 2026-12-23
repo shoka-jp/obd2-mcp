@@ -89,6 +89,39 @@ test('report selects requested live sensors and keeps unknown names visible', as
   } finally { await client.close(); await server.close(); }
 });
 
+test('the report description names every code group that adds sensors, and the result says what one reading cannot show', async () => {
+  // [a code of the group, its name in the description, its caution in the result]
+  for (const [code, name, caution] of [
+    ['P0442', /evaporative system/, /does not confirm or rule out a leak/],
+    ['P0301', /misfire/, /do not show which cylinder misfires, and only engines with two cylinder banks report bank 2/],
+    ['P0171', /lean or rich mixture/, /comparison does not identify the cause.* a value near 1 does not rule out a problem/],
+    ['P0174', /lean or rich mixture/, /comparison does not identify the cause/],
+    ['P0420', /catalyst efficiency/, /does not show whether the catalyst is good or bad.* The exhaust system is very hot: do not touch it/],
+    ['P0430', /catalyst efficiency/, /does not show whether the catalyst is good or bad.* The exhaust system is very hot: do not touch it/],
+    ['P0128', /coolant warm-up or thermostat/, /expected shortly after a cold start, and one reading does not show whether the thermostat is faulty/],
+    ['P0102', /mass air flow sensor/, /does not show whether the air flow sensor is faulty/],
+    ['P0131', /oxygen sensor/, /does not show whether the sensor is faulty, a heater circuit code \(P0135\) cannot be judged from the voltage/],
+    ['P0137', /oxygen sensor/, /does not show whether the sensor is faulty, and a heater circuit code \(P0141\) cannot be judged from the voltage/],
+    ['P0151', /oxygen sensor/, /does not show whether the sensor is faulty, a heater circuit code \(P0155\) cannot be judged from the voltage/],
+    ['P0157', /oxygen sensor/, /does not show whether the sensor is faulty, a heater circuit code \(P0161\) cannot be judged from the voltage/],
+    ['P0401', /exhaust gas recirculation \(EGR\)/, /does not show whether the EGR valve is faulty/],
+    ['P0087', /fuel pressure/, /does not show whether the pump, the regulator or the pressure sensor is faulty\. Fuel lines stay under pressure: do not loosen them/],
+    ['P0121', /throttle or accelerator pedal position/, /does not show whether a sensor, the wiring or the throttle body is faulty\. Do not operate the pedal to check while the car is moving/],
+    ['P0113', /intake air temperature/, /does not show whether the intake air temperature sensor or its wiring is faulty/],
+  ]) {
+    const { client, server } = await session({ '03': `43 01 ${code.slice(1, 3)} ${code.slice(3)}\r`, '07': '47 00\r', '0A': '4A 00\r' });
+    try {
+      const { description } = (await client.listTools()).tools.find(tool => tool.name === 'read_diagnostic_report');
+      assert.match(description, name, code);
+      const response = await client.callTool({ name: 'read_diagnostic_report', arguments: {} });
+      const { added_for_codes: added } = JSON.parse(response.content[0].text).sections.read_live_data.data;
+      assert.deepEqual(added.codes, [code]);
+      assert.ok(added.sensors.length + added.not_answered.length > 0, code);
+      assert.match(added.note, caution, code);
+    } finally { await client.close(); await server.close(); }
+  }
+});
+
 test('omitted and empty live sensor selections use the same defaults', async () => {
   const { client, server } = await session();
   try {

@@ -57,6 +57,39 @@ test('the server instructions begin with the connection, so that it survives whe
   });
 });
 
+// Every conversation carries these texts, and a client may cut each of them after about 2 KB.
+const SHORT = 2000;
+
+test('no tool description is longer than 2,000 characters', async () => {
+  await withClient(async client => {
+    for (const { name, description } of (await client.listTools()).tools) {
+      assert.ok(Buffer.byteLength(description) <= SHORT, `${name}: ${description.length} characters; what its result already says can go`);
+    }
+  });
+});
+
+test('a rule that concerns one tool stands in the description of that tool', async () => {
+  await withClient(async client => {
+    const { tools } = await client.listTools();
+    for (const [name, rule] of [
+      ['connection_status', /Call it before the first reading/],
+      ['list_serial_ports', /when find_adapter finds nothing\..*ask the user, then call use_adapter/],
+      ['use_adapter', /lasts until the server restarts; to keep it, the user sets Adapter connection.*Ask the user before switching/],
+      ['reconnect', /Call it once .*ask the user to restart only if this fails/],
+      ['read_dtcs', /do not state the meaning of a manufacturer-defined code from memory/],
+      ['read_permanent_dtcs', /a question for the seller, not proof\)\. After a repair, .*not confirmed yet, not that it failed/],
+      ['read_freeze_frame', /Keep these values separate from live readings/],
+      ['read_live_data', /call read_supported_pids and pass only supported ones\. .*a question to ask, not proof of tampering.*do not present it as battery health/],
+      ['compare_diagnostic_reports', /Collect the current report first.*select another one if it is not the day the user means.*evidence and questions, not as a diagnosis/],
+      ['read_battery_voltage', /One reading is not a battery test: .*say whether the engine was running/],
+      ['read_vin', /only when the user needs it, and remind them to remove it before sharing/],
+      ['read_ecu_info', /Do not conclude that a module was modified or tuned, or needs an update/],
+      ['read_monitor_tests', /do not guess what they measure/],
+      ['clear_dtcs', /disabled unless the user has enabled it: say so before you ask for approval/],
+    ]) assert.match(tools.find(tool => tool.name === name).description, rule, name);
+  });
+});
+
 test('results of the simulated car offer to connect, those of a real one do not', async () => {
   const offer = /no real car is connected\. If the user means a real car, tell them and offer to connect first \(find_adapter, then use_adapter\)/;
   const read = async (client, name) => JSON.parse((await client.callTool({ name, arguments: {} })).content[0].text);

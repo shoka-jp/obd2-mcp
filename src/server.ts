@@ -251,7 +251,7 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
     "connection_status",
     {
       title: "Check adapter connection",
-      description: "Report the OBD-II adapter connection, identity, and port voltage if available. Adapter connectivity does not establish communication with a vehicle; vehicle_communication is not_checked.",
+      description: "Report the OBD-II adapter connection, identity, and port voltage if available. Call it before the first reading: without a setting, the server starts with a simulated car (simulated: true). Adapter connectivity does not establish communication with a vehicle; vehicle_communication is not_checked.",
       inputSchema: {},
       annotations: READ_ONLY,
     },
@@ -280,7 +280,7 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
     "reconnect",
     {
       title: "Reconnect to the adapter",
-      description: "Reconnect to the current adapter after it stopped answering (a timeout, an adapter unplugged and plugged back in, or a dropped Bluetooth or WiFi link), without restarting the server or Claude Desktop. Closes the connection, opens it again and initializes the adapter as at start-up; nothing is sent to the vehicle. Call it once when a read fails because the adapter stopped answering, then retry the read.",
+      description: "Reconnect to the current adapter after it stopped answering (a timeout, an adapter unplugged and plugged back in, or a dropped Bluetooth or WiFi link), without restarting the server or Claude Desktop. Closes the connection, opens it again and initializes the adapter as at start-up; nothing is sent to the vehicle. Call it once when a read fails because the adapter stopped answering, then retry the read; ask the user to restart only if this fails.",
       inputSchema: {},
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
     },
@@ -306,7 +306,7 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
     {
       title: "Find adapter serial ports",
       description:
-        "List the serial ports this computer reports, to find the connection value for a USB or paired Bluetooth ELM327 adapter (for example serial:COM3). Does not open any port or contact a vehicle, and works in mock mode. WiFi adapters are not listed. Changing the connection requires setting OBD2MCP_CONNECTION and restarting the server.",
+        "List all serial ports this computer reports, to find the connection value for a USB or paired Bluetooth ELM327 adapter (for example serial:COM3) when find_adapter finds nothing. Does not open any port or contact a vehicle, and works in mock mode. WiFi adapters are not listed. To connect to a listed port, ask the user, then call use_adapter with its connection value.",
       inputSchema: {},
       annotations: LOCAL_READ_ONLY,
     },
@@ -320,7 +320,7 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
           note:
             ports.length === 0
               ? "No serial ports found. Plug in a USB adapter or pair a Bluetooth adapter in the operating system first. WiFi adapters use tcp:<host>:<port>."
-              : "A listed port is not necessarily an OBD-II adapter. To identify it, unplug or unpair the adapter and list again. Use the chosen 'connection' value as OBD2MCP_CONNECTION and restart the server.",
+              : "A listed port is not necessarily an OBD-II adapter. To identify it, unplug or unpair the adapter and list again. Then ask the user and call use_adapter with its connection value.",
         };
         return { content: [{ type: "text" as const, text: JSON.stringify(payload) }] };
       } catch (err) {
@@ -370,7 +370,7 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
     {
       title: "Connect to my adapter",
       description:
-        "Switch this session to a real adapter, or back to mock, without editing settings or restarting. Use the connection value from find_adapter (serial:... or ble:...) or a WiFi address (tcp:192.168.0.10:35000). The adapter is checked first; if it does not answer, the current connection is kept. Only the adapter is contacted, not the vehicle. The change lasts until the server restarts; to keep it, the user sets Adapter connection in the Claude Desktop extension settings (or OBD2MCP_CONNECTION). Clearing codes on a real vehicle stays disabled. Ask the user before switching.",
+        "Switch this session to a real adapter, or back to mock, without editing settings or restarting. Use the connection value from find_adapter (serial:... or ble:...) or a WiFi address (tcp:192.168.0.10:35000). The adapter is checked first; if it does not answer, the current connection is kept. Only the adapter is contacted, not the vehicle. The change lasts until the server restarts; to keep it, the user sets Adapter connection in the Claude Desktop extension settings (or OBD2MCP_CONNECTION). Clearing codes on a real vehicle stays disabled unless the user has enabled it. Ask the user before switching.",
       inputSchema: {
         connection: z.string().min(1).max(300).describe("serial:<port>, tcp:<host>:<port>, ble:<id>, or mock"),
         baud: z.number().int().positive().max(4000000).optional().describe("Serial baud rate, only if find_adapter reported one other than 38400"),
@@ -412,7 +412,7 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
         vehicle_communication: "not_checked",
         note: next.mock
           ? "Switched back to the simulated vehicle."
-          : `This session now reads the real adapter until the server restarts. To keep it, set Adapter connection to ${spec}${baud ? ` and Baud rate to ${baud}` : ""} in the extension settings. Read-only by default: clearing codes stays disabled.`,
+          : `This session now reads the real adapter until the server restarts. To keep it, set Adapter connection to ${spec}${baud ? ` and Baud rate to ${baud}` : ""} in the extension settings. Read-only by default: clearing codes stays disabled unless the user has enabled it.`,
       });
     }
   );
@@ -450,7 +450,7 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
     "read_dtcs",
     {
       title: "Read trouble codes",
-      description: "Read diagnostic trouble codes: stored (confirmed) DTCs, pending DTCs, MIL (check-engine light) state, and DTC count. A null code list means the adapter returned no data, not that there are no codes. code_info tells, for each code, its system, whether SAE or the manufacturer defines its meaning and, where known, the area its range covers. Use first when a warning light is on.",
+      description: "Read diagnostic trouble codes: stored (confirmed) DTCs, pending DTCs, MIL (check-engine light) state, and DTC count. A null code list means the adapter returned no data, not that there are no codes. code_info tells, for each code, its system, whether SAE or the manufacturer defines its meaning and, where known, the area its range covers; do not state the meaning of a manufacturer-defined code from memory. For a warning light, read_diagnostic_report returns this together with the freeze frame, live data and readiness.",
       inputSchema: {},
       annotations: READ_ONLY,
     },
@@ -485,7 +485,7 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
     {
       title: "Read permanent trouble codes",
       description:
-        "Read permanent DTCs (Mode 0A): codes the engine computer keeps after codes are cleared with a scan tool or the battery is disconnected, until its own monitor confirms the fault is gone. Useful to check whether codes were cleared recently, for example before buying a used car. Many vehicles built before about 2010 do not support it: permanent_dtcs is null when the vehicle gives no answer or reports the request unsupported, which is not a confirmed empty list. Read-only; it never clears anything.",
+        "Read permanent DTCs (Mode 0A): codes the engine computer keeps after codes are cleared with a scan tool or the battery is disconnected, until its own monitor confirms the fault is gone. Useful to check whether codes were cleared recently, for example before buying a used car (a question for the seller, not proof). After a repair, a code that is still there means that the fix is not confirmed yet, not that it failed. Many vehicles built before about 2010 do not support it: permanent_dtcs is null when the vehicle gives no answer or reports the request unsupported, which is not a confirmed empty list. Read-only; it never clears anything.",
       inputSchema: {},
       annotations: READ_ONLY,
     },
@@ -562,7 +562,7 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
     "read_live_data",
     {
       title: "Read live sensor data",
-      description: `Read live sensor values (mode 01 PIDs). Omit "pids" for a sensible default set. Available names: ${PIDS.map(p => p.name).join(", ")}.`,
+      description: `Read live sensor values (mode 01 PIDs). Omit "pids" for a sensible default set; before choosing names, call read_supported_pids and pass only supported ones. odometer (newer cars only) is the distance recorded by the engine computer: a large difference from the dashboard is a question to ask, not proof of tampering, because modules can be replaced. hybrid_battery_remaining is defined differently by each manufacturer (often a charge level): do not present it as battery health. Available names: ${PIDS.map(p => p.name).join(", ")}.`,
       inputSchema: { pids: z.array(z.string()).optional().describe("PID names to read; omit for the default set") },
       annotations: READ_ONLY,
     },
@@ -692,7 +692,7 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
     "read_freeze_frame",
     {
       title: "Read freeze frame",
-      description: "Read the freeze frame (frame 0): the DTC that froze it plus engine conditions captured at the moment the fault set. Read this BEFORE clearing codes — clearing erases it.",
+      description: "Read the freeze frame (frame 0): the DTC that froze it plus engine conditions captured at the moment the fault set. Keep these values separate from live readings. Read this BEFORE clearing codes — clearing erases it.",
       inputSchema: {},
       annotations: READ_ONLY,
     },
@@ -791,7 +791,7 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
     "read_readiness",
     {
       title: "Read readiness monitors",
-      description: "Read readiness monitors (emissions self-tests): which monitors this vehicle supports and whether each has completed, with supported_count, complete_count and the incomplete_monitors list. Monitors reported as not_supported do not apply to the vehicle. Diesel (compression-ignition) engines report their own set: NMHC catalyst, NOx/SCR, boost pressure, exhaust gas sensor, PM filter and EGR/VVT, with engine_type compression_ignition. Clearing codes or disconnecting the battery resets monitors; they complete again after enough driving, and some vehicles normally leave one (often EVAP) incomplete. Useful when preparing for an emissions inspection or checking a used car; this result alone does not determine whether the vehicle will pass. this_drive_cycle (PID 41, when the vehicle answers) shows the same monitors for the current drive only: enabled, complete or not_enabled (conditions not met yet). It helps when driving to complete monitors after a repair; it is null with this_drive_cycle_error when unavailable. obd_standard (PID 1C) is the OBD standard the vehicle says it complies with and fuel_type (PID 51) the fuel it reports, each as the reported code plus its name; either is null when the vehicle does not answer, and name is null for a code outside the published table. They are what the vehicle reports about itself, not a check of which rules apply to it. fuel_system_status (PID 03) is whether the engine computer is in closed loop (correcting the mixture from the oxygen sensor) or open loop right now, as system_1 and system_2, each the reported code plus its name; system_2 is null on the many vehicles with one fuel system, the whole value is null when the vehicle does not answer, and name is null for a value outside the published table. Open loop is normal on a cold engine, under heavy load and during deceleration; fuel trims and oxygen sensor readings mean little until the system is in closed loop. oxygen_sensors (PID 13, or PID 1D on vehicles that use the four-bank layout) lists the oxygen sensor locations the vehicle says are fitted, as present, for example B1S1 and B1S2 (bank 1 sensor 1 is upstream of the catalyst, sensor 2 downstream), with pid telling which of the two layouts answered; a B2 entry means the engine has a second bank (V or boxer engine). It is null when the vehicle answers neither. It says which sensors exist, not whether they work, and the live sensor list of this server covers bank 1 sensors only.",
+      description: "Read readiness monitors (emissions self-tests): which ones this vehicle supports and whether each has completed. Useful before an emissions inspection, after a repair or for a used car; it does not determine whether the vehicle will pass. Monitors reported as not_supported do not apply to the vehicle, and diesel engines have their own set. Clearing codes or disconnecting the battery resets monitors; they complete again after enough driving, and some vehicles normally leave one (often EVAP) incomplete. this_drive_cycle shows the same monitors for the current drive only (not_enabled: conditions not met yet). obd_standard and fuel_type are what the vehicle reports about itself, not a check of which rules apply to it. fuel_system_status is closed or open loop right now (system_2 is null on the many vehicles with one fuel system): open loop is normal on a cold engine, under heavy load and during deceleration, and fuel trims and oxygen sensor readings mean little until the system is in closed loop. oxygen_sensors lists the sensors that are fitted, not whether they work (sensor 1 is before the catalyst, sensor 2 after it; B2 is a second cylinder bank). Any other null means that the vehicle did not answer; a null name, that the reported code is not in the published table.",
       inputSchema: {},
       annotations: READ_ONLY,
     },
@@ -802,7 +802,7 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
     "read_diagnostic_report",
     {
       title: "Collect diagnostic evidence report",
-      description: `Collect stored/pending/permanent codes, freeze frame, live data and readiness into one timestamped evidence record for a workshop discussion. Optionally select live sensor names with pids (the names of read_live_data); omit or pass an empty list for the defaults. With the defaults, when an evaporative system code (P0440-P0459) is stored, pending or permanent, evap_purge and evap_vapor_pressure are also read and kept if the car answers them (see added_for_codes; one reading does not confirm or rule out a leak). In the same way, when a misfire code (P0300-P0312) is present, the bank 2 fuel trims stft_b2 and ltft_b2 are also read and kept if the car answers them (engines with one cylinder bank do not; fuel trims do not show which cylinder misfires). A lean or rich mixture code (P0171, P0172, P0174, P0175) adds the same two bank 2 fuel trims, to compare with bank 1; the comparison does not identify the cause. A bank 1 mixture code (P0171, P0172) also adds o2_b1s1_lambda and o2_b1s1_lambda_pid34, the measured lambda of a wide-range upstream sensor; cars with a switching sensor do not answer them, and a value near 1 does not rule out a problem. A bank 1 catalyst efficiency code (P0420-P0424) adds the bank 1 oxygen sensor voltages o2_b1s1_voltage (before the catalyst) and o2_b1s2_voltage (after it); one reading of each does not show whether the catalyst is good or bad. A bank 2 catalyst efficiency code (P0430-P0434) adds the bank 2 oxygen sensor voltages in the same way: o2_b2s1_voltage and o2_b2s2_voltage on a car that lists its oxygen sensors with PID 13, o2_b2s1_voltage_pid16 and o2_b2s2_voltage_pid17 on a car that lists them with PID 1D, and none when the car answers neither PID. Both catalyst efficiency ranges also add the catalyst temperatures of their bank (catalyst_temp_b1s1 and catalyst_temp_b1s2, or catalyst_temp_b2s1 and catalyst_temp_b2s2); many cars do not answer them, the value is often calculated rather than measured, and it does not show whether the catalyst is good or bad. A coolant warm-up or thermostat code (P0125, P0126, P0128) adds run_time and ambient_temp, to set beside coolant_temp; a low coolant temperature is expected shortly after a cold start, and one reading does not show whether the thermostat is faulty. A mass air flow sensor circuit code (P0100-P0104) adds intake_map and baro, to set beside maf; many cars with an air flow sensor do not answer intake_map, and one reading does not show whether the air flow sensor is faulty. A bank 1 oxygen sensor code adds the voltage of that sensor: o2_b1s1_voltage for sensor 1 (P0130-P0135), together with o2_b1s1_lambda and o2_b1s1_lambda_pid34 for cars with a wide-range sensor, which do not answer the voltage, and o2_b1s2_voltage for sensor 2 (P0136-P0141); one reading does not show whether the sensor is faulty, and a heater circuit code (P0135, P0141) cannot be judged from the voltage. A bank 2 oxygen sensor code does the same for bank 2, with the name chosen as for the bank 2 catalyst codes: for sensor 1 (P0150-P0155) o2_b2s1_voltage on a car that answers PID 13 or o2_b2s1_voltage_pid16 on a car that answers PID 1D, for sensor 2 (P0156-P0161) o2_b2s2_voltage or o2_b2s2_voltage_pid17, and none when the car answers neither PID; a heater circuit code (P0155, P0161) cannot be judged from the voltage. An exhaust gas recirculation (EGR) code (P0400-P0409) adds commanded_egr and egr_error; cars without EGR, or that do not report it, do not answer them, and one reading does not show whether the EGR valve is faulty. A fuel pressure code (P0087-P0094 and P0190-P0194) adds fuel_pressure, fuel_rail_pressure and fuel_rail_abs_pressure; which of them a car answers differs and many cars answer none, and one reading does not show whether the pump, the regulator or the pressure sensor is faulty. A throttle or accelerator pedal position sensor code (P0120-P0124 and P0220-P0229) adds relative_throttle, throttle_b, accelerator_pedal and accelerator_pedal_e, to set beside throttle; which of them a car answers differs, and one reading does not show whether a sensor is faulty. Readings are collected sequentially. Preserve each section's errors and unknown values when summarizing. VIN is not requested and codes are not cleared. The result contains observations, not a diagnosis. Each report gets a session_report_number; collect another later (for example after a test drive or a repair) and call compare_diagnostic_reports to see what changed. If the user set a report history folder, reports from a real vehicle are also saved there and the latest come back after a restart (marked loaded_from), so reports from earlier days can be compared.`,
+      description: "Collect stored, pending and permanent codes, freeze frame, live data and readiness in one timestamped report, for a general check, a warning light or a workshop. pids selects other live sensors (the names of read_live_data). Without pids, the default sensors are read and, for certain codes, the few that belong to them: evaporative system, misfire, lean or rich mixture, catalyst efficiency, coolant warm-up or thermostat, mass air flow sensor, oxygen sensor, exhaust gas recirculation (EGR), fuel pressure, throttle or accelerator pedal position, and intake air temperature codes. added_for_codes then says which were added, which the car did not answer and what one reading cannot show; pass that on. The VIN is not read and codes are not cleared. The result contains observations, not a diagnosis. Each report gets a session_report_number, so that compare_diagnostic_reports can compare it with another one, for example after a test drive or a repair. If the user has set a report history folder, reports of a real vehicle are also saved there, and the latest come back after a restart (marked loaded_from).",
       inputSchema: { pids: z.array(z.string()).optional().describe("Live PID names to read; omit or pass an empty list for the default set") },
       annotations: READ_ONLY,
     },
@@ -910,7 +910,7 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
     "compare_diagnostic_reports",
     {
       title: "Compare two diagnostic reports",
-      description: `Compare two read_diagnostic_report results to see what changed: before and after a test drive, a repair, or some days of driving. Reports new and gone stored and pending codes, the warning light, the freeze frame code, readiness monitors that completed or were reset, and live values side by side, with neutral observations (for example signs that codes were cleared in between). Does not contact the adapter or the vehicle. By default compares the two most recent reports of this session; earlier and later select session_report_number values (the last ${KEPT_REPORTS} are kept). To compare with a report saved in an earlier session, pass its JSON (from obd2://report/latest or a read_diagnostic_report result) as earlier_report_json; the later report is then the latest of this session unless later is given. Sections that failed are reported as unknown, never as a change. Not a diagnosis.`,
+      description: `Compare two read_diagnostic_report results to see what changed: before and after a test drive, a repair, or some days of driving. Collect the current report first, with read_diagnostic_report. Reports new and gone stored and pending codes, the warning light, the freeze frame code, readiness monitors that completed or were reset, and live values side by side, with neutral observations (for example signs that codes were cleared in between). Does not contact the adapter or the vehicle. By default compares the two most recent reports; earlier and later select session_report_number values (the last ${KEPT_REPORTS} are kept). If the user has set a report history folder, reports of earlier days are among them (marked loaded_from); the result shows when both were collected, so select another one if it is not the day the user means. Otherwise pass the JSON of a saved report (from obd2://report/latest, obd2://reports/{number} or a read_diagnostic_report result) as earlier_report_json; the later report is then the latest unless later is given. Sections that failed are reported as unknown, never as a change. Present the observations as evidence and questions, not as a diagnosis.`,
       inputSchema: {
         earlier: z.number().int().min(1).optional().describe("session_report_number of the earlier report; default: the one before the later report"),
         later: z.number().int().min(1).optional().describe("session_report_number of the later report; default: the most recent"),
@@ -957,7 +957,7 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
     "format_diagnostic_report",
     {
       title: "Format a diagnostic report to share",
-      description: `Turn a read_diagnostic_report from this session into readable Markdown, in English or Japanese, for the user to save or hand to a workshop: warning light, stored, pending and permanent codes, the freeze frame kept apart from live data, and readiness monitors, with unavailable values and errors shown as such. No VIN and no adapter port or address. Does not contact the vehicle. Show the text to the user as it is; add symptoms or questions outside it, not inside. Defaults to the latest report; report_number selects another (the last ${KEPT_REPORTS} are kept).`,
+      description: `Turn a read_diagnostic_report from this session into readable Markdown, in English or Japanese, for the user to save, print or send to a workshop: warning light, stored, pending and permanent codes, the freeze frame kept apart from live data, and readiness monitors, with unavailable values and errors shown as such. No VIN and no adapter port or address. Does not contact the vehicle. Show the text to the user as it is; add symptoms or questions outside it, not inside. Defaults to the latest report; report_number selects another (the last ${KEPT_REPORTS} are kept).`,
       inputSchema: {
         report_number: z.number().int().min(1).optional().describe("session_report_number; default: the latest report"),
         language: z.enum(["en", "ja"]).optional().describe("en (default) or ja"),
@@ -981,7 +981,7 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
     "read_battery_voltage",
     {
       title: "Read battery voltage at the OBD-II port",
-      description: "Read the voltage at the OBD-II port as measured by the adapter itself (ELM327 command ATRV), to check the 12 V battery and charging. This asks the adapter, not the car's control modules, so it also works with the ignition off. One reading is not a battery test: present it with the guide in the result, and do not call a battery bad from it alone.",
+      description: "Read the voltage at the OBD-II port as measured by the adapter itself (ELM327 command ATRV), to check the 12 V battery and charging. This asks the adapter, not the car's control modules, so it also works with the ignition off. One reading is not a battery test: present it with the guide in the result, say whether the engine was running, and do not call a battery bad from it alone.",
       inputSchema: {},
       annotations: READ_ONLY,
     },
@@ -1006,7 +1006,7 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
     "read_vin",
     {
       title: "Read VIN",
-      description: "Read the Vehicle Identification Number (VIN) from the ECU (mode 09 PID 02). A VIN identifies the vehicle; remove it before sharing results publicly. `decoded` adds what the VIN's own characters say, worked out offline with no lookup: region, country of the manufacturer identifier, manufacturer for common identifiers (else null), model-year candidates and the check digit. Outside North America and China a check-digit mismatch or a missing year is normal.",
+      description: "Read the Vehicle Identification Number (VIN) from the ECU (mode 09 PID 02). A VIN identifies the vehicle: call this only when the user needs it, and remind them to remove it before sharing results. `decoded` adds what the VIN's own characters say, worked out offline with no lookup: region, country of the manufacturer identifier, manufacturer for common identifiers (else null), model-year candidates and the check digit. Outside North America and China a check-digit mismatch or a missing year is normal.",
       inputSchema: {},
       annotations: READ_ONLY,
     },
@@ -1047,7 +1047,7 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
     "read_ecu_info",
     {
       title: "Read control module information",
-      description: "List the control modules (ECUs) that answer OBD-II requests, with each module's name, calibration IDs (the software version) and calibration verification numbers (a checksum of that software), from mode 09 PIDs 0A, 04 and 06. Read-only; does not read the VIN. Useful when a workshop asks for software versions, for example to check whether a software update or recall applies. Modules are told apart by their CAN address (7E8 is usually the engine), so this works on CAN vehicles (most cars from 2008 on); older protocols are reported as not supported. Do not conclude that a module was modified or tuned from these numbers: only the manufacturer's reference values can show that.",
+      description: "List the control modules (ECUs) that answer OBD-II requests, with each module's name, calibration IDs (the software version) and calibration verification numbers (a checksum of that software), from mode 09 PIDs 0A, 04 and 06. Read-only; does not read the VIN. Useful when a workshop asks for software versions, for example to check whether a software update or recall applies. Modules are told apart by their CAN address (7E8 is usually the engine), so this works on CAN vehicles (most cars from 2008 on); older protocols are reported as not supported. Do not conclude that a module was modified or tuned, or needs an update, from these numbers: only the manufacturer's reference values can show that.",
       inputSchema: {},
       annotations: READ_ONLY,
     },
@@ -1262,7 +1262,7 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
     "clear_dtcs",
     {
       title: "Clear trouble codes (destructive)",
-      description: "Clear stored DTCs and turn off the MIL (mode 04). DESTRUCTIVE: also erases freeze frame data and resets readiness monitors, which can make the vehicle fail an emissions inspection until drive cycles complete. Read read_dtcs and read_freeze_frame first, and only call this with confirm=true after the user explicitly agrees.",
+      description: "Clear stored DTCs and turn off the MIL (mode 04). DESTRUCTIVE: also erases freeze frame data and resets readiness monitors, which can make the vehicle fail an emissions inspection until drive cycles complete. On a real vehicle it is disabled unless the user has enabled it: say so before you ask for approval. Call read_dtcs and read_freeze_frame first, and only call this with confirm=true after the user explicitly agrees.",
       inputSchema: { confirm: z.boolean().describe("Must be true. Confirms the user understands freeze frame data will be lost and readiness monitors reset.") },
       annotations: DESTRUCTIVE,
     },
