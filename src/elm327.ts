@@ -198,8 +198,9 @@ export class Elm327 {
   private async lines(cmd: string): Promise<string[]> {
     const lines = /^AT/i.test(cmd) ? await this.setting(cmd) : await this.askVehicle(cmd);
     // Live data, freeze frames and the VIN have a fixed length, which shows whether something is missing. Lists do not, and
-    // neither does 0101 (the warning light): several modules can answer it, and the NUL can stand for the line of one of them.
-    if (this.transport.hadNul && (cmd === "0101" || /^0(?![12]|902$)/.test(cmd))) throw new Error(`Incomplete response to "${cmd}": a part of the answer may be missing (NUL byte)`);
+    // neither does 0101 (the warning light) or anything else that several modules answer: the NUL can stand for the line of
+    // one of them, or join two lines into one.
+    if (this.transport.hadNul && (this.several || cmd === "0101" || /^0(?![12]|902$)/.test(cmd))) throw new Error(`Incomplete response to "${cmd}": a part of the answer may be missing (NUL byte)`);
     if (lines.some(l => l.includes("NO DATA"))) {
       if (lines.some(l => !l.includes("NO DATA"))) throw new Error(`Ambiguous response to "${cmd}": NO DATA mixed with other responses`);
       throw new NoDataError(cmd);
