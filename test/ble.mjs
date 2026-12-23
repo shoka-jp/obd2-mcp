@@ -108,6 +108,13 @@ test('long commands are split into 20-byte packets, in order', async t => {
   await ble.close();
 });
 
+test('NUL bytes are left out', async t => {
+  const ble = transport(t, central([device({ answer: () => '\0OK\r\0\r>' })]));
+  await ble.open();
+  assert.equal(await ble.sendRaw('ATI'), 'OK\r\r');
+  await ble.close();
+});
+
 test('a dropped link fails the request and the same transport can reconnect', async t => {
   let silent = true;
   const adapter = device({ answer: () => (silent ? null : 'OK\r>') });
@@ -446,6 +453,13 @@ test('find_adapter looks for BLE adapters only when asked, and contacts only lik
   assert.deepEqual(result.skipped, [{ connection: 'ble:000000000002', description: 'Unnamed Bluetooth LE device' }]);
   assert.deepEqual(adapter.writer.writes.map(w => w.text), ['ATZ\r'], 'only the identification command is sent');
   assert.equal(adapter.state, 'disconnected');
+});
+
+test('a BLE adapter under another name is reported like one on a serial port', async t => {
+  const adapter = device({ name: 'OBDII', answer: () => '\r\rOBDII v1.5\r\r>' });
+  const { found, checked } = await search(central([adapter]));
+  assert.deepEqual([found, checked.map(c => [c.connection, c.status, c.adapter])], [[], [[`ble:${ID}`, 'elm327_like', 'OBDII v1.5']]]);
+  assert.deepEqual(adapter.writer.writes.map(w => w.text), ['ATZ\r']);
 });
 
 test('an adapter that loses the first ATZ of every connection is found and can be used', async t => {

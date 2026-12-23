@@ -7,6 +7,11 @@ export interface Transport {
   sendRaw(cmd: string, timeoutMs?: number): Promise<string>;
   close(): Promise<void>;
   describe(): string;
+  /**
+   * The last answer had a NUL byte. sendRaw() leaves NUL bytes out, because the chip can insert them for no reason (ELM327
+   * data sheet). But one can also stand where a disturbance has swallowed characters or a whole line.
+   */
+  readonly hadNul?: boolean;
 }
 
 /** Time limit of a normal request, in milliseconds. */
@@ -21,10 +26,11 @@ const LATE_ANSWER_MS = 2000;
  * short and known. Names are not, because every copy can have its own: any other text counts as one.
  */
 const NOT_A_NAME = /^(?:AT\w*|[\dA-F:\s]*|[\d.]+\s*V?|\?|OK|STOPPED|NO ?DATA|ERR\d+|(?:SEARCHING|BUS ?INIT|BUS BUSY|UNABLE TO|BUFFER FULL|LV RESET|(?:ACT|LP) ALERT).*|.*\b(?:BUS|CAN|DATA|FB|RX) ERROR)$/i;
-const isName = (answer: string) => answer.split(/[\r\n]+/).some(line => !NOT_A_NAME.test(line.trim()));
+export const isName = (answer: string) => answer.split(/[\r\n]+/).some(line => !NOT_A_NAME.test(line.trim()));
 
 export abstract class StreamTransport implements Transport {
   protected buffer = "";
+  hadNul = false;
   private queue: Promise<unknown> = Promise.resolve();
   private waiter: { accept: (s: string) => boolean; resolve: (s: string) => void; reject: (e: Error) => void; timer: NodeJS.Timeout } | null = null;
   private unusable: Error | null = null;
@@ -61,8 +67,10 @@ export abstract class StreamTransport implements Transport {
       const idx = this.buffer.indexOf(">");
       if (idx === -1) return;
       const w = this.waiter;
-      const out = this.buffer.slice(0, idx);
+      const raw = this.buffer.slice(0, idx);
       this.buffer = this.buffer.slice(idx + 1);
+      const out = raw.replaceAll("\0", "");
+      this.hadNul = raw.includes("\0");
       if (!w.accept(out)) continue;
       this.waiter = null;
       clearTimeout(w.timer);

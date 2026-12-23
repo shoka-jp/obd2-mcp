@@ -125,6 +125,17 @@ test('no codes, and a light that is off, only if every module says so', async t 
   assert.deepEqual([light.mil_on, light.dtc_count, light.modules], [null, null, [{ address: '7E8', usual_role: 'engine', permanent_dtcs: [] }, { address: '7E9', usual_role: 'transmission', permanent_dtcs: null }]]);
 });
 
+test('a NUL byte in an answer of several modules is always an error: it can stand for the line of one of them', async t => {
+  const car = carWith({ '7E8': { ...ENGINE, ...says({}) }, '7E9': { ...GEARBOX, ...says({}) } });
+  const call = await session(t, car);
+  const coolant = async () => (await call('read_live_data', { pids: ['coolant_temp'] })).live_data.coolant_temp;
+  assert.deepEqual(await coolant(), { value: 83, unit: 'degC', module: '7E8' });
+  car.hadNul = true;
+  assert.match((await coolant()).error, /^Incomplete response to "0105": a part of the answer may be missing \(NUL byte\)$/);
+  car.hadNul = false;
+  assert.equal((await coolant()).value, 83);
+});
+
 test('an adapter that went to another car without a new connection: never "no codes", and the note says what to do', async t => {
   const car = carWith({ '7E8': says({ stored: ['P0420'] }), '7E9': says({ stored: ['P0730'] }) });
   const call = await session(t, car);

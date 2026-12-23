@@ -112,8 +112,10 @@ async function check(): Promise<void> {
   for (const note of result.notes ?? []) console.error(note);
   const found = result.found[0];
   if (!found) {
+    const like = result.checked.find(r => r.status === "elm327_like");
     console.log([
-      "No adapter answered.",
+      ...(like ? [`${like.connection} answers like an ELM327 adapter, but its name is not known: ${like.adapter}. If it is yours, run obd2-mcp --check --connection ${like.connection}${like.baud && like.baud !== 38400 ? ` with the environment variable OBD2MCP_BAUD=${like.baud}` : ""}`] : []),
+      like ? "Otherwise no adapter answered." : "No adapter answered.",
       "- Plug the adapter into the car and turn the ignition on.",
       "- Bluetooth: pair it in the operating system settings first. WiFi: join its network and add --wifi.",
       "- Bluetooth LE only (often sold for iPhone): add --ble (experimental; needs an extra package, see docs/adapters.md).",

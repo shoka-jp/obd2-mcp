@@ -211,7 +211,8 @@ test('find_adapter finds an adapter that loses the first ATZ or has leftovers, a
     ['the first is lost', { resets: [null, 800] }, 'elm327_found', ['ATZ', 'ATZ'], 5],
     ['data from an earlier session', { resets: [800], leftovers: [[400, '41 0C 1A F8\r\r>']] }, 'elm327_found', ['ATZ'], 1.2],
     ['nothing answers', {}, 'no_answer', ['ATZ', 'ATZ'], 4.1],
-    ['another kind of device', { resets: [100], name: 'READY' }, 'not_elm327', ['ATZ'], 1.2],
+    ['an adapter under another name', { resets: [800], name: 'OBDII v1.5' }, 'elm327_like', ['ATZ'], 1.2],
+    ['another kind of device', { resets: [100], name: '1) Start\r\n2) Stop' }, 'not_elm327', ['ATZ'], 1.2],
   ]) {
     await t.test(label, async t => {
       const adapter = simulate(t, options);

@@ -57,6 +57,26 @@ test("a connected tcp adapter is not affected by the connect timeout", async () 
   }
 });
 
+test("NUL bytes are left out, over WiFi and serial", async t => {
+  const answer = "\0OK\r\0\r>";
+  const listener = net.createServer(socket => socket.on("data", () => socket.write(Buffer.from(answer, "latin1"))));
+  await new Promise(resolve => listener.listen(0, "127.0.0.1", resolve));
+  t.after(() => listener.close());
+  const load = async () => ({
+    SerialPort: class extends EventEmitter {
+      constructor(_options, callback) { super(); queueMicrotask(() => callback(null)); }
+      setEncoding() {}
+      write() { setImmediate(() => this.emit("data", answer)); }
+      close(callback) { callback(null); }
+    },
+  });
+  for (const transport of [new TcpTransport("127.0.0.1", listener.address().port), new SerialTransport("COM3", 38400, load)]) {
+    await transport.open();
+    assert.equal(await transport.sendRaw("ATI"), "OK\r\r", transport.describe());
+    await transport.close();
+  }
+});
+
 /** A fake serialport module whose constructor fails like the real one does. */
 function failingSerialPort(message) {
   return async () => ({
