@@ -14,14 +14,14 @@ export const DEFAULT_TIMEOUT = 8000;
 
 /** An adapter can still have something to say from an earlier session. What comes this soon after opening is thrown away. */
 const SETTLE_MS = 250;
-/** When ATZ was sent more than once, each one may be answered. Wait this long for the next answer: a reset takes about a second. */
+/** A reset takes about a second. An answer that may still be on its way is waited for this long. */
 const LATE_ANSWER_MS = 2000;
 /**
- * The answer to ATZ is the adapter's name: with a number ("ELM327 v1.5"), or a "Link" (OBDLink, vLinker). Its other
- * answers are hex data, a voltage ("12.4V"), words without a number (OK, NO DATA, STOPPED), an echoed command, or
- * begin with status text.
+ * What an ELM327 prints besides its name: an echoed command, hex data, a voltage, OK, ? and its messages. This list is
+ * short and known. Names are not, because every copy can have its own: any other text counts as one.
  */
-const IDENTITY = /^(?!AT\w*$|SEARCHING|BUS).*(?:[g-z].*\d|link)/im;
+const NOT_A_NAME = /^(?:AT\w*|[\dA-F:\s]*|[\d.]+\s*V?|\?|OK|STOPPED|NO ?DATA|ERR\d+|(?:SEARCHING|BUS ?INIT|BUS BUSY|UNABLE TO|BUFFER FULL|LV RESET|(?:ACT|LP) ALERT).*|.*\b(?:BUS|CAN|DATA|FB|RX) ERROR)$/i;
+const isName = (answer: string) => answer.split(/[\r\n]+/).some(line => !NOT_A_NAME.test(line.trim()));
 
 export abstract class StreamTransport implements Transport {
   protected buffer = "";
@@ -91,7 +91,7 @@ export abstract class StreamTransport implements Transport {
         // The name may have answered an earlier ATZ than the last one, so another can follow. And characters of an ATZ
         // that came during a reset can be left in the adapter's input and spoil the next command. Let that be ATRV
         // (the adapter's voltage): its answer, even an error, cannot be mistaken for a name.
-        await this.ask("ATRV", DEFAULT_TIMEOUT, answer => !IDENTITY.test(answer));
+        await this.ask("ATRV", DEFAULT_TIMEOUT, answer => !isName(answer));
       }
       const answer = await (cmd === "ATZ" ? this.reset(timeoutMs) : this.ask(cmd, timeoutMs));
       if (answer !== undefined) return answer;
@@ -130,22 +130,32 @@ export abstract class StreamTransport implements Transport {
    */
   private async reset(timeoutMs: number): Promise<string | undefined> {
     this.afterReset = true;
+    const end = performance.now() + timeoutMs;
     await this.nextAnswer(SETTLE_MS, () => false);
     const tries = timeoutMs < 10000 ? 2 : 3; // each gets clearly more time than a reset takes
-    let last: string | undefined;
+    let answer: string | undefined;
+    let unanswered = 0;
     for (let sent = 1; sent <= tries; sent++) {
-      last = undefined;
-      const identity = await this.ask("ATZ", (timeoutMs - SETTLE_MS) / tries, answer => {
-        last = answer;
-        return IDENTITY.test(answer);
-      });
-      if (identity === undefined) continue;
-      for (let earlier = sent - 1; earlier > 0; earlier--) {
+      answer = await this.ask("ATZ", (end - performance.now()) / (tries - sent + 1));
+      if (answer === undefined) {
+        unanswered++;
+        continue;
+      }
+      // Not a name: it may be from an earlier session, so give the name a moment to follow.
+      while (!isName(answer) && performance.now() < end) {
+        const next = await this.nextAnswer(Math.min(LATE_ANSWER_MS, end - performance.now()));
+        if (next === undefined) break;
+        answer = next;
+      }
+      // "OK" or nothing but a prompt can be all that an adapter says to ATZ. Anything else, such as STOPPED or ?, means
+      // that this ATZ was lost: it only ended a request, or was added to what the adapter's input still held.
+      if (!isName(answer) && !/^(?:ATZ|OK|\s)*$/i.test(answer)) continue;
+      for (; unanswered > 0; unanswered--) {
         if ((await this.nextAnswer(LATE_ANSWER_MS)) === undefined) break;
       }
-      return identity;
+      break;
     }
-    return last; // it answers, but without a name that is recognized
+    return answer;
   }
 }
 

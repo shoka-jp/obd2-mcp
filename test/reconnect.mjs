@@ -167,6 +167,24 @@ test('after a failed start, reconnect and use_adapter still try at once', async 
   assert.equal((await call('use_adapter', { connection: 'tcp:192.168.0.10:35000' })).data.connected, true);
 });
 
+test('a start that fails quickly costs only its own value: the next one may work', async t => {
+  const mock = new MockTransport('catalyst');
+  let clock = 0;
+  let opens = 0;
+  t.mock.method(performance, 'now', () => clock);
+  const call = await session(t, new Elm327({
+    describe: () => 'serial:COM7@38400', close: async () => {}, sendRaw: c => mock.sendRaw(c),
+    open: async () => {
+      clock += 300;
+      if (++opens === 1) throw new Error('Could not open serial:COM7: Unknown error code 121.');
+    },
+  }));
+  const { read_dtcs, ...others } = (await call('read_diagnostic_report')).data.sections;
+  assert.equal(read_dtcs.is_error, true);
+  for (const [name, section] of Object.entries(others)) assert.equal(section.is_error, false, name);
+  assert.equal(opens, 2);
+});
+
 test('switching to the same adapter again closes the current connection first', async t => {
   const events = [];
   const make = name => {
