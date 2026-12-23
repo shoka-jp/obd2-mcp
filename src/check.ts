@@ -108,7 +108,7 @@ export async function runCheck(target: CheckTarget, now: () => number = () => Da
       d.freeze_frame ? "OK: stored" : typeof d.note === "string" && /^No freeze frame stored/.test(d.note) ? "OK: none stored" : "no answer"
     );
     await call("Readiness (0101)", "read_readiness", d => {
-      const engine = d.engine_type === "compression_ignition" ? "diesel" : "petrol";
+      const engine = d.engine_type === "compression_ignition" ? "diesel" : d.engine_type === "spark_ignition" ? "petrol" : "petrol or older diesel";
       return `OK: ${d.complete_count} of ${d.supported_count} complete (${engine})`;
     });
     await call("Control modules (09 with headers)", "read_ecu_info", d => {

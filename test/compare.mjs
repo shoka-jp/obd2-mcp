@@ -280,7 +280,7 @@ test(`a session keeps the last ${KEPT_REPORTS} reports`, async t => {
 });
 
 test('reports of two different cars are recognized by what a car always reports the same way', () => {
-  const facts = { engine_type: 'spark_ignition', obd_standard: { code: 1, name: 'x' }, oxygen_sensors: { pid: '13', present: ['B1S1', 'B1S2'] } };
+  const facts = { engine_type: 'spark_ignition', fuel_type: { code: 1, name: 'x' }, obd_standard: { code: 1, name: 'x' }, oxygen_sensors: { pid: '13', present: ['B1S1', 'B1S2'] } };
   const car = (changes = {}, options = {}) => {
     const r = report(options);
     Object.assign(r.sections.read_readiness.data, facts, changes);
@@ -295,6 +295,22 @@ test('reports of two different cars are recognized by what a car always reports 
     assert.doesNotMatch(first(car(), later), /same car/);
   }
   assert.match(first(car({}, { simulated: true }), car({ engine_type: 'compression_ignition' })), /simulated vehicle/);
+});
+
+test('an older diesel that earlier versions called a petrol car is still the same car', () => {
+  const car = (engine_type, fuel) => {
+    const r = report();
+    Object.assign(r.sections.read_readiness.data, { engine_type, ...(fuel === undefined ? {} : { fuel_type: fuel && { code: fuel, name: 'x' } }) });
+    return r;
+  };
+  const same = (a, b) => !compare(a, b).observations.some(text => /same car/.test(text));
+  const [v090, v0100, v0100Fuel] = [car('spark_ignition'), car('spark_ignition', null), car('spark_ignition', 4)]; // v0.9.0 did not read the fuel
+  for (const earlier of [v090, v0100, v0100Fuel]) {
+    for (const now of [car(null, null), car('compression_ignition', 4)]) assert.ok(same(earlier, now) && same(now, earlier), JSON.stringify([earlier, now].map(r => r.sections.read_readiness.data.engine_type)));
+  }
+  // A petrol car that reports its fuel is not a diesel.
+  assert.equal(same(car('spark_ignition', 1), car('compression_ignition', 4)), false);
+  assert.equal(same(v0100Fuel, car('spark_ignition', 1)), false);
 });
 
 test('parts that a report does not have are named, and nothing read is not "no change"', () => {

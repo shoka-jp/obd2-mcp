@@ -83,7 +83,7 @@ export function sensorReader(adapter: () => Elm327) {
     return { value: Math.round(decodeSensor(def, bytes, max) * 100) / 100, unit: def.unit, ...(module ? { module } : {}) };
   };
 
-  return { read, forget };
+  return { read, modulesWith, forget };
 }
 
 export function requireBytes(bytes: number[], count: number, command: string): void {

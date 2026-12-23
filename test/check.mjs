@@ -154,6 +154,16 @@ test('an adapter that cannot be reached costs one attempt for the whole check', 
   assert.match(text, /What to try: Could not reach the WiFi adapter\./);
 });
 
+test('the check names the engine only as far as the car does', async () => {
+  for (const [fuel, engine] of [['41 51 01', 'petrol'], ['41 51 04', 'diesel'], ['NO DATA', 'petrol or older diesel']]) {
+    const mock = new MockTransport('healthy');
+    const answers = { '0151': fuel, '0100': '41 00 98 3B 80 11' }; // no ignition timing
+    const transport = { describe: () => 'serial:COM5@38400', open: () => mock.open(), close: () => mock.close(), sendRaw: async c => (c in answers ? `${answers[c]}\r` : mock.sendRaw(c)) };
+    const text = await runCheck({ transport, mock: false, kind: 'serial', how: 'test' });
+    assert.ok(text.includes(`| Readiness (0101) | OK: 8 of 8 complete (${engine}) |`), text);
+  }
+});
+
 test('a check with no failed step adds no next-step line', async () => {
   const text = await runCheck({ transport: new MockTransport('healthy'), mock: true, kind: 'mock', how: 'test' });
   assert.doesNotMatch(text, /What to try/);

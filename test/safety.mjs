@@ -270,14 +270,32 @@ test('diesel readiness uses the diesel monitor meanings, never the petrol labels
   } finally { await client.close(); await server.close(); }
 });
 
-test('petrol readiness reports engine_type spark_ignition', async () => {
-  const { client, server } = await clientFor({ '0101': '41 01 00 07 E5 04' });
-  try {
-    const data = JSON.parse((await client.callTool({ name: 'read_readiness', arguments: {} })).content[0].text);
-    assert.equal(data.engine_type, 'spark_ignition');
-    assert.equal(data.readiness_monitors.evaporative_system, 'incomplete');
-    assert.equal('pm_filter' in data.readiness_monitors, false);
-  } finally { await client.close(); await server.close(); }
+test('without the diesel bit, the engine is a petrol one only if the fuel or an ignition timing says so', async () => {
+  // Diesels from before about 2007 do not set the bit: it was reserved. 0100 lists the ignition timing (PID 0E) in its second byte.
+  const [timing, noTiming] = ['41 00 BE 1F B8 11', '41 00 98 3B 80 11'];
+  for (const [label, answers, engine, asked] of [
+    ['petrol', { '0151': '41 51 01' }, 'spark_ignition', false],
+    ['hybrid with a petrol engine', { '0151': '41 51 11', '0100': noTiming }, 'spark_ignition', false],
+    ['no fuel, but an ignition timing', { '0151': 'NO DATA', '0100': timing }, 'spark_ignition', true],
+    ['a hybrid whose fuel is not named, with an ignition timing', { '0151': '41 51 14', '0100': timing }, 'spark_ignition', true],
+    ['older diesel that reports its fuel', { '0151': '41 51 04', '0100': timing }, 'compression_ignition', false],
+    ['older diesel', { '0151': 'NO DATA', '0100': noTiming }, null, true],
+    ['electric', { '0151': '41 51 08', '0100': noTiming }, null, true],
+    ['a fuel that is not in the table', { '0151': '41 51 FA', '0100': noTiming }, null, true],
+    ['the list of PIDs cannot be read', { '0151': 'NO DATA', '0100': '41 00 BE 1F' }, null, true],
+    ['no answer at all to it', { '0151': 'NO DATA', '0100': 'NO DATA' }, null, true],
+  ]) {
+    const car = adapter({ '0101': '41 01 00 07 E5 04', ...answers });
+    const { client, server } = await clientFor(car);
+    try {
+      const data = JSON.parse((await client.callTool({ name: 'read_readiness', arguments: {} })).content[0].text);
+      assert.equal(data.engine_type, engine, label);
+      assert.equal(/does not say what kind of engine.*diesel from before about 2007/.test(data.engine_type_note), engine === null, label);
+      assert.equal(car.sent.includes('0100'), asked, `${label}: 0100 is sent only when the fuel does not settle it`);
+      // The bit decides how the car names its monitors, whatever the engine is.
+      assert.deepEqual([data.readiness_monitors.evaporative_system, data.supported_count, 'pm_filter' in data.readiness_monitors], ['incomplete', 8, false], label);
+    } finally { await client.close(); await server.close(); }
+  }
 });
 
 test('invalid VIN is returned as an error', async () => {

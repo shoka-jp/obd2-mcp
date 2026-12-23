@@ -34,7 +34,7 @@ import { findAdapters, NOT_CHECKED, type FindAdapterResult, type ProbeResult } f
 import { parseConnection, sessionConnectionError } from "./connection.js";
 import type { Transport } from "./transport.js";
 import { decodeVin } from "./vin.js";
-import { decodeFuelSystemStatus, decodeFuelType, decodeObdStandard, decodeOxygenSensors, type FuelSystemStatus, type OxygenSensors } from "./vehicle-info.js";
+import { decodeFuelSystemStatus, decodeFuelType, decodeObdStandard, decodeOxygenSensors, engineFor, type EngineType, type FuelSystemStatus, type OxygenSensors } from "./vehicle-info.js";
 
 const MONITORS_B = ["misfire", "fuel_system", "components"] as const;
 const MONITORS_CD = [
@@ -47,7 +47,7 @@ const MONITORS_CD = [
   "oxygen_sensor_heater",
   "egr_system",
 ] as const;
-/** Byte C/D bits for compression-ignition (diesel) engines; bits 2 and 4 are reserved. */
+/** Byte C/D bits for diesels that set bit 3 of byte B; bits 2 and 4 are reserved. Older diesels use the meanings above. */
 const MONITORS_CD_DIESEL: Array<[number, string]> = [
   [0, "nmhc_catalyst"],
   [1, "nox_scr"],
@@ -849,8 +849,8 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
         const own = status.find(s => s.module === address);
         return { ...moduleName(address), mil_on: own?.value?.mil_on ?? null, reports_monitors: own?.value?.reports_monitors ?? null, ...errorsOf({ mil_on: own?.error }) };
       });
-      const diesel = (b[1] & 0x08) !== 0;
-      const monitors = monitorBits(b, diesel, "not_supported");
+      const dieselMonitors = (b[1] & 0x08) !== 0;
+      const monitors = monitorBits(b, dieselMonitors, "not_supported");
       const states = Object.entries(monitors);
       const supported = states.filter(([, state]) => state !== "not_supported");
       // PID 41: the same monitors for the current drive cycle only. Optional: many cars do not answer it.
@@ -859,7 +859,7 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
       try {
         const cycle = await session.elm.obd("0141", "4141");
         requireBytes(cycle, 4, "0141");
-        const current = monitorBits(cycle, diesel, "not_enabled");
+        const current = monitorBits(cycle, dieselMonitors, "not_enabled");
         // Only monitors the vehicle supports at all; the rest stay in readiness_monitors as not_supported.
         for (const name of Object.keys(current)) if (monitors[name] === "not_supported") delete current[name];
         const enabled = Object.entries(current).filter(([, state]) => state !== "not_enabled");
@@ -886,6 +886,10 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
       };
       const obdStandard = await coded("1C", decodeObdStandard);
       const fuelType = await coded("51", decodeFuelType);
+      // Until about 2007 the bit for a diesel was reserved and always 0. So 0 alone does not mean petrol: the fuel has to
+      // say so, or an ignition timing (PID 0E), which only a petrol engine has.
+      let engineType: EngineType | undefined = dieselMonitors ? "compression_ignition" : engineFor(fuelType?.code);
+      if (!engineType && (await sensors.modulesWith("0E").catch(() => [])).length > 0) engineType = "spark_ignition";
       // PID 03 (fuel system status): optional as well, two bytes, one per fuel system.
       let fuelSystemStatus: FuelSystemStatus | null = null;
       try {
@@ -899,7 +903,8 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
       const oxygenSensors = await readOxygenSensors();
       return wrap({
         mil_on: anyOn(modules.map(m => m.mil_on)),
-        engine_type: diesel ? "compression_ignition" : "spark_ignition",
+        engine_type: engineType ?? null,
+        ...(engineType ? {} : { engine_type_note: "This car does not say what kind of engine it has. A diesel from before about 2007 looks like a petrol car here." }),
         obd_standard: obdStandard,
         fuel_type: fuelType,
         fuel_system_status: fuelSystemStatus,
@@ -921,7 +926,7 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
     "read_readiness",
     {
       title: "Read readiness monitors",
-      description: "Read readiness monitors (emissions self-tests): which ones this vehicle supports and whether each has completed. Useful before an emissions inspection, after a repair or for a used car; it does not determine whether the vehicle will pass. Monitors reported as not_supported do not apply to the vehicle, and diesel engines have their own set. Clearing codes or disconnecting the battery resets monitors; they complete again after enough driving, and some vehicles normally leave one (often EVAP) incomplete. this_drive_cycle shows the same monitors for the current drive only (not_enabled: conditions not met yet). obd_standard and fuel_type are what the vehicle reports about itself, not a check of which rules apply to it. fuel_system_status is closed or open loop right now (system_2 is null on the many vehicles with one fuel system): open loop is normal on a cold engine, under heavy load and during deceleration, and fuel trims and oxygen sensor readings mean little until the system is in closed loop. oxygen_sensors lists the sensors that are fitted, not whether they work (sensor 1 is before the catalyst, sensor 2 after it; B2 is a second cylinder bank). Any other null means that the vehicle did not answer; a null name, that the reported code is not in the published table.",
+      description: "Read readiness monitors (emissions self-tests): which ones this vehicle supports and whether each has completed. Useful before an emissions inspection, after a repair or for a used car; it does not determine whether the vehicle will pass. Monitors reported as not_supported do not apply to the vehicle. Diesel engines have their own set, except those from before about 2007; engine_type is null when the vehicle does not show whether it has such an engine or a petrol one. Clearing codes or disconnecting the battery resets monitors; they complete again after enough driving, and some vehicles normally leave one (often EVAP) incomplete. this_drive_cycle shows the same monitors for the current drive only (not_enabled: conditions not met yet). obd_standard and fuel_type are what the vehicle reports about itself, not a check of which rules apply to it. fuel_system_status is closed or open loop right now (system_2 is null on the many vehicles with one fuel system): open loop is normal on a cold engine, under heavy load and during deceleration, and fuel trims and oxygen sensor readings mean little until the system is in closed loop. oxygen_sensors lists the sensors that are fitted, not whether they work (sensor 1 is before the catalyst, sensor 2 after it; B2 is a second cylinder bank). Any other null means that the vehicle did not answer; a null name, that the reported code is not in the published table.",
       inputSchema: {},
       annotations: READ_ONLY,
     },

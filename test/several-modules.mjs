@@ -273,6 +273,7 @@ test('live data, supported sensors, freeze frame, readiness and VIN are those of
   assert.deepEqual([readiness.module, readiness.mil_on, readiness.readiness_monitors.oxygen_sensor, readiness.supported_count], ['7E8', true, 'complete', 7]);
   assert.deepEqual(readiness.modules, [{ address: '7E8', usual_role: 'engine', mil_on: false, reports_monitors: true }, { address: '7E9', usual_role: 'transmission', mil_on: true, reports_monitors: true }]);
   assert.match(readiness.note, /values are those of 7E8/);
+  assert.equal(readiness.engine_type, null, 'neither module reports a fuel or an ignition timing');
   const vin = await call('read_vin');
   assert.deepEqual([vin.vin, vin.module], ['1HGFC2F56GA000042', '7E8']);
   assert.match(vin.note, /answer of 7E9 .* different/);
