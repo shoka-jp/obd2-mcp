@@ -19,7 +19,7 @@ This project has not yet verified a real vehicle or adapter combination. The exa
 
 ### Try it first without a car
 
-In the Claude Desktop extension settings, keep **Adapter connection** as `mock` and set **Mock scenario** to `cleared`. In other clients, set `OBD2MCP_MOCK_SCENARIO=cleared`. Then run the **used_car_check** prompt. Without an AI client, the demo prints the same readings (Node.js 22 or 24):
+In the Claude Desktop extension settings, keep **Adapter connection** as `mock` and set **Mock scenario** to `cleared`. In other clients, set `OBD2MCP_MOCK_SCENARIO=cleared`. Then run the **used_car_check** prompt; when Claude offers to connect to a real car, say that you want to practise with the simulated one. Without an AI client, the demo prints the same readings (Node.js 22 or 24):
 
 ```bash
 npm exec --yes --package=https://github.com/shoka-jp/obd2-mcp/releases/download/v0.10.0/obd2-mcp-0.10.0.tgz -- obd2-mcp --demo --summary --scenario cleared
@@ -69,7 +69,7 @@ Useful questions for this result: when were the codes cleared or the battery rep
 
 ### まず車なしで試す
 
-Claude Desktopの拡張機能の設定で **Adapter connection** を `mock` のままにし、**Mock scenario** を `cleared` にします。ほかのクライアントでは `OBD2MCP_MOCK_SCENARIO=cleared` を設定します。そのうえで **used_car_check** を実行します。AIクライアントがなくても、デモで同じ読み取り結果を表示できます（Node.js 22または24）。
+Claude Desktopの拡張機能の設定で **Adapter connection** を `mock` のままにし、**Mock scenario** を `cleared` にします。ほかのクライアントでは `OBD2MCP_MOCK_SCENARIO=cleared` を設定します。そのうえで **used_car_check** を実行し、Claudeが実車への接続を勧めたら、模擬車両で練習したいと伝えます。AIクライアントがなくても、デモで同じ読み取り結果を表示できます（Node.js 22または24）。
 
 ```bash
 npm exec --yes --package=https://github.com/shoka-jp/obd2-mcp/releases/download/v0.10.0/obd2-mcp-0.10.0.tgz -- obd2-mcp --demo --summary --lang ja --scenario cleared

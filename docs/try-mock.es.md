@@ -27,7 +27,7 @@ npm run demo
 
 ## Opcional: conectar un cliente MCP
 
-Todas las opciones empiezan con el vehículo simulado.
+Todas las opciones empiezan con el vehículo simulado. Si Claude ofrece conectarse antes a un coche real, di que quieres practicar con el simulado.
 
 - **Claude Desktop:** descarga `obd2-mcp-0.10.0.mcpb` desde la [versión v0.10.0](https://github.com/shoka-jp/obd2-mcp/releases/tag/v0.10.0) y ábrelo con Claude Desktop. No hace falta terminal.
 - **Claude Code, sin Git:** después de ejecutar la demo anterior una vez (para que npm tenga el paquete en caché), registra el mismo paquete:
@@ -63,7 +63,7 @@ Con los sensores por defecto, `read_diagnostic_report` intenta leer además unos
 
 El vehículo simulado también es un lugar seguro para ver cómo se lee una comparación de antes y después. Pregunta por orden:
 
-1. «Recoge un informe de diagnóstico.»
+1. «Recoge un informe de diagnóstico del vehículo simulado.»
 2. «Borra los códigos del vehículo simulado.» El asistente te pide confirmación antes de borrar.
 3. «Recoge otro informe y compáralo con el anterior.»
 
