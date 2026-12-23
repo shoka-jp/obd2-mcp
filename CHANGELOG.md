@@ -85,6 +85,8 @@ In short, for the `read_diagnostic_report` entries that follow: with the default
 
 ### Fixed
 
+- An adapter that cannot be reached no longer costs minutes. After a failed attempt to connect, requests in the next second return the same error without trying again. Before, every value tried again: with a WiFi adapter out of range, a diagnostic report took 140 seconds (14 attempts) and `obd2-mcp --check` 80 seconds (8 attempts). Both now take 10 seconds. `reconnect` and `use_adapter` still try at once. Checked with simulated adapters only.
+
 - Cars with one of the older K-line protocols (ISO 9141-2 and ISO 14230-4/KWP2000, used by many Japanese cars from before about 2008) could fail to connect, or connect without showing their codes:
   - The first request after connecting may now take up to 30 seconds instead of 8. The adapter then tries one protocol after another, and each slow K-line initialization alone takes 2 to 3 seconds; when the time ran out, reconnecting started the search from the beginning. Requests after the car's first answer keep the 8-second limit.
   - `BUS INIT: OK` and `BUS INIT: ...OK` are recognised as the success messages they are, also when an adapter spells them slightly differently or joins them, or `SEARCHING...`, to the text that follows. `BUS INIT: ...ERROR` is still an error with the same next step.
