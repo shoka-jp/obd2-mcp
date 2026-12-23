@@ -9,8 +9,8 @@ This walkthrough uses simulated data, not a real vehicle. AI wording varies; the
 No AI client, car, or adapter is required. With Node.js 22 or 24 and npm, run the release package directly, without Git:
 
 ```bash
-npm exec --yes --package=https://github.com/shoka-jp/obd2-mcp/releases/download/v0.9.0/obd2-mcp-0.9.0.tgz -- obd2-mcp --demo --summary
-npm exec --yes --package=https://github.com/shoka-jp/obd2-mcp/releases/download/v0.9.0/obd2-mcp-0.9.0.tgz -- obd2-mcp --demo --summary --lang ja
+npm exec --yes --package=https://github.com/shoka-jp/obd2-mcp/releases/download/v0.10.0/obd2-mcp-0.10.0.tgz -- obd2-mcp --demo --summary
+npm exec --yes --package=https://github.com/shoka-jp/obd2-mcp/releases/download/v0.10.0/obd2-mcp-0.10.0.tgz -- obd2-mcp --demo --summary --lang ja
 ```
 
 Or, from a source checkout (Git required):
@@ -30,13 +30,13 @@ and does not prove that a real vehicle or adapter is compatible.
 
 ## Optional: connect an MCP client
 
-Every option starts with the simulated vehicle.
+Every option starts with the simulated vehicle. If Claude offers to connect to a real car first, say that you want to practise with the simulated one.
 
-- **Claude Desktop:** download `obd2-mcp-0.9.0.mcpb` from the [v0.9.0 release](https://github.com/shoka-jp/obd2-mcp/releases/tag/v0.9.0) and open it with Claude Desktop. No terminal is needed.
+- **Claude Desktop:** download `obd2-mcp-0.10.0.mcpb` from the [v0.10.0 release](https://github.com/shoka-jp/obd2-mcp/releases/tag/v0.10.0) and open it with Claude Desktop. No terminal is needed.
 - **Claude Code, without Git:** after running the demo above once (so npm has the package cached), register the same package:
 
   ```bash
-  claude mcp add obd2 --env OBD2MCP_CONNECTION=mock -- npx -y --package=https://github.com/shoka-jp/obd2-mcp/releases/download/v0.9.0/obd2-mcp-0.9.0.tgz obd2-mcp
+  claude mcp add obd2 --env OBD2MCP_CONNECTION=mock -- npx -y --package=https://github.com/shoka-jp/obd2-mcp/releases/download/v0.10.0/obd2-mcp-0.10.0.tgz obd2-mcp
   ```
 
   On native Windows, put `cmd /c` before `npx`.
@@ -80,13 +80,13 @@ Each scenario is built to show one situation. These questions are starting point
 
 | Scenario | Try asking | What the simulated data contains |
 | --- | --- | --- |
-| `healthy` | "Is this car ready for an emissions inspection?" | No codes, the warning light off and every readiness monitor complete |
-| `misfire` | "Which cylinder is misfiring, and what do you base that on?" | P0301 and misfire counts for cylinder 1 in the self-test results (`read_monitor_tests`). This simulated car has two cylinder banks: `read_readiness` lists `B2S1` and `B2S2` under `oxygen_sensors`, and the bank 2 oxygen sensors can be read by name as `o2_b2s1_voltage` (upstream, switching) and `o2_b2s2_voltage` (downstream, steady). Because of the misfire code, the diagnostic report with the default sensors also reads the bank 2 fuel trims `stft_b2` and `ltft_b2` and lists them under `added_for_codes`; fuel trims do not show which cylinder misfires |
-| `lean` | "Do the fuel trims agree with the stored code?" | P0171 with bank 1 short- and long-term fuel trims well above zero, live and in the freeze frame. This simulated car has a wide-range upstream oxygen sensor: `o2_b1s1_lambda` reads close to 1 while the trims are high, and `o2_b1s1_voltage` is unavailable. Because of the lean code, the diagnostic report with the default sensors also reads the bank 2 fuel trims `stft_b2` and `ltft_b2` and the measured lambda `o2_b1s1_lambda`, and lists them under `added_for_codes`; here the bank 2 trims read near zero while bank 1 is high, and the comparison does not identify the cause. A lambda near 1 does not rule out a problem: the high trims are what is holding it there |
-| `evap` | "Which self-test failed, and what is inexpensive to check first?" | P0456 and a failed very-small-leak test in the self-test results; `evap_vapor_pressure` reads a slight vacuum (−180 Pa), which alone does not confirm or rule out a leak. Because of the EVAP code, the diagnostic report (`read_diagnostic_report` with the default sensors) also reads `evap_purge` and `evap_vapor_pressure` and lists them under `added_for_codes` |
-| `cleared` | "I am thinking of buying this car. Were its codes cleared recently?" | Nothing stored and the light off, but a permanent P0420, three incomplete monitors and little driving since the codes were cleared |
-| `partial` | "What could you not read from this car, and what does that leave unknown?" | P0128 with coolant at 72 °C, several unsupported sensors, no freeze frame and no self-test results. Because of the thermostat code, a diagnostic report with the default sensors also reads `run_time` and asks for `ambient_temp`, which this car does not answer (`added_for_codes` lists it under `not_answered`) |
-| `diesel` | "Which readiness monitors does this diesel have, and which one is incomplete?" | P2463, diesel readiness monitors and the particulate filter monitor incomplete |
+| `healthy` | "Is the simulated car ready for an emissions inspection?" | No codes, the warning light off and every readiness monitor complete |
+| `misfire` | "Which cylinder of the simulated car is misfiring, and what do you base that on?" | P0301 and misfire counts for cylinder 1 in the self-test results (`read_monitor_tests`). This simulated car has two cylinder banks: `read_readiness` lists `B2S1` and `B2S2` under `oxygen_sensors`, and the bank 2 oxygen sensors can be read by name as `o2_b2s1_voltage` (upstream, switching) and `o2_b2s2_voltage` (downstream, steady). Because of the misfire code, the diagnostic report with the default sensors also reads the bank 2 fuel trims `stft_b2` and `ltft_b2` and lists them under `added_for_codes`; fuel trims do not show which cylinder misfires |
+| `lean` | "Do the fuel trims of the simulated car agree with the stored code?" | P0171 with bank 1 short- and long-term fuel trims well above zero, live and in the freeze frame. This simulated car has a wide-range upstream oxygen sensor: `o2_b1s1_lambda` reads close to 1 while the trims are high, and `o2_b1s1_voltage` is unavailable. Because of the lean code, the diagnostic report with the default sensors also reads the bank 2 fuel trims `stft_b2` and `ltft_b2` and the measured lambda `o2_b1s1_lambda`, and lists them under `added_for_codes`; here the bank 2 trims read near zero while bank 1 is high, and the comparison does not identify the cause. A lambda near 1 does not rule out a problem: the high trims are what is holding it there |
+| `evap` | "Which self-test of the simulated car failed, and what is inexpensive to check first?" | P0456 and a failed very-small-leak test in the self-test results; `evap_vapor_pressure` reads a slight vacuum (−180 Pa), which alone does not confirm or rule out a leak. Because of the EVAP code, the diagnostic report (`read_diagnostic_report` with the default sensors) also reads `evap_purge` and `evap_vapor_pressure` and lists them under `added_for_codes` |
+| `cleared` | "Suppose I want to buy the simulated car. Were its codes cleared recently?" | Nothing stored and the light off, but a permanent P0420, three incomplete monitors and little driving since the codes were cleared |
+| `partial` | "What could you not read from the simulated car, and what does that leave unknown?" | P0128 with coolant at 72 °C, several unsupported sensors, no freeze frame and no self-test results. Because of the thermostat code, a diagnostic report with the default sensors also reads `run_time` and asks for `ambient_temp`, which this car does not answer (`added_for_codes` lists it under `not_answered`) |
+| `diesel` | "Which readiness monitors does the simulated diesel have, and which one is incomplete?" | P2463, diesel readiness monitors and the particulate filter monitor incomplete |
 
 The answers describe simulated data. They do not show what a real car with the same code needs.
 
@@ -94,7 +94,7 @@ The answers describe simulated data. They do not show what a real car with the s
 
 The mock is also a safe place to see how a before-and-after comparison reads. Ask in turn:
 
-1. "Collect a diagnostic report."
+1. "Collect a diagnostic report of the simulated car."
 2. "Clear the codes on the mock vehicle." Claude asks you to confirm before it clears.
 3. "Collect another report and compare it with the previous one."
 
@@ -119,7 +119,7 @@ Check Node.js availability and that the client can start the MCP server. For a r
 AIクライアント・車・アダプターは不要です。Node.js 22または24とnpmがあれば、Gitを使わずにリリースパッケージを直接実行できます。
 
 ```bash
-npm exec --yes --package=https://github.com/shoka-jp/obd2-mcp/releases/download/v0.9.0/obd2-mcp-0.9.0.tgz -- obd2-mcp --demo --summary --lang ja
+npm exec --yes --package=https://github.com/shoka-jp/obd2-mcp/releases/download/v0.10.0/obd2-mcp-0.10.0.tgz -- obd2-mcp --demo --summary --lang ja
 ```
 
 ソースから実行する場合（Gitが必要）：
@@ -136,13 +136,13 @@ npm run demo:ja
 
 ### 次の選択肢：MCPクライアントにつなぐ
 
-どの方法も最初は模擬車両で動きます。
+どの方法も最初は模擬車両で動きます。Claudeが実車への接続を勧めたら、模擬車両で練習したいと伝えてください。
 
-- **Claude Desktop：** [v0.9.0リリース](https://github.com/shoka-jp/obd2-mcp/releases/tag/v0.9.0)から `obd2-mcp-0.9.0.mcpb` をダウンロードし、Claude Desktopで開きます。ターミナルは不要です。
+- **Claude Desktop：** [v0.10.0リリース](https://github.com/shoka-jp/obd2-mcp/releases/tag/v0.10.0)から `obd2-mcp-0.10.0.mcpb` をダウンロードし、Claude Desktopで開きます。ターミナルは不要です。
 - **Claude Code（Git不要）：** 上のデモを一度実行してパッケージをキャッシュしてから、同じパッケージを登録します。
 
   ```bash
-  claude mcp add obd2 --env OBD2MCP_CONNECTION=mock -- npx -y --package=https://github.com/shoka-jp/obd2-mcp/releases/download/v0.9.0/obd2-mcp-0.9.0.tgz obd2-mcp
+  claude mcp add obd2 --env OBD2MCP_CONNECTION=mock -- npx -y --package=https://github.com/shoka-jp/obd2-mcp/releases/download/v0.10.0/obd2-mcp-0.10.0.tgz obd2-mcp
   ```
 
   Windows（WSLではない環境）では `npx` の前に `cmd /c` を付けます。
@@ -179,13 +179,13 @@ claude mcp add obd2 --env OBD2MCP_CONNECTION=mock -- node "/absolute/path/to/obd
 
 | シナリオ | 聞いてみる質問 | 模擬データの内容 |
 | --- | --- | --- |
-| `healthy` | 「この車は排ガス検査を受けられる状態？」 | コードなし・警告灯消灯・レディネスモニターはすべて完了 |
-| `misfire` | 「どの気筒が失火している？ 根拠も教えて」 | P0301と、自己診断結果（`read_monitor_tests`）の1番気筒の失火回数。この模擬車両はバンクが2つあるエンジンで、`read_readiness` の `oxygen_sensors` に `B2S1` と `B2S2` が含まれ、バンク2のO2センサーを `o2_b2s1_voltage`（上流、上下に振れる）と `o2_b2s2_voltage`（下流、ほぼ一定）という名前で読めます。失火のコードがあるため、既定のセンサーでの診断レポートはバンク2の燃料補正 `stft_b2` と `ltft_b2` も読み取り、`added_for_codes` に記録します（燃料補正の値から、失火している気筒は分かりません） |
-| `lean` | 「燃料補正の値は記録されたコードと合っている？」 | P0171と、ライブデータ・フリーズフレームの両方で大きくプラスのバンク1燃料補正（短期・長期）。この模擬車両は上流に広域O2センサーを持ち、燃料補正が大きい一方で `o2_b1s1_lambda` は1付近を示し、`o2_b1s1_voltage` は読めません。混合気が薄いことを示すコードがあるため、既定のセンサーでの診断レポートはバンク2の燃料補正 `stft_b2`・`ltft_b2` と実測空燃比 `o2_b1s1_lambda` も読み、`added_for_codes` に記録します。この模擬車両ではバンク1が大きくプラスなのに対し、バンク2は0付近です（比べても原因は特定できません）。λが1に近くても問題がないとは言えません。大きな燃料補正がλを1付近に保っているためです |
-| `evap` | 「どの自己診断が不合格？ お金をかけずに先に確認できることは？」 | P0456と、自己診断結果の微小リークテスト不合格。`evap_vapor_pressure` はわずかな負圧（−180 Pa）で、この値だけではリークの有無は分かりません。EVAP系のコードがあるため、診断レポート（既定のセンサーでの `read_diagnostic_report`）は `evap_purge` と `evap_vapor_pressure` も読み、`added_for_codes` に記録します |
-| `cleared` | 「この車の購入を考えています。最近コードが消去されていない？」 | 記録済みコードなし・警告灯消灯だが、消去しても残るP0420、未完了のモニター3つ、消去後の走行がわずか |
-| `partial` | 「この車で読めなかった項目は？ そのせいで分からないことは？」 | P0128・水温72℃・一部センサー非対応・フリーズフレームなし・自己診断結果なし。サーモスタットのコードがあるため、既定のセンサーでの診断レポートは `run_time` も読み取り、`ambient_temp` も問い合わせますが、この車は応答しません（`added_for_codes` の `not_answered` に入ります） |
-| `diesel` | 「このディーゼル車にはどのレディネスモニターがある？ 未完了はどれ？」 | P2463、ディーゼル用のレディネスモニター、粒子状物質フィルターのモニターが未完了 |
+| `healthy` | 「模擬車両は排ガス検査を受けられる状態？」 | コードなし・警告灯消灯・レディネスモニターはすべて完了 |
+| `misfire` | 「模擬車両はどの気筒が失火している？ 根拠も教えて」 | P0301と、自己診断結果（`read_monitor_tests`）の1番気筒の失火回数。この模擬車両はバンクが2つあるエンジンで、`read_readiness` の `oxygen_sensors` に `B2S1` と `B2S2` が含まれ、バンク2のO2センサーを `o2_b2s1_voltage`（上流、上下に振れる）と `o2_b2s2_voltage`（下流、ほぼ一定）という名前で読めます。失火のコードがあるため、既定のセンサーでの診断レポートはバンク2の燃料補正 `stft_b2` と `ltft_b2` も読み取り、`added_for_codes` に記録します（燃料補正の値から、失火している気筒は分かりません） |
+| `lean` | 「模擬車両の燃料補正の値は、記録されたコードと合っている？」 | P0171と、ライブデータ・フリーズフレームの両方で大きくプラスのバンク1燃料補正（短期・長期）。この模擬車両は上流に広域O2センサーを持ち、燃料補正が大きい一方で `o2_b1s1_lambda` は1付近を示し、`o2_b1s1_voltage` は読めません。混合気が薄いことを示すコードがあるため、既定のセンサーでの診断レポートはバンク2の燃料補正 `stft_b2`・`ltft_b2` と実測空燃比 `o2_b1s1_lambda` も読み、`added_for_codes` に記録します。この模擬車両ではバンク1が大きくプラスなのに対し、バンク2は0付近です（比べても原因は特定できません）。λが1に近くても問題がないとは言えません。大きな燃料補正がλを1付近に保っているためです |
+| `evap` | 「模擬車両はどの自己診断が不合格？ お金をかけずに先に確認できることは？」 | P0456と、自己診断結果の微小リークテスト不合格。`evap_vapor_pressure` はわずかな負圧（−180 Pa）で、この値だけではリークの有無は分かりません。EVAP系のコードがあるため、診断レポート（既定のセンサーでの `read_diagnostic_report`）は `evap_purge` と `evap_vapor_pressure` も読み、`added_for_codes` に記録します |
+| `cleared` | 「模擬車両を中古で買うつもりで見ています。最近コードが消去されていない？」 | 記録済みコードなし・警告灯消灯だが、消去しても残るP0420、未完了のモニター3つ、消去後の走行がわずか |
+| `partial` | 「模擬車両で読めなかった項目は？ そのせいで分からないことは？」 | P0128・水温72℃・一部センサー非対応・フリーズフレームなし・自己診断結果なし。サーモスタットのコードがあるため、既定のセンサーでの診断レポートは `run_time` も読み取り、`ambient_temp` も問い合わせますが、この車は応答しません（`added_for_codes` の `not_answered` に入ります） |
+| `diesel` | 「模擬のディーゼル車にはどのレディネスモニターがある？ 未完了はどれ？」 | P2463、ディーゼル用のレディネスモニター、粒子状物質フィルターのモニターが未完了 |
 
 回答は模擬データの説明です。同じコードが出た実車に何が必要かを示すものではありません。
 
@@ -193,7 +193,7 @@ claude mcp add obd2 --env OBD2MCP_CONNECTION=mock -- node "/absolute/path/to/obd
 
 模擬車両は、前後の比較がどう見えるかを安全に確かめる場所にもなります。次の順番で頼みます。
 
-1. 「診断レポートを集めて」
+1. 「模擬車両の診断レポートを集めて」
 2. 「モック車両のコードを消去して」（消去の前に、Claudeが確認を求めます）
 3. 「もう一度レポートを集めて、前のレポートと比べて」
 

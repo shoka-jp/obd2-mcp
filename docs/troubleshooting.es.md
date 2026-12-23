@@ -26,7 +26,7 @@ Los registros pueden contener tu nombre de usuario y rutas de carpetas. Elimína
 
 - Pídele a Claude: *«Conéctate al adaptador de mi coche.»* Usa `find_adapter` para revisar los puertos que parecen un adaptador y `use_adapter` para conectarse.
 - Si no encuentra nada, pídele que ejecute `list_serial_ports`, o ejecuta `obd2-mcp --list-ports`. Para saber cuál es el adaptador, desenchúfalo (o desemparéjalo), vuelve a listar y mira qué entrada ha desaparecido.
-- Un adaptador **solo Bluetooth LE** (BLE) no aparece como puerto serie en el ordenador. La rama `main` puede conectarse a él de forma experimental, con un paquete adicional y sin haberse probado con un adaptador real; no hay que emparejarlo. Consulta [cómo prepararlo](./adapters.es.md#adaptadores-solo-bluetooth-le-experimental).
+- Un adaptador **solo Bluetooth LE** (BLE) no aparece como puerto serie en el ordenador. La extensión de Claude Desktop no puede usarlo. Fuera de ella, obd2-mcp puede conectarse a él desde la v0.10.0 de forma experimental, con un paquete adicional y sin haberse probado con un adaptador real; no hay que emparejarlo. Consulta [cómo prepararlo](./adapters.es.md#adaptadores-solo-bluetooth-le-experimental).
 - **Bluetooth en Windows:** un adaptador emparejado puede recibir dos puertos COM. En los ajustes de Bluetooth → Más opciones de Bluetooth → Puertos COM, usa el marcado como **saliente** (*Outgoing*).
 - **Bluetooth en macOS:** si un puerto `/dev/tty.*` se queda esperando sin respuesta, prueba el `/dev/cu.*` correspondiente.
 - **Bluetooth en Linux:** emparejarlo no crea por sí solo un puerto serie; hay que asignarlo con `rfcomm`. Los pasos están en la [guía completa](./troubleshooting.md#bluetooth-adapters) (en inglés y japonés; no probados con un adaptador real).
@@ -40,7 +40,7 @@ Los registros pueden contener tu nombre de usuario y rutas de carpetas. Elimína
 
 ## 3. Adaptador WiFi
 
-- El ordenador debe conectarse a la red WiFi del propio adaptador. Mientras tanto es habitual quedarse sin internet.
+- El ordenador debe conectarse a la red WiFi del propio adaptador. Mientras tanto es habitual quedarse sin internet, y entonces Claude no puede responder: hace falta otra conexión al mismo tiempo, por ejemplo un móvil conectado por cable USB (no probado).
 - Después pídele a Claude que se conecte: `find_adapter` con `include_wifi` prueba las direcciones de fábrica habituales (`192.168.0.10:35000`, y `192.168.0.74:23` para OBDLink MX WiFi) enviando solo el comando de identificación. Si el tuyo usa otra dirección, consulta el manual.
 - Una conexión que no se acepta en 10 segundos falla por tiempo de espera. Comprueba la red, la dirección y que un cortafuegos no bloquee la conexión.
 

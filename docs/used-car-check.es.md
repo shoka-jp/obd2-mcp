@@ -15,17 +15,18 @@ Es una versión breve de la [guía en inglés y japonés](./used-car-check.md). 
 
 1. **Pide permiso al vendedor** para enchufar un adaptador OBD-II y leer datos. Solo lee; nunca borres códigos en un coche que no es tuyo.
 2. Con el coche **aparcado**, enchufa el adaptador ELM327 en el puerto OBD-II, normalmente bajo el salpicadero en el lado del conductor. Pon el contacto, o deja el motor al ralentí al aire libre. Si aún no tienes adaptador, mira [qué tipo elegir](./adapters.es.md).
-3. En Claude Desktop, elige **used_car_check** entre los prompts de obd2-mcp en el menú de adjuntos (+). Opcionalmente añade lo que ha dicho el vendedor (por ejemplo, «sin testigos encendidos, batería cambiada la semana pasada») y el idioma de la respuesta.
-4. Claude te pide que confirmes el permiso y después lee el informe de diagnóstico, los códigos permanentes y, si el coche lo admite, los ciclos de calentamiento y la distancia desde el último borrado de códigos, la distancia recorrida con el testigo encendido, el tiempo de funcionamiento del motor y el cuentakilómetros registrado por la centralita del motor (coches más recientes). Primero da un resumen breve y después las preguntas para el vendedor. Si se ha leído el cuentakilómetros, compáralo con el del cuadro: una diferencia grande es una pregunta para el vendedor, no una prueba, porque los módulos se pueden sustituir.
-5. **Después de la prueba de conducción**, ya aparcado, pídele a Claude que lea de nuevo. Recoge un segundo informe y lo compara con el primero (`compare_diagnostic_reports`): un código pendiente que aparece, o monitores que se completan, son más datos para decidir. Un solo trayecto puede no completar todos los monitores.
-6. Lleva las preguntas al vendedor, y deja que una inspección profesional previa a la compra revise lo que una lectura no puede ver.
+3. **Conéctate antes de leer.** Empareja un adaptador Bluetooth en los ajustes del ordenador y pídele a Claude: *«Conéctate al adaptador del coche.»* Espera a que diga que el adaptador responde. El ordenador necesita internet, por ejemplo del móvil. Claude Desktop empieza cada vez con el vehículo simulado (salvo que hayas cambiado **Adapter connection**): si una respuesta dice que los datos son simulados, no son de este coche.
+4. En Claude Desktop, elige **used_car_check** entre los prompts de obd2-mcp en el menú de adjuntos (+). Opcionalmente añade lo que ha dicho el vendedor (por ejemplo, «sin testigos encendidos, batería cambiada la semana pasada») y el idioma de la respuesta.
+5. Claude te pide que confirmes el permiso y después lee el informe de diagnóstico, los códigos permanentes y, si el coche lo admite, los ciclos de calentamiento y la distancia desde el último borrado de códigos, la distancia recorrida con el testigo encendido, el tiempo de funcionamiento del motor y el cuentakilómetros registrado por la centralita del motor (coches más recientes). Primero da un resumen breve y después las preguntas para el vendedor. Si se ha leído el cuentakilómetros, compáralo con el del cuadro: una diferencia grande es una pregunta para el vendedor, no una prueba, porque los módulos se pueden sustituir.
+6. **Para la prueba de conducción, desenchufa el adaptador,** para que nada estorbe a los pedales. Ya aparcado, vuelve a enchufarlo y pídele a Claude que se conecte de nuevo y vuelva a leer. Recoge un segundo informe y lo compara con el primero (`compare_diagnostic_reports`): un código pendiente que aparece, o monitores que se completan, son más datos para decidir. Un solo trayecto puede no completar todos los monitores.
+7. Desenchufa el adaptador, lleva las preguntas al vendedor, y deja que una inspección profesional previa a la compra revise lo que una lectura no puede ver.
 
 ## Pruébalo antes sin coche
 
-En los ajustes de la extensión de Claude Desktop, deja **Adapter connection** en `mock` y pon **Mock scenario** en `cleared`. En otros clientes, define `OBD2MCP_MOCK_SCENARIO=cleared`. Después ejecuta el prompt **used_car_check**. Sin cliente de IA, la demo muestra las mismas lecturas (Node.js 22 o 24; la salida está en inglés):
+En los ajustes de la extensión de Claude Desktop, deja **Adapter connection** en `mock` y pon **Mock scenario** en `cleared`. En otros clientes, define `OBD2MCP_MOCK_SCENARIO=cleared`. Después ejecuta el prompt **used_car_check**; cuando Claude ofrezca conectarse a un coche real, di que quieres practicar con el simulado. Sin cliente de IA, la demo muestra las mismas lecturas (Node.js 22 o 24; la salida está en inglés):
 
 ```bash
-npm exec --yes --package=https://github.com/shoka-jp/obd2-mcp/releases/download/v0.9.0/obd2-mcp-0.9.0.tgz -- obd2-mcp --demo --summary --scenario cleared
+npm exec --yes --package=https://github.com/shoka-jp/obd2-mcp/releases/download/v0.10.0/obd2-mcp-0.10.0.tgz -- obd2-mcp --demo --summary --scenario cleared
 ```
 
 El coche simulado se ve así:
@@ -40,7 +41,7 @@ El coche simulado se ve así:
 
 Preguntas útiles con este resultado: ¿cuándo se borraron los códigos o se cambió la batería, y por qué? ¿Se ha hecho algo en el catalizador o en las sondas de oxígeno, y hay facturas de la reparación? ¿Se puede conducir el coche más tiempo, o volver a revisarlo más adelante, antes de decidir? Un cambio de batería explica los monitores incompletos, pero no el `P0420` permanente.
 
-Para practicar antes la comparación del paso 5, sigue [Comparar dos informes](./try-mock.es.md#comparar-dos-informes) con el vehículo simulado: verás cómo se lee un antes y un después. Ese ejercicio borra códigos solo en el vehículo simulado; en la visita no borres nada.
+Para practicar antes la comparación del paso 6, sigue [Comparar dos informes](./try-mock.es.md#comparar-dos-informes) con el vehículo simulado: verás cómo se lee un antes y un después. Ese ejercicio borra códigos solo en el vehículo simulado; en la visita no borres nada.
 
 ## Límites
 

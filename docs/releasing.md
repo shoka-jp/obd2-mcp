@@ -46,7 +46,7 @@ The package is not on the npm registry yet; installs use the GitHub release tarb
 npm trusted publishing can only be set up for a package that already exists, so the first version is published from the maintainer's computer.
 
 1. Sign in to npmjs.com with two-factor authentication turned on. Check that `obd2-mcp` is still free (`npm view obd2-mcp` answers 404) and that the account will own it.
-2. Check out the released tag (for example `git checkout v0.9.0`), then run `npm ci`, `npm test` and `npm run test:package`, and inspect `npm pack --dry-run`.
+2. Check out the released tag (for example `git checkout v0.10.0`), then run `npm ci`, `npm test` and `npm run test:package`, and inspect `npm pack --dry-run`.
 3. Run `npm login`, then `npm publish --access public`. npm asks for the second factor in the browser or terminal.
 4. Check `npm view obd2-mcp version`, then install that exact version into an empty directory and run it against the mock vehicle (`npx -y obd2-mcp@<version> --demo --summary`).
 
