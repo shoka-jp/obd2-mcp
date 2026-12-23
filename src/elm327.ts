@@ -1,8 +1,9 @@
+import { answerSizes, engineOf, isOlderCodeLine, isRefusal, splitByModule, type ModuleAnswer } from "./modules.js";
 import { DEFAULT_TIMEOUT, type Transport } from "./transport.js";
 
 export class NoDataError extends Error {
-  constructor(cmd: string) {
-    super(`Vehicle returned NO DATA for "${cmd}" (parameter not supported, or ignition off)`);
+  constructor(cmd: string, from = "Vehicle") {
+    super(`${from} returned NO DATA for "${cmd}" (parameter not supported, or ignition off)`);
   }
 }
 
@@ -65,6 +66,14 @@ export class Elm327 {
   private unanswered = { ms: 0, ended: 0 };
   private pause: { until: number; text: string } | null = null;
   private failedStart: { until: number; error: unknown } | null = null;
+  /** Several control modules have answered one request: from then on headers stay on, because they name the sender. */
+  private several = false;
+  /** The adapter accepts ATH1 but shows no headers, so several answers cannot be told apart. */
+  private nameless = false;
+  /** The modules seen with headers on, each with the requests that it has answered. */
+  private seen = new Map<string, Set<string>>();
+  /** Those that fill up short CAN frames: a shorter one from them has lost something. */
+  private padded = new Set<string>();
   /** Serializes requests, so a headers-on section (withHeaders) never interleaves with another request. */
   private queue: Promise<unknown> = Promise.resolve();
 
@@ -77,6 +86,11 @@ export class Elm327 {
   /** The connection was opened, or is being opened, and not closed since, also when the adapter stopped answering. */
   get inUse(): boolean {
     return this.initialized || this.initializing !== null;
+  }
+
+  /** The control modules that report trouble codes, once it is known that the car has several modules; empty before. */
+  get modules(): string[] {
+    return [...this.seen].filter(([, answered]) => ["0101", ...CODE_REQUESTS].some(cmd => answered.has(cmd))).map(([module]) => module).sort();
   }
 
   async init(): Promise<string> {
@@ -96,6 +110,9 @@ export class Elm327 {
         this.unanswered.ms = 0;
         this.pause = null;
         this.failedStart = null;
+        this.several = this.nameless = false;
+        this.seen.clear();
+        this.padded.clear();
         return identity;
       } catch (err) {
         await this.transport.close();
@@ -131,8 +148,9 @@ export class Elm327 {
    * Run fn with message headers shown (ATH1), so answers from several control
    * modules can be told apart. fn gets a send function that returns the cleaned
    * response lines (NO DATA and adapter errors throw as in obd()). Headers are
-   * turned off again afterwards; if that fails, the session is closed so that
-   * the next request re-initializes the adapter instead of misreading headers.
+   * turned off again afterwards, unless the car has several modules; if that
+   * fails, the session is closed so that the next request re-initializes the
+   * adapter instead of misreading headers.
    */
   async withHeaders<T>(fn: (send: (cmd: string) => Promise<string[]>) => Promise<T>): Promise<T> {
     return this.exclusive(async () => {
@@ -147,9 +165,9 @@ export class Elm327 {
     try {
       return await fn(cmd => this.lines(cmd));
     } finally {
-      let restored = false;
+      let restored = this.several;
       try {
-        restored = clean(await this.transport.sendRaw("ATH0")).includes("OK");
+        restored ||= clean(await this.transport.sendRaw("ATH0")).includes("OK");
       } catch {
         restored = false;
       }
@@ -211,14 +229,118 @@ export class Elm327 {
   /**
    * Send an OBD request ("03", "0101", "020200"…) and return the payload bytes
    * that follow `expectPrefix` (hex, no spaces) in the reassembled response.
+   * When several control modules answer, these are the bytes of the engine module.
    */
   async obd(cmd: string, expectPrefix: string): Promise<number[]> {
-    return this.exclusive(() => this.obdUnlocked(cmd, expectPrefix));
+    return this.engineAnswer(cmd, await this.answers(cmd, expectPrefix)).bytes;
   }
 
-  private async obdUnlocked(cmd: string, expectPrefix: string): Promise<number[]> {
-    await this.ensureInit();
-    const answer = await this.lines(cmd);
+  /**
+   * The answer of the engine module. Between others there is no choice: when it is not clear which module is the
+   * engine, an answer counts only if no other module gave one. `orOther`: a module that answers alone may also stand
+   * in for an engine that has never answered this request; the result names it.
+   */
+  engineAnswer(cmd: string, answers: ModuleAnswer[], orOther = false): ModuleAnswer {
+    const names = answers.flatMap(({ module }) => module ?? []);
+    const engine = engineOf([...new Set([...this.seen.keys(), ...names])]);
+    const single = answers.length === 1 ? answers[0] : undefined;
+    const standsIn = !engine || (orOther && !this.seen.get(engine)?.has(cmd));
+    // The codes of one module are never passed off as those of the car.
+    const own = single || !CODE_REQUESTS.includes(cmd) ? answers.find(({ module }) => module === engine) : undefined;
+    const answer = own ?? (standsIn ? single : undefined);
+    if (!answer && engine && single) throw new NoDataError(cmd, `Engine module ${engine}`);
+    if (!answer) throw new Error(`Ambiguous response to "${cmd}": ${names.length} control modules answered (${names.join(", ")})`);
+    if (answer.error) throw new Error(`Invalid response to "${cmd}": ${answer.error}`);
+    return answer;
+  }
+
+  /**
+   * What each control module answers. On most cars only one does; it is asked without headers and stays without a name
+   * (module null). When several answer, the same request is repeated once with headers, which name the sender. From
+   * then on headers stay on, so that every later request is sent only once. A module that is silent, or does not
+   * support the request, is not in the result; one whose answer cannot be used is there with the reason.
+   */
+  async answers(cmd: string, prefix: string): Promise<ModuleAnswer[]> {
+    return this.exclusive(async () => {
+      await this.ensureInit();
+      return this.several ? this.askModules(cmd, prefix) : this.askCar(cmd, prefix);
+    });
+  }
+
+  /** Remember which modules the car has. */
+  private note(cmd: string, answers: ModuleAnswer[]): void {
+    for (const { module, error } of answers) {
+      if (module !== null && !error) this.seen.set(module, (this.seen.get(module) ?? new Set()).add(cmd));
+    }
+  }
+
+  private async askModules(cmd: string, prefix: string): Promise<ModuleAnswer[]> {
+    let lines = await this.lines(cmd);
+    let answers = splitByModule(lines, cmd, prefix, this.padded);
+    if (!answers && cmd !== "04") {
+      // The chip has restarted with its defaults (see askVehicle), so the headers are off again.
+      await this.transport.sendRaw("ATH1");
+      lines = await this.lines(cmd);
+      answers = splitByModule(lines, cmd, prefix, this.padded);
+    }
+    if (!answers) throw new Error(`Ambiguous response to "${cmd}": the adapter does not name the control modules (${lines.join(" | ")})`);
+    if (answers.length === 0) throw new NotSupportedError(cmd, lines.join(" | "));
+    this.note(cmd, answers);
+    // On the older protocols nothing shows that a line of a list is missing, and one line can be all that is left of two.
+    // So a list with codes is read twice (see askCar).
+    if (CODE_REQUESTS.includes(cmd) && answers.some(({ module, bytes }) => module?.length === 2 && bytes.some(byte => byte > 0))) {
+      const second = await this.repeat(cmd);
+      if (sorted(second) !== sorted(lines)) throw changed(cmd, lines, second);
+    }
+    return answers;
+  }
+
+  /** The same request once more. No data now is a changed answer, not a missing one. */
+  private async repeat(cmd: string): Promise<string[]> {
+    return this.lines(cmd).catch(err => {
+      if (err instanceof NoDataError) return [];
+      throw err;
+    });
+  }
+
+  private async askCar(cmd: string, prefix: string): Promise<ModuleAnswer[]> {
+    const first = await this.lines(cmd);
+    const asOne = () => [{ module: null, bytes: this.payload(cmd, prefix, first) }];
+    const sizes = answerSizes(first, cmd, prefix);
+    // The request to clear codes is never sent twice.
+    if (sizes.length < 2 || this.nameless || cmd === "04") return asOne();
+    const older = first.some(l => isOlderCodeLine(l, prefix));
+    const { second, answers, agree } = await this.headersOn(async () => {
+      const second = await this.repeat(cmd);
+      const answers = splitByModule(second, cmd, prefix, this.padded) ?? [];
+      const good = answers.filter(a => !a.error);
+      // Both reads must agree. Lines of trouble codes on the older protocols are not counted or numbered, so they must
+      // be the same ones, now with three header bytes and a checksum byte. Other answers must have the same sizes.
+      const before = older ? first.map(compact) : sizes.map(String);
+      const now = older ? second.map(l => compact(l).slice(6, -2)) : good.map(a => String(prefix.length / 2 + a.bytes.length));
+      const list = (items: string[]) => sorted(items.filter(l => !isRefusal(l, cmd)));
+      // A CAN frame shorter than others that are filled up has probably lost data, and filler stands in its place.
+      const whole = this.padded.size === 0 || new Set(second.map(l => compact(l).length)).size === 1;
+      // Headers stay on also when a part has changed, but not when these lines are not understood at all.
+      this.several = good.length > 1 && before.some(item => now.includes(item));
+      if (this.several) this.note(cmd, answers);
+      return { second, answers, agree: whole && list(before) === list(now) };
+    }).catch(err => {
+      if (/^Adapter rejected ATH1/.test(err.message)) asOne(); // throws: there are several answers without names
+      throw err;
+    });
+    if (agree && this.several) return answers;
+    // One module: a long list on the older protocols, or it sent the same answer twice, which is an error of its own.
+    if (answers.length === 1 && (agree || (!older && answers[0].error))) return [{ module: null, bytes: this.engineAnswer(cmd, answers).bytes }];
+    if (!older && answerSizes(second, cmd, prefix).length > 1) {
+      this.nameless = true;
+      return asOne();
+    }
+    throw changed(cmd, first, second);
+  }
+
+  /** The payload of one answer without headers. Anything that could come from two modules throws. */
+  private payload(cmd: string, expectPrefix: string, answer: string[]): number[] {
     // Beside another module's answer, a refusal says nothing about that answer. Clearing codes (04) keeps every line.
     const lines = cmd === "04" ? answer : answer.filter(l => !isRefusal(compact(l), cmd));
     if (answer.length > 0 && lines.length === 0) throw new NotSupportedError(cmd, answer.join(" | "));
@@ -257,7 +379,7 @@ export class Elm327 {
       const text = lines.filter(l => !responses.includes(l));
       const doubtful = cmd === "04" || CODE_REQUESTS.includes(cmd) ? text.length > 0 : text.some(l => compact(l).startsWith(prefix));
       if (responses.length === 1 && !doubtful) hex = compact(responses[0]);
-      else hex = await this.joinLegacyLines(cmd, prefix, lines);
+      else hex = joinNumberedLines(cmd, prefix, lines);
     }
     if (hex.length % 2 || !hex.startsWith(expectPrefix.toUpperCase())) {
       throw new Error(`Unexpected response to "${cmd}": ${lines.join(" | ") || "(empty)"}`);
@@ -268,36 +390,6 @@ export class Elm327 {
       bytes.push(parseInt(payload.slice(i, i + 2), 16));
     }
     return bytes;
-  }
-
-  /**
-   * The older protocols (J1850, ISO 9141-2, ISO 14230-4) carry at most seven data bytes per line, so a longer
-   * answer takes several full lines. Two control modules answering look much the same, so the lines are joined
-   * only when they are known to come from one module; anything else throws.
-   */
-  private async joinLegacyLines(cmd: string, prefix: string, raw: string[]): Promise<string> {
-    const lines = raw.map(compact);
-    const fullLines = lines.length > 1 && lines.every(l => /^[0-9A-F]{14}$/.test(l) && l.startsWith(prefix));
-    // Mode 09 numbers its lines from 01: a second module's answer or a lost line breaks the numbering.
-    if (fullLines && cmd.startsWith("09") && lines.every((l, i) => parseInt(l.slice(4, 6), 16) === i + 1)) {
-      return prefix + lines.map(l => l.slice(6)).join("");
-    }
-    if (!fullLines || !CODE_REQUESTS.includes(cmd)) throw new Error(`Ambiguous or invalid response to "${cmd}": ${raw.join(" | ")}`);
-    // Trouble codes have no numbering, so read them once more with headers: three header bytes (the third is the
-    // sender), the same seven data bytes, one checksum byte. No data now is a changed answer, not a missing one.
-    const headered = (await this.headersOn(send => send(cmd)).catch(err => {
-      if (err instanceof NoDataError) return [];
-      throw err;
-    })).map(compact).filter(l => !isRefusal(l.slice(6, -2), cmd));
-    const complete = headered.every(l => l.length === 22);
-    const senders = new Set(headered.map(l => l.slice(4, 6)));
-    if (complete && senders.size > 1) {
-      throw new Error(`Ambiguous response to "${cmd}": ${senders.size} control modules answered (${[...senders].join(", ")}); their codes are not combined`);
-    }
-    if (!complete || headered.map(l => l.slice(6, 20)).join() !== lines.join()) {
-      throw new Error(`Ambiguous response to "${cmd}": a second read with headers did not match (${lines.join(" | ")}, then ${headered.join(" | ") || "no data"})`);
-    }
-    return prefix + lines.map(l => l.slice(prefix.length)).join("");
   }
 
   async close(): Promise<void> {
@@ -325,10 +417,26 @@ export class Elm327 {
   }
 }
 
-const isFailure = (line: string) => FATAL_PATTERNS.some(p => line.includes(p));
+/**
+ * The older protocols (J1850, ISO 9141-2, ISO 14230-4) carry at most seven data bytes per line, so a longer answer
+ * takes several full lines. Mode 09 numbers them from 01: a second module's answer or a lost line breaks the
+ * numbering. Everything else that has several lines throws, because it could come from two modules.
+ */
+function joinNumberedLines(cmd: string, prefix: string, raw: string[]): string {
+  const lines = raw.map(compact);
+  const fullLines = lines.length > 1 && lines.every(l => /^[0-9A-F]{14}$/.test(l) && l.startsWith(prefix));
+  if (!fullLines || !cmd.startsWith("09") || !lines.every((l, i) => parseInt(l.slice(4, 6), 16) === i + 1)) {
+    throw new Error(`Ambiguous or invalid response to "${cmd}": ${raw.join(" | ")}`);
+  }
+  return prefix + lines.map(l => l.slice(6)).join("");
+}
 
-/** 7F, the mode, then 11, 12 or 31: the vehicle does not support the request. */
-const isRefusal = (line: string, cmd: string) => new RegExp(`^7F${cmd.slice(0, 2)}(?:11|12|31)$`).test(line);
+const sorted = (items: string[]) => [...items].sort().join();
+
+const changed = (cmd: string, first: string[], second: string[]) =>
+  new Error(`Ambiguous response to "${cmd}": a second read with headers did not match (${first.map(compact).join(" | ")}, then ${second.map(compact).join(" | ") || "no data"})`);
+
+const isFailure = (line: string) => FATAL_PATTERNS.some(p => line.includes(p));
 
 /** Split a raw adapter response into trimmed, useful lines (echo, status text and noise removed). */
 function clean(raw: string): string[] {

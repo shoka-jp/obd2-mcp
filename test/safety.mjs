@@ -563,7 +563,7 @@ test('stored, pending and permanent codes in several lines are joined, with ISO 
   }
 });
 
-test('trouble codes of two control modules are never combined', async () => {
+test('trouble codes of two control modules are never combined without saying so', async () => {
   for (const [engine, transmission] of [
     [['43 01 33 00 00 00 00'], ['43 07 05 00 00 00 00']],
     [['43 01 33 01 34 01 35'], ['43 07 05 00 00 00 00']], // without headers this looks like one module with four codes
@@ -572,13 +572,6 @@ test('trouble codes of two control modules are never combined', async () => {
     const elm = new Elm327(olderCar({ 10: { '03': engine }, 18: { '03': transmission } }));
     await assert.rejects(elm.obd('03', '43'), /^Error: Ambiguous response to "03": 2 control modules answered \(10, 18\)/);
   }
-  // Two modules answering the status request first: an error for the whole read, not "no codes".
-  const { client, server } = await clientFor(olderCar({ 10: { '0101': ['41 01 00 07 65 00'] }, 18: { '0101': ['41 01 00 04 00 00'] } }));
-  try {
-    const result = await client.callTool({ name: 'read_dtcs', arguments: {} });
-    assert.equal(result.isError, true);
-    assert.match(result.content[0].text, /Ambiguous or invalid response/);
-  } finally { await client.close(); await server.close(); }
 });
 
 test('a second read of trouble codes that does not match the first is an error, not a shorter list', async () => {
@@ -735,7 +728,7 @@ test('clearing on a real adapter is done only when 44 is the whole answer, and t
         assert.equal(result.isError === true, hint !== undefined, response);
         if (hint) assert.match(data.hint, hint, response);
         if (hint === uncertain) assert.doesNotMatch(data.hint, /try again/i, response);
-        assert.deepEqual(requests(car), ['04'], response);
+        assert.deepEqual(requests(car), ['0101', '04'], response); // this car has no answer to 0101, which changes nothing
       } finally { await client.close(); await server.close(); }
     }
   } finally {

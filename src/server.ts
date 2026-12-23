@@ -5,6 +5,7 @@ import { parseDtcPayload, decodeDtcPair } from "./dtc.js";
 import { codeInfo } from "./dtc-info.js";
 import { PIDS, PID_BY_NAME, DEFAULT_PIDS, FREEZE_PIDS, oxygenLayoutError, resolvePidName, unknownPidMessage } from "./pids.js";
 import { discoverSupportedPids } from "./supported-pids.js";
+import { allCodes, anyOn, decodeAnswers, moduleName, type ModuleValue } from "./modules.js";
 import { listSerialPorts } from "./ports.js";
 import { registerPrompts } from "./prompts.js";
 import { registerResources, KEPT_REPORTS, type SessionRecord } from "./resources.js";
@@ -205,6 +206,12 @@ const REPORT_ADDITIONS = [
   },
 ] as const;
 
+/** In results of cars on which several control modules answer. */
+const SEVERAL_MODULES = "Several control modules of this car answered. modules shows what each one said, so say which one a code comes from. null means that a module did not answer, not that it has no codes. usual_role is what the address usually stands for, not something the module said.";
+
+/** A USB adapter has power from the computer, so it can go from car to car without losing its connection. */
+const SILENT_MODULE = " A module that answered before and now says nothing at all may belong to another car: if the adapter was moved, call reconnect and read again.";
+
 const SWITCHED = "The adapter connection was changed while this call was running, so its result was dropped: it could mix two cars. Call it again.";
 
 export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): McpServer {
@@ -252,14 +259,44 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
     return { content: [{ type: "text" as const, text: JSON.stringify(payload) }] };
   };
 
-  const fail = (err: unknown) => {
+  const fail = (err: unknown, data: Record<string, unknown> = {}) => {
     const error = String(err instanceof Error ? err.message : err);
     const hint = errorHint(error, session.elm.describe());
     return {
-      content: [{ type: "text" as const, text: JSON.stringify({ error, ...(hint ? { hint } : {}) }) }],
+      content: [{ type: "text" as const, text: JSON.stringify({ error, ...(hint ? { hint } : {}), ...data }) }],
       isError: true,
     };
   };
+
+  /** The modules that report trouble codes and those in these answers; a single null when one module answers for the car. */
+  const modulesIn = (...answers: ModuleValue<unknown>[][]) => {
+    const named = [...session.elm.modules, ...answers.flat().flatMap(({ module }) => module ?? [])];
+    return named.length > 0 ? [...new Set(named)].sort() : [null];
+  };
+
+  /** Why the answers of a module cannot be used, by the name of the value. */
+  const errorsOf = (errors: Record<string, string | undefined>) => {
+    const found = Object.entries(errors).filter(([, error]) => error);
+    return found.length ? { errors: Object.fromEntries(found) as Record<string, string> } : {};
+  };
+
+  /** `data` holds the values for the whole car. They are left out when a module could not be read: they would look complete. */
+  const wrapModules = (data: Record<string, unknown>, modules: Array<{ address?: string; errors?: Record<string, string> }>, codes: string[], hint = "") => {
+    remember(codes);
+    const info = codeInfo(codes);
+    const more = { ...(info ? { code_info: info } : {}), ...(modules.some(m => m.address) ? { modules, note: `${SEVERAL_MODULES}${hint}` } : {}) };
+    const errors = modules.flatMap(m => Object.entries(m.errors ?? {}).map(([name, error]) => `${m.address} ${name}: ${error}`));
+    return errors.length ? fail(new Error(`Not every control module could be read (${errors.join("; ")})`), more) : wrap({ ...data, ...more });
+  };
+
+  /** The warning light, the number of stored codes and whether there are monitors, by module (0101). */
+  const decodeStatus = (b: number[]) => {
+    requireBytes(b, 4, "0101");
+    return { mil_on: (b[0] & 0x80) !== 0, dtc_count: b[0] & 0x7f, reports_monitors: (b[1] & 0x07) !== 0 || b[2] !== 0 };
+  };
+
+  /** One value: the engine module's, or that of another module which is then named, if only that one answers. */
+  const readValue = async (cmd: string, prefix: string) => session.elm.engineAnswer(cmd, await session.elm.answers(cmd, prefix), true);
 
   server.registerTool(
     "connection_status",
@@ -434,38 +471,55 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
     }
   );
 
+  /** Trouble codes by module. */
   const readCodes = async (mode: "03" | "07" | "0A", answer: string) => {
-    const bytes = await session.elm.obd(mode, answer);
-    // Lists of these lengths can be whole or have lost a byte, depending on the car's protocol. The adapter knows it.
-    const doubtful = [2, 4, 5].includes(bytes.length);
+    const answers = await session.elm.answers(mode, answer);
+    // Lists of these lengths can be whole or have lost a byte, depending on the car's protocol. The address of a module
+    // shows it, and for a car with one module the adapter knows it.
+    const doubtful = answers.some(({ module, bytes }) => module === null && [2, 4, 5].includes(bytes.length));
     const protocol = doubtful ? protocolNumber([await session.elm.at("ATDPN")]) : null;
-    return parseDtcPayload(bytes, protocol === null ? undefined : protocol > "5"); // 1 to 5 are the older ones
+    const can = protocol === null ? undefined : protocol > "5"; // 1 to 5 are the older ones
+    return decodeAnswers(answers, (bytes, module) => parseDtcPayload(bytes, module === null ? can : module.length > 2));
   };
 
   const readDtcs = async () => {
     try {
-      const status = await session.elm.obd("0101", "4101");
-      requireBytes(status, 4, "0101");
-      const milOn = (status[0] & 0x80) !== 0;
-      const count = status[0] & 0x7f;
-      let stored: string[] | null = null;
-      let pending: string[] | null = null;
-      try {
-        stored = await readCodes("03", "43");
-      } catch (e) {
-        if (!(e instanceof NoDataError)) throw e;
-      }
-      try {
-        pending = await readCodes("07", "47");
-      } catch (e) {
-        if (!(e instanceof NoDataError)) throw e;
-      }
-      if (count > 0 && (!stored || stored.length < count)) {
-        throw new Error(`Incomplete stored DTC response: vehicle reports ${count} code(s), received ${stored?.length ?? 0}`);
-      }
-      remember([...(stored ?? []), ...(pending ?? [])]);
-      const info = codeInfo([...(stored ?? []), ...(pending ?? [])]);
-      return wrap({ mil_on: milOn, dtc_count: count, stored_dtcs: stored, pending_dtcs: pending, ...(info ? { code_info: info } : {}) });
+      const readStatus = async () => decodeAnswers(await session.elm.answers("0101", "4101"), decodeStatus);
+      const readList = (mode: "03" | "07", answer: string) => readCodes(mode, answer).catch(e => {
+        if (e instanceof NoDataError) return [];
+        throw e;
+      });
+      let status = await readStatus();
+      let stored = await readList("03", "43");
+      const pending = await readList("07", "47");
+      // When 03 or 07 is the first request that several modules answer, nobody knows who sent what was read before.
+      const unnamed = (values: ModuleValue<unknown>[]) => session.elm.modules.length > 0 && values.some(v => v.module === null);
+      if (unnamed(stored)) stored = await readList("03", "43");
+      if (unnamed(status)) status = await readStatus();
+      const modules = modulesIn(status, stored, pending).map(module => {
+        const of = <T>(values: ModuleValue<T>[]) => values.find(v => v.module === module);
+        const [light, codes, early] = [of(status), of(stored), of(pending)];
+        const count = light?.value?.dtc_count ?? null;
+        const received = codes?.value?.length ?? 0;
+        const missing = count !== null && received < count ? `Incomplete stored DTC response: vehicle reports ${count} code(s), received ${received}` : undefined;
+        if (missing && module === null) throw new Error(missing);
+        return {
+          ...moduleName(module),
+          mil_on: light?.value?.mil_on ?? null,
+          dtc_count: count,
+          stored_dtcs: codes?.value ?? null,
+          pending_dtcs: early?.value ?? null,
+          ...errorsOf({ mil_on: light?.error, stored_dtcs: codes?.error ?? missing, pending_dtcs: early?.error }),
+        };
+      });
+      const counts = modules.map(m => m.dtc_count);
+      const [all, allPending] = [allCodes(modules.map(m => m.stored_dtcs)), allCodes(modules.map(m => m.pending_dtcs))];
+      return wrapModules({
+        mil_on: anyOn(modules.map(m => m.mil_on)),
+        dtc_count: counts.includes(null) ? null : counts.reduce((sum: number, count) => sum + count!, 0),
+        stored_dtcs: all,
+        pending_dtcs: allPending,
+      }, modules, [...(all ?? []), ...(allPending ?? [])], modules.some(m => !m.errors && [m.mil_on, m.stored_dtcs, m.pending_dtcs].every(said => said === null)) ? SILENT_MODULE : "");
     } catch (err) {
       return fail(err);
     }
@@ -484,7 +538,7 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
 
   const readPermanentDtcs = async () => {
     try {
-      let permanent: string[] | null = null;
+      let permanent: ModuleValue<string[]>[] = [];
       let note: string | undefined;
       try {
         permanent = await readCodes("0A", "4A");
@@ -497,9 +551,13 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
           throw e;
         }
       }
-      remember(permanent ?? []);
-      const info = codeInfo(permanent ?? []);
-      return wrap({ permanent_dtcs: permanent, ...(info ? { code_info: info } : {}), ...(note ? { note } : {}) });
+      if (note) return wrap({ permanent_dtcs: null, note });
+      const modules = modulesIn(permanent).map(module => {
+        const codes = permanent.find(v => v.module === module);
+        return { ...moduleName(module), permanent_dtcs: codes?.value ?? null, ...errorsOf({ permanent_dtcs: codes?.error }) };
+      });
+      const all = allCodes(modules.map(m => m.permanent_dtcs));
+      return wrapModules({ permanent_dtcs: all }, modules, all ?? []);
     } catch (err) {
       return fail(err);
     }
@@ -550,7 +608,7 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
   };
 
   const readLiveData = async ({ pids }: { pids?: string[] }) => {
-    const values: Record<string, { value: number; unit: string } | { error: string }> = {};
+    const values: Record<string, { value: number; unit: string; module?: string } | { error: string }> = {};
     const renamed: Record<string, string> = {};
     // Asked at most once per call, and only when a requested sensor depends on it.
     let oxygenLayout: "13" | "1D" | null | undefined;
@@ -573,9 +631,9 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
             continue;
           }
         }
-        const bytes = await session.elm.obd(`01${def.pid}`, `41${def.pid}`);
+        const { bytes, module } = await readValue(`01${def.pid}`, `41${def.pid}`);
         requireBytes(bytes, def.bytes, `01${def.pid}`);
-        values[name] = { value: round(def.parse(bytes)), unit: def.unit };
+        values[name] = { value: round(def.parse(bytes)), unit: def.unit, ...(module ? { module } : {}) };
       } catch (err) {
         values[name] = { error: err instanceof NoDataError ? "No data: the PID may be unsupported, the ignition may be off, or the vehicle may not have responded." : String(err instanceof Error ? err.message : err) };
       }
@@ -627,6 +685,7 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
       const samples: Array<{ t: number; values: Record<string, number | null> }> = [];
       const errors: Record<string, number> = Object.fromEntries(names.map(name => [name, 0]));
       const unusable: Record<string, string> = {};
+      const sources: Record<string, Set<string>> = {};
       let stopped: string | undefined;
       for (let i = 0; i < count && !stopped && !extra.signal.aborted; i++) {
         const wait = started + i * interval_seconds * 1000 - now();
@@ -640,8 +699,9 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
         for (const name of names) {
           const def = PID_BY_NAME.get(name)!;
           try {
-            const bytes = await session.elm.obd(`01${def.pid}`, `41${def.pid}`);
+            const { bytes, module } = await readValue(`01${def.pid}`, `41${def.pid}`);
             requireBytes(bytes, def.bytes, `01${def.pid}`);
+            if (module) (sources[name] ??= new Set()).add(module);
             values[name] = round(def.parse(bytes));
           } catch (err) {
             values[name] = null;
@@ -670,7 +730,7 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
           }).catch(() => undefined);
         }
       }
-      const summary: Record<string, { unit: string; min: number | null; max: number | null; first: number | null; last: number | null; readings: number; failed: number; error?: string }> = {};
+      const summary: Record<string, { unit: string; min: number | null; max: number | null; first: number | null; last: number | null; readings: number; failed: number; module?: string; error?: string }> = {};
       for (const name of names) {
         const series = samples.map(s => s.values[name]).filter((v): v is number => typeof v === "number");
         summary[name] = {
@@ -681,6 +741,7 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
           last: series.length ? series[series.length - 1] : null,
           readings: series.length,
           failed: errors[name],
+          ...(sources[name] ? { module: [...sources[name]].join(", ") } : {}),
           ...(unusable[name] ? { error: unusable[name] } : {}),
         };
       }
@@ -698,28 +759,43 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
   );
 
   const readFreezeFrame = async () => {
+    // Freeze frames of other modules than the engine: only their code is read.
+    let others: Array<{ address?: string; dtc?: string | null; error?: string }> = [];
+    const more = () => (others.length ? { other_modules: others } : {});
     try {
-      const dtcBytes = await session.elm.obd("020200", "420200");
-      requireBytes(dtcBytes, 2, "020200");
-      const dtc = dtcBytes.length >= 2 ? decodeDtcPair(dtcBytes[0], dtcBytes[1]) : null;
-      if (!dtc) return wrap({ freeze_frame: null, note: "No freeze frame stored." });
+      const { elm } = session;
+      const frameCode = (b: number[]) => {
+        requireBytes(b, 2, "020200");
+        return decodeDtcPair(b[0], b[1]);
+      };
+      const answers = await elm.answers("020200", "420200");
+      const frames = decodeAnswers(answers, frameCode);
+      const none = frames.filter(f => f.value === null).flatMap(f => f.module ?? []);
+      others = frames.filter(f => f.module !== null && f.value !== null).map(f => ({ ...moduleName(f.module), ...(f.error ? { error: f.error } : { dtc: f.value }) }));
+      const { module, bytes } = elm.engineAnswer("020200", answers);
+      others = others.filter(f => f.address !== module);
+      const dtc = frameCode(bytes);
+      const from = module ? { module } : {};
+      // With several modules the note names those that say so: a silent one may still have a frame.
+      if (!dtc) return wrap({ freeze_frame: null, ...from, ...more(), note: `No freeze frame stored${none.length ? ` in control module ${none.join(", ")}` : ""}.${others.length ? " See other_modules." : ""}` });
       const conditions: Record<string, { value: number; unit: string }> = {};
       for (const name of FREEZE_PIDS) {
         const def = PID_BY_NAME.get(name)!;
         try {
-          const bytes = await session.elm.obd(`02${def.pid}00`, `42${def.pid}00`);
+          const bytes = await elm.obd(`02${def.pid}00`, `42${def.pid}00`);
           requireBytes(bytes, def.bytes, `02${def.pid}00`);
           conditions[name] = { value: round(def.parse(bytes)), unit: def.unit };
         } catch (err) {
           if (!(err instanceof NoDataError)) throw err;
         }
       }
-      remember([dtc]);
-      const info = codeInfo([dtc]);
-      return wrap({ freeze_frame: { dtc, conditions }, ...(info ? { code_info: info } : {}) });
+      const codes = [dtc, ...others.flatMap(f => f.dtc ?? [])];
+      remember(codes);
+      const info = codeInfo(codes);
+      return wrap({ freeze_frame: { dtc, conditions }, ...from, ...more(), ...(info ? { code_info: info } : {}) });
     } catch (err) {
-      if (err instanceof NoDataError) return wrap({ freeze_frame: null, note: "Freeze frame unavailable: the vehicle returned no data; this does not confirm that no frame is stored." });
-      return fail(err);
+      if (err instanceof NoDataError) return wrap({ freeze_frame: null, ...more(), note: "Freeze frame unavailable: the vehicle returned no data; this does not confirm that no frame is stored." });
+      return fail(err, more());
     }
   };
 
@@ -753,8 +829,16 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
 
   const readReadiness = async () => {
     try {
-      const b = await session.elm.obd("0101", "4101");
+      const { elm } = session;
+      const answers = await elm.answers("0101", "4101");
+      const { module, bytes: b } = elm.engineAnswer("0101", answers);
       requireBytes(b, 4, "0101");
+      // The monitors are those of the engine module; every module says whether the light is on.
+      const status = decodeAnswers(answers, decodeStatus);
+      const modules = modulesIn(status).map(address => {
+        const own = status.find(s => s.module === address);
+        return { ...moduleName(address), mil_on: own?.value?.mil_on ?? null, reports_monitors: own?.value?.reports_monitors ?? null, ...errorsOf({ mil_on: own?.error }) };
+      });
       const diesel = (b[1] & 0x08) !== 0;
       const monitors = monitorBits(b, diesel, "not_supported");
       const states = Object.entries(monitors);
@@ -804,7 +888,7 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
       // PID 13 or 1D (which oxygen sensor locations are fitted): optional.
       const oxygenSensors = await readOxygenSensors();
       return wrap({
-        mil_on: (b[0] & 0x80) !== 0,
+        mil_on: anyOn(modules.map(m => m.mil_on)),
         engine_type: diesel ? "compression_ignition" : "spark_ignition",
         obd_standard: obdStandard,
         fuel_type: fuelType,
@@ -816,6 +900,7 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
         incomplete_monitors: supported.filter(([, state]) => state === "incomplete").map(([name]) => name),
         this_drive_cycle: thisDriveCycle,
         ...(thisDriveCycleError ? { this_drive_cycle_error: thisDriveCycleError } : {}),
+        ...(module ? { module, modules, note: `${SEVERAL_MODULES} Except for mil_on, all values are those of ${module}; monitors that other modules report (reports_monitors) are not shown.` } : {}),
       });
     } catch (err) {
       return fail(err);
@@ -1051,7 +1136,9 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
     },
     async () => {
       try {
-        const bytes = await session.elm.obd("0902", "4902");
+        const { elm } = session;
+        const answers = await elm.answers("0902", "4902");
+        const { module, bytes } = elm.engineAnswer("0902", answers, true);
         requireBytes(bytes, 18, "0902");
         // CAN: a data-item count of 1, then 17 characters. Older protocols: 17 characters filled up
         // to 20 bytes with leading zeros. Accept exactly these two: dropping other bytes or just
@@ -1061,7 +1148,8 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
         if (!can && !legacy) throw new Error("Invalid or ambiguous VIN response");
         const vin = String.fromCharCode(...bytes.slice(-17));
         if (!/^[A-HJ-NPR-Z0-9]{17}$/.test(vin)) throw new Error("Invalid or incomplete VIN response");
-        return wrap({ vin, decoded: decodeVin(vin) });
+        const different = answers.filter(a => a.module !== module && a.bytes.join() !== bytes.join()).map(a => a.module);
+        return wrap({ vin, decoded: decodeVin(vin), ...(module ? { module } : {}), ...(different.length ? { note: `The answer of ${different.join(", ")} to the same request is different or could not be read.` } : {}) });
       } catch (err) {
         return fail(err);
       }
@@ -1334,8 +1422,15 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
         if (session.elm !== elm) return fail("Not cleared: the adapter connection was changed while the question was open.");
       }
       try {
-        await elm.obd("04", "44");
-        return wrap({ cleared: true, note: "DTCs cleared, MIL reset. Readiness monitors will read incomplete until drive cycles complete." });
+        // Every module answers 0101, so afterwards it is known who has to confirm, also when no codes were read before.
+        // If this read fails, 04 is sent all the same.
+        await elm.answers("0101", "4101").catch(() => undefined);
+        const answers = await elm.answers("04", "44");
+        // Every module that reports codes has to confirm: a refusal or silence of one is not hidden by the others.
+        const confirmed = answers.flatMap(a => (a.module === null || a.error ? [] : a.module));
+        const open = [...answers.filter(a => a.error).map(a => a.error), ...elm.modules.filter(m => !answers.some(a => a.module === m)).map(m => `no answer from ${m}`)];
+        if (open.length > 0) throw new Error(`Not every control module confirmed "04": ${open.join("; ")}${confirmed.length ? `; confirmed by ${confirmed.join(", ")}` : ""}`);
+        return wrap({ cleared: true, ...(confirmed.length ? { modules: confirmed } : {}), note: "DTCs cleared, MIL reset. Readiness monitors will read incomplete until drive cycles complete." });
       } catch (err) {
         const error = String(err instanceof Error ? err.message : err);
         const hint = clearingHint(error);

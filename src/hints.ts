@@ -29,13 +29,19 @@ const HINTS: Array<[RegExp, string]> = [
   [/Adapter rejected AT|Invalid adapter identity/i, "The device on this port answered, but not like an ELM327 adapter. It may be the wrong port: ask to find the adapter again (find_adapter), or check list_serial_ports."],
   [
     // Two lines that begin with the same answer code (4101... | 4101...).
-    /Ambiguous (?:or invalid )?response to "[^"]*": (?:(4[\dA-F]{1,3})[\dA-F ]* \| \1|\d+ control modules answered)/i,
-    "More than one control module of the car answered this request, for example the engine and the automatic transmission, and obd2-mcp does not mix their answers. This is not a fault of the car or the adapter. Readings that only the engine answers still work, for example rpm (read_live_data). For the others, use another scan tool or ask a workshop.",
+    /Ambiguous or invalid response to "[^"]*": (4[\dA-F]{1,3})[\dA-F ]* \| \1/i,
+    "More than one control module of the car answered this request, for example the engine and the automatic transmission, but the answer does not show which line is whose, and obd2-mcp does not mix them. This is not a fault of the car. Readings that only the engine answers still work, for example rpm (read_live_data). For the others, use another adapter or ask a workshop.",
   ],
   [
-    /^(?:Incomplete |Invalid frame sequence|Ambiguous DTC response)/i,
+    /^(?:Incomplete |Invalid frame sequence|Invalid response to "[^"]*": (?!Unexpected|More than one)|Ambiguous DTC response)|a line does not name its control module/i,
     "A part of the car's answer was lost on the way to this computer, so it is not shown. This says nothing about the car. Read again. If it keeps happening, push the adapter in fully and, with Bluetooth, move the computer closer to it.",
   ],
+  [
+    /\d+ control modules answered/i,
+    "More than one control module of the car answered this request, and their addresses do not show which one is the engine, so obd2-mcp does not choose. This is not a fault of the car or the adapter. read_dtcs still shows the codes of every module. For the other readings, use another scan tool or ask a workshop.",
+  ],
+  [/Not every control module could be read/i, "The answer of a control module cannot be used, so the codes of this car are not complete. Read them again. What the other modules said is listed under modules."],
+  [/a second read with headers did not match/i, "The car did not give the same answer twice, for example because one control module stayed silent. Read again."],
 ];
 
 /** `connection` is the one in use: a timeout alone does not tell how the adapter is connected. */

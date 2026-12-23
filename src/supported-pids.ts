@@ -16,9 +16,10 @@ const BASES = Array.from({ length: Math.floor(Math.max(...PIDS.map(p => parseInt
 export const PID_RANGE = `01-${hex(BASES.at(-1)! + 32)}`;
 
 /** Read only the Mode 01 support ranges used by our live sensor definitions. */
-export async function discoverSupportedPids(elm: Pick<Elm327, "obd">) {
+export async function discoverSupportedPids(elm: Pick<Elm327, "answers" | "engineAnswer">) {
   const support = new Map<number, Support>();
   const blocks: Block[] = [];
+  let module: string | null = null;
   let advertised = true;
   let complete = true;
   for (const base of BASES) {
@@ -28,7 +29,9 @@ export async function discoverSupportedPids(elm: Pick<Elm327, "obd">) {
     }
     const request = `01${hex(base)}`;
     try {
-      const bytes = await elm.obd(request, `41${hex(base)}`);
+      const answer = elm.engineAnswer(request, await elm.answers(request, `41${hex(base)}`));
+      const { bytes } = answer;
+      module = answer.module;
       if (bytes.length !== 4) throw new Error(`Invalid support bitmap for ${request}: expected 4 bytes, received ${bytes.length}`);
       const supported: string[] = [];
       // A7 represents base + 1; D0 represents base + 32 (the next support query).
@@ -58,6 +61,7 @@ export async function discoverSupportedPids(elm: Pick<Elm327, "obd">) {
   return {
     mode: "01",
     pid_range: PID_RANGE,
+    ...(module ? { module } : {}),
     collected_at: new Date().toISOString(),
     complete,
     supported_sensor_names: names("supported"),
