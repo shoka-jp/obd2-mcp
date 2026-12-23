@@ -10,9 +10,11 @@
 
 **Let Claude read your own car.** obd2-mcp is an MCP server that lets AI assistants read OBD-II data through cheap ELM327 adapters: trouble codes, the freeze frame, live sensors, readiness monitors, the car's own self-test results and the VIN.
 
-Ask Claude *"why is my check-engine light on?"* and it reads the actual codes from your actual car, pulls the freeze frame before anything gets erased, checks the fuel trims, and reasons about causes — instead of you transcribing scanner output by hand. It also checks a used car before you buy, gets a car ready for an emissions inspection, confirms a repair, and writes a report to hand to a workshop.
+Ask Claude *"why is my check-engine light on?"* and it reads the actual codes from your actual car, pulls the freeze frame before anything gets erased, checks the fuel trims, and reasons about causes — instead of you transcribing scanner output by hand. It also helps you check a used car before you buy, prepare for an emissions inspection and look again after a repair, and writes a report to hand to a workshop.
 
 **Read-only by default.** It starts with a simulated car, and the tools only read from the vehicle: there is no tool for sending arbitrary commands, and the one tool that changes something, clearing codes, stays off for real cars unless you turn it on and approve a confirmation ([safety and scope](#safety-and-scope)).
+
+**Not yet confirmed on a real car.** The project tests with simulated cars and adapters only. What people report from real ones is listed in [reported setups](./docs/compatibility.md).
 
 ![Three steps: install with the Claude Desktop extension or npx, try the simulated car with the check_engine_light prompt, then plug in your adapter, turn the ignition on and ask Claude to connect. It starts with mock data, reads only by default, and code clearing is off for real cars.](docs/images/get-started-en.svg)
 
@@ -21,9 +23,11 @@ Ask Claude *"why is my check-engine light on?"* and it reads the actual codes fr
 - **Claude Desktop:** download `obd2-mcp-0.10.0.mcpb` from the [latest release](https://github.com/shoka-jp/obd2-mcp/releases/latest) and open it ([details](#claude-desktop-install-as-an-extension)).
 - **Claude Code:** `claude mcp add obd2 -- npx -y --package=https://github.com/shoka-jp/obd2-mcp/releases/download/v0.10.0/obd2-mcp-0.10.0.tgz obd2-mcp` ([other MCP clients](#without-git-or-a-build)).
 
-It starts with a simulated car (a warm idling sedan with a stored P0420), so you can try everything before buying an adapter. Ask: *"Read my car's trouble codes and tell me what to check before I spend money."* When you have an adapter, plug it in, turn the ignition on and ask Claude to connect ([how](#connecting-a-real-car)).
+It starts with a simulated car (a warm idling sedan with a stored P0420), so you can try everything before buying an adapter. Ask: *"Read my car's trouble codes and tell me what to check before I spend money."*
 
-### Or try it in a terminal first
+**Before you buy or use an adapter,** see [which adapters and cars can work](./docs/adapters.md): a Bluetooth adapter made for the iPhone (Bluetooth LE only) does not work with the Claude Desktop extension, and some older cars do not answer at all. With the right one, plug it in, turn the ignition on and ask Claude to connect ([how](#connecting-a-real-car)).
+
+### Or try it in a terminal, without Claude
 
 No AI client and no car needed: with Node.js 22 or 24 and npm installed, run
 
@@ -40,8 +44,8 @@ It downloads the package attached to the [v0.10.0 release](https://github.com/sh
 | See what it returns, without an AI client or a car | The demo command above | Node.js 22 or 24 |
 | Use it in Claude Desktop | [Install the `.mcpb` extension](#claude-desktop-install-as-an-extension) | Claude Desktop |
 | Use it in Claude Code or another MCP client | [Register the release package with `npx`](#without-git-or-a-build) | Node.js 22 or 24 |
-| Check a used car before buying | The [`used_car_check` prompt and walkthrough](./docs/used-car-check.md); try it first with `--demo --summary --scenario cleared` | An ELM327 adapter and the seller's permission |
-| Read your own car | Plug in the adapter and ask Claude to connect ([how it works](#connecting-a-real-car)), then [troubleshooting](./docs/troubleshooting.md) if needed | A USB, Bluetooth (serial) or WiFi ELM327 adapter ([which kind to buy](./docs/adapters.md)) |
+| Check a used car before buying | [Prepare at home, then use the `used_car_check` prompt at the viewing](./docs/used-car-check.md) | A laptop that is online at the car, a USB or classic Bluetooth adapter ([which kind to buy](./docs/adapters.md)) and the seller's permission |
+| Read your own car | Plug in the adapter and ask Claude to connect ([steps](#connecting-a-real-car)), then [troubleshooting](./docs/troubleshooting.md) if needed | A laptop that is online at the car and a USB or classic Bluetooth adapter ([which kind to buy](./docs/adapters.md)) |
 | Change the code or contribute | [Build from source](#from-source) and the [contribution guide](./CONTRIBUTING.md) | Git and Node.js |
 
 Every path starts with the simulated vehicle, so you can check the setup before connecting a car. In your MCP client, the [guided prompts](#guided-prompts) such as `check_engine_light` are an easy first question.
@@ -60,7 +64,7 @@ Each [GitHub release](https://github.com/shoka-jp/obd2-mcp/releases/latest) from
 2. Open it with Claude Desktop (double-click it, or install it from **Settings → Extensions**) and confirm the installation.
 3. Ask: *"Read my car's trouble codes and tell me what to check before I spend money."* The extension starts with the simulated vehicle.
 
-**To use a real adapter, just ask.** Plug the adapter into the car, turn the ignition on (pair a Bluetooth adapter in the computer's settings first, or join a WiFi adapter's network), and ask: *"Connect to my car's adapter."* Claude finds a USB or Bluetooth adapter with `find_adapter` and, after asking you, connects with `use_adapter`. No port name or restart is needed. This lasts until Claude Desktop restarts; to keep it, set **Adapter connection** in the extension's settings to the value Claude shows (for example `serial:COM3` or `tcp:192.168.0.10:35000`). The extension includes its dependencies and serial-port support for Windows, macOS and Linux. Release checks start it with the mock vehicle on Linux; Windows and macOS installs and real adapters have not been verified.
+**To use a real adapter, just ask** ([steps at the car](#connecting-a-real-car)). The connection lasts until Claude Desktop restarts, which brings back the simulated car; to keep it, set **Adapter connection** in the extension's settings to the value Claude shows (for example `serial:COM3` or `tcp:192.168.0.10:35000`). The extension includes its dependencies and serial-port support for Windows, macOS and Linux. Release checks start it with the mock vehicle on Linux; Windows and macOS installs and real adapters have not been verified.
 
 ## Quick start (mock mode — no hardware)
 
@@ -160,9 +164,13 @@ Not sure what to ask? The mock walkthrough has [a question to try in each scenar
 
 ## Connecting a real car
 
-You need an ELM327-compatible USB, Bluetooth-serial, or WiFi adapter plugged into the vehicle's OBD-II port, with the ignition on. Support varies by vehicle, market, protocol, adapter and connection method; this project has not yet verified a real-vehicle or real-adapter combination. Start with read-only checks while parked, and do not assume that an adapter connection confirms vehicle communication. Not every adapter works equally well with a computer: support for Bluetooth LE-only models is experimental; see [choosing an adapter](./docs/adapters.md).
+You need an ELM327-compatible adapter ([which adapters and cars can work](./docs/adapters.md)) and a computer you can take to the car. Keep it online there, for example through your phone's hotspot: Claude needs the internet. Support varies by vehicle, market, protocol, adapter and connection method; this project has not yet verified a real-vehicle or real-adapter combination.
 
-**The easy way:** ask your MCP client to connect. `find_adapter` checks only ports that look like an adapter (a known USB-serial chip or a Bluetooth serial port), and for a WiFi adapter, once the computer has joined its network, the usual factory addresses; it asks each to identify itself (`ATZ`), without contacting the vehicle; `use_adapter` then switches the session after checking that the adapter answers. For safety, `use_adapter` accepts only serial port names, Bluetooth LE device IDs and local-network WiFi addresses, and clearing codes stays disabled.
+1. **Park,** plug the adapter into the car's OBD-II port and turn the ignition on.
+2. **USB:** connect the cable to the computer. **Classic Bluetooth:** pair the adapter now, in the computer's settings; it gets its power from the car, so the computer cannot find it at home. **WiFi and Bluetooth LE** have limits: read the [adapter guide](./docs/adapters.md) before you go to the car.
+3. **Ask:** *"Connect to my car's adapter."* No port name or restart is needed. That the adapter answers does not mean that the car does, so start with a read-only check such as the trouble codes.
+
+**What happens then:** `find_adapter` checks only ports that look like an adapter (a known USB-serial chip or a Bluetooth serial port), and for a WiFi adapter, once the computer has joined its network, the usual factory addresses; it asks each to identify itself (`ATZ`), without contacting the vehicle. After asking you, Claude switches the session with `use_adapter`, which first checks that the adapter answers. For safety, `use_adapter` accepts only serial port names, Bluetooth LE device IDs and local-network WiFi addresses, and clearing codes stays disabled.
 
 To set a connection permanently, use the environment variable or CLI flag:
 
@@ -171,14 +179,14 @@ To set a connection permanently, use the environment variable or CLI flag:
 | USB / Bluetooth (serial port) | `OBD2MCP_CONNECTION=serial:COM3` (Windows) / `serial:/dev/ttyUSB0` (Linux) / `serial:/dev/tty.usbserial-XXXX` (macOS) |
 | Bluetooth on Linux | `OBD2MCP_CONNECTION=serial:/dev/rfcomm0`, after pairing the adapter and binding it with `rfcomm` ([steps](./docs/troubleshooting.md#bluetooth-adapters)) |
 | WiFi | `OBD2MCP_CONNECTION=tcp:192.168.0.10:35000` |
-| Bluetooth LE only (experimental, since v0.10.0) | `OBD2MCP_CONNECTION=ble:<id>`, with an extra package ([steps](./docs/adapters.md#bluetooth-le-only-adapters-experimental)) |
+| Bluetooth LE only (experimental, since v0.10.0, not in the extension) | `OBD2MCP_CONNECTION=ble:<id>`, with an extra package ([steps](./docs/adapters.md#bluetooth-le-only-adapters-experimental)) |
 | Mock (default) | `OBD2MCP_CONNECTION=mock` |
 
 **Find the serial port name.** Ask your MCP client to run `list_serial_ports`, or run `node dist/index.js --list-ports` in a terminal. Both list the ports the operating system reports, with the exact `serial:` value to use, without opening a port or contacting the vehicle. If you are unsure which entry is the adapter, unplug or unpair it and list again. A known USB-serial chip (FTDI, CH340, PL2303 or CP210x) is a hint, not proof that the port is an OBD-II adapter. Listing requires the optional `serialport` dependency; WiFi adapters are not listed.
 
 **Units:** answers and the readable report use metric units by default; set `OBD2MCP_UNITS=imperial` (Claude Desktop: *Units* = `imperial`) for °F, mph, miles and psi (and inches of water, inH2O, for the small EVAP vapor pressure that is otherwise in Pa). Tool data itself stays metric, so reports and comparisons stay consistent.
 
-Serial baud rate defaults to 38400; override with `OBD2MCP_BAUD=115200` if your adapter needs it. Bluetooth adapters must first be paired at the OS level so they expose a serial port.
+Serial baud rate defaults to 38400; override with `OBD2MCP_BAUD=115200` if your adapter needs it.
 
 A malformed connection, port number or baud rate stops startup with a message naming the setting. Write an IPv6 address in brackets, for example `tcp:[fe80::1]:35000`.
 
@@ -291,11 +299,11 @@ Reference material you can attach to a conversation without asking Claude to cal
 | `obd2://scenarios` | The simulated vehicle scenarios |
 | `obd2://report/latest` | The latest `read_diagnostic_report` from this session, without the adapter's port or address; empty until one is collected and after a restart |
 | `obd2://report/latest.md`, `obd2://report/latest.ja.md` | The same report as readable Markdown in English or Japanese, to save or hand to a workshop |
-
-The three guides are served in English and Japanese. Shorter Spanish versions of them are not resources; read them from the [Spanish index](./docs/README.es.md).
 | `obd2://reports/{number}` | A report from this session by its `session_report_number` (the last 10 are kept), without the adapter's port or address; listed after it is collected. Save one before a repair or a test drive to compare later |
 | `obd2://code/{code}` | A trouble code's system, whether SAE or the manufacturer defines its meaning and, where known, the area its range covers (no individual code meanings bundled); completes codes read in this session |
 | `obd2://sensor/{name}` | One sensor's PID, unit and description; completes sensor names |
+
+The three guides are served in English and Japanese. Shorter Spanish versions of them are not resources; read them from the [Spanish index](./docs/README.es.md).
 
 Clients that support argument completion also suggest languages for the prompts' `language` argument.
 
