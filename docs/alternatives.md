@@ -20,7 +20,7 @@ AI アシスタントが OBD-II ポート経由で車のデータを読めるよ
 ### What obd2-mcp does not do
 
 - **It has not been verified on a real vehicle or adapter by the project yet.** Tests run against the mock vehicle. Reports from users are collected in [reported setups](./compatibility.md).
-- **No tested support for Bluetooth LE-only adapters.** Since v0.10.0 there is an [experimental connection](./adapters.md#bluetooth-le-only-adapters-experimental) that needs an extra package and has not been tried with a real adapter; the Claude Desktop extension cannot use it.
+- **No tested support for Bluetooth LE-only adapters.** The `main` branch has an [experimental connection](./adapters.md#bluetooth-le-only-adapters-experimental) that needs an extra package and has not been tried with a real adapter; the released versions cannot use them.
 - **No manufacturer-specific or UDS diagnostics.** It reads the standard, emissions-related OBD-II services only, so it does not read ABS, airbag or body-module codes.
 - **No bundled trouble-code meanings.** For each code it tells the system, whether SAE or the manufacturer defines it and, for well-known SAE ranges, the area the range covers; the explanation comes from the AI assistant, for example with [automotive-ai-skills](https://github.com/shoka-jp/automotive-ai-skills).
 
@@ -42,7 +42,7 @@ AI アシスタントが OBD-II ポート経由で車のデータを読めるよ
 
 The projects above, like obd2-mcp, talk to the car itself: an adapter or CAN interface in the diagnostic port, connected to your computer or phone. A second kind of MCP server does not connect to your car at all, or reaches it through a company's cloud. You sign up with that service, give the server an API key or sign in with OAuth, and the data comes from the service's servers. Examples, as their own repository descriptions put it on 2026-12-02: [carvectorio/carvector-mcp](https://github.com/carvectorio/carvector-mcp) (vehicle specifications, US federal recalls and a trouble-code reference; it does not read your car) and [digitalhen/bouncie-mcp](https://github.com/digitalhen/bouncie-mcp) (location, trips, diagnostics and fuel data from a Bouncie tracker that stays plugged into the car and reports to Bouncie's cloud). MCP catalogues also list servers built on connected-car APIs such as Smartcar, which reach the car through the manufacturer's online account. This project has not run any of them.
 
-The two kinds answer different questions. A cloud service can cover a car you are not sitting in, a trip history, or recall and specification lookups; what it offers, what it costs, which regions and makes it covers and what it does with your data are set by that service, so read its terms. A direct connection reads what the car's own computers report right now, without a cloud service for the car (your AI client usually still needs the internet), and needs you, the adapter and the car in the same place.
+The two kinds answer different questions. A cloud service can cover a car you are not sitting in, a trip history, or recall and specification lookups; what it offers, what it costs, which regions and makes it covers and what it does with your data are set by that service, so read its terms. A direct connection reads what the car's own computers report right now, works offline, and needs you, the adapter and the car in the same place.
 
 ### Servers that read the car through a phone app
 
@@ -112,7 +112,7 @@ Is something here wrong or out of date? Please [open an issue](https://github.co
 ### obd2-mcp にできないこと
 
 - **プロジェクトとして実車・実アダプタでの検証はまだできていません。** テストは模擬車両に対して行っています。利用者からの報告は[報告された構成](./compatibility.md)にまとめています。
-- **Bluetooth LE 専用のアダプタは、動作を確認できていません。** v0.10.0 から[実験的な接続機能](./adapters.md#bluetooth-le専用アダプタ実験的)がありますが、追加パッケージが必要で、実際のアダプタでは未検証です。Claude Desktop 拡張機能では使えません。
+- **Bluetooth LE 専用のアダプタは、動作を確認できていません。** `main` ブランチに[実験的な接続機能](./adapters.md#bluetooth-le専用アダプタ実験的)がありますが、追加パッケージが必要で、実際のアダプタでは未検証です。リリース版では使えません。
 - **メーカー固有の診断や UDS には対応していません。** 排ガス関連の標準 OBD-II サービスだけを読むので、ABS・エアバッグ・ボディ系モジュールのコードは読めません。
 - **故障コードの意味は内蔵していません。** コードごとに、どの系統か、SAE とメーカーのどちらが意味を定めているか、SAE のよく知られた範囲ではその範囲が属する分野を返します。説明は AI アシスタントが行います（[automotive-ai-skills](https://github.com/shoka-jp/automotive-ai-skills) と組み合わせるなど）。
 
@@ -134,7 +134,7 @@ Is something here wrong or out of date? Please [open an issue](https://github.co
 
 上の各プロジェクトは、obd2-mcp と同じく車そのものと通信します。診断ポートに挿したアダプタや CAN インターフェースを手元のパソコンやスマートフォンにつなぐ方式です。これとは別に、車に直接つながない、または事業者のクラウドを経由して車のデータを取得する MCP サーバーがあります。そのサービスに登録し、API キーを設定するか OAuth でログインして使い、データはサービス側のサーバーから届きます。例（2026-12-02 時点の各リポジトリの説明による）: [carvectorio/carvector-mcp](https://github.com/carvectorio/carvector-mcp)（車両スペック、米国連邦のリコール、故障コードのリファレンス。手元の車は読みません）、[digitalhen/bouncie-mcp](https://github.com/digitalhen/bouncie-mcp)（車に挿したままにする Bouncie のトラッカーが Bouncie のクラウドに送る位置・走行履歴・診断・燃料のデータ）。MCP のカタログには、Smartcar のようなコネクテッドカー API を使うサーバーも掲載されています。こちらはメーカーのオンラインアカウント経由で車にアクセスします。いずれも、このプロジェクトでは動かして確認していません。
 
-この 2 種類は、答えられる質問が違います。クラウドサービス型は、そばにいない車の状態、走行履歴、リコールやスペックの検索を扱えます。何ができるか、料金、対応地域と対応メーカー、データの扱いはそのサービスが決めるので、利用規約を確認してください。直接つなぐ型は、車のコンピューターがいま報告している内容を、車向けのクラウドサービスなしで読みます（AI クライアントには、ふつうインターネットが必要です）。人とアダプタと車が同じ場所にある必要があります。
+この 2 種類は、答えられる質問が違います。クラウドサービス型は、そばにいない車の状態、走行履歴、リコールやスペックの検索を扱えます。何ができるか、料金、対応地域と対応メーカー、データの扱いはそのサービスが決めるので、利用規約を確認してください。直接つなぐ型は、車のコンピューターがいま報告している内容を読み、オフラインで動きますが、人とアダプタと車が同じ場所にある必要があります。
 
 ### スマホアプリ経由で車を読むサーバー
 
