@@ -1,6 +1,7 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { completable } from "@modelcontextprotocol/sdk/server/completable.js";
+import { CONNECT_FIRST, STOP_FIRST, WIFI_FIRST } from "./instructions.js";
 
 /**
  * Guided prompts for people who do not know which tool to call. Clients show
@@ -31,11 +32,15 @@ function compose(steps: string[], language: string | undefined, extra: string[] 
   return [...lines, "", reply].join("\n");
 }
 
+/** For the prompts that read a car: which car is connected comes before every other step. */
+const readCar: typeof compose = (steps, language, extra) => compose([CONNECT_FIRST, ...steps], language, extra);
+
 function reported(symptoms: string | undefined): string {
   const text = symptoms?.trim();
-  return text
+  const words = text
     ? `The user reports (their words, not verified by the vehicle):\n"""\n${text}\n"""`
     : "The user has not described symptoms. Ask for them briefly only if they would change what to check.";
+  return `${words}\n\n${STOP_FIRST}`;
 }
 
 const message = (text: string) => ({ messages: [{ role: "user" as const, content: { type: "text" as const, text } }] });
@@ -55,7 +60,7 @@ export function registerPrompts(server: McpServer): void {
           "",
           reported(symptoms),
           "",
-          compose(
+          readCar(
             [
               "Call read_diagnostic_report with no arguments.",
               "For each stored or pending code, explain in plain words what the system monitors and what commonly sets it, without naming a single cause as certain.",
@@ -66,7 +71,7 @@ export function registerPrompts(server: McpServer): void {
             ],
             language,
             [
-              "If the MIL is flashing, or the user mentions overheating, smoke, a fuel smell, brake or steering problems, or loss of power, put a clear warning first: stop driving when safe and arrange an inspection.",
+              "If the user mentions a loss of power, also put a clear warning first: stop driving when safe and arrange an inspection.",
             ]
           ),
         ].join("\n")
@@ -87,7 +92,7 @@ export function registerPrompts(server: McpServer): void {
           "",
           reported(symptoms),
           "",
-          compose(
+          readCar(
             [
               "Call read_diagnostic_report with no arguments, then format_diagnostic_report (language ja if the reply is in Japanese, otherwise en) and give its text to the user unchanged as the report to hand over.",
               "Then add a short covering note with these sections: collection time and data source; driver-reported symptoms (quoted, marked as reported); stored, pending and permanent codes with MIL state; freeze frame; live readings; readiness monitors; values that were unavailable, unknown or failed, with the error text; questions for the workshop.",
@@ -119,7 +124,7 @@ export function registerPrompts(server: McpServer): void {
               "Call connection_status to see the current connection. If it starts with mock, the simulated vehicle is in use.",
               "Assume the user is not technical: do not ask for a port name, and explain each step in plain words.",
               "For a USB or Bluetooth adapter, call find_adapter. A Bluetooth adapter must be paired in the operating system first, and the adapter must be plugged into the car with the ignition on. If it finds an adapter, ask the user, then call use_adapter with that connection value (and baud if reported). If it finds none, follow its next_step; list_serial_ports shows every port if needed.",
-              "For a WiFi adapter, ask the user to join the adapter's WiFi network first (often named OBDII; the internet may drop while connected), then call find_adapter with include_wifi true. If it finds the adapter, ask the user, then call use_adapter with that connection value; otherwise use the address in the adapter's manual with use_adapter (tcp:<host>:<port>).",
+              `For a WiFi adapter, first see whether the user also has a USB or classic Bluetooth one, which is the better choice. ${WIFI_FIRST} Once they have joined it (often named OBDII), call find_adapter with include_wifi true. If it finds the adapter, ask the user, then call use_adapter with that connection value; otherwise use the address in the adapter's manual with use_adapter (tcp:<host>:<port>).`,
               "For an adapter that is Bluetooth LE only (often sold for iPhone), call find_adapter with include_ble true. This is experimental and needs an extra package; if it is missing, explain the error's next step in plain words.",
               "After use_adapter succeeds, call read_supported_pids and explain the results. An adapter reply alone does not prove vehicle communication.",
               "Explain that this connection lasts until the extension or client restarts. To keep it, set Adapter connection in the Claude Desktop extension settings to the same value; in other clients, set OBD2MCP_CONNECTION (for example claude mcp add obd2 --env OBD2MCP_CONNECTION=serial:COM3 -- ...).",
@@ -150,7 +155,7 @@ export function registerPrompts(server: McpServer): void {
             ? `What the listing or seller says (their words, not verified by the vehicle):\n"""\n${notes.trim()}\n"""`
             : "I have not shared what the seller says. Ask only if it would change what to check.",
           "",
-          compose(
+          readCar(
             [
               "Before reading anything, confirm that the seller has agreed to the scan and that the car is parked with the ignition on (engine idling outdoors is fine). Readings are only taken while parked.",
               "Call read_diagnostic_report with no arguments. It includes permanent codes (read_permanent_dtcs).",
@@ -190,7 +195,7 @@ export function registerPrompts(server: McpServer): void {
             ? `About the car (the user's words, not verified by the vehicle):\n"""\n${vehicle.trim()}\n"""`
             : "I have not said the model year, fuel or region. Ask only if the answer would change, for example when one or two monitors are incomplete.",
           "",
-          compose(
+          readCar(
             [
               "Confirm the car is parked with the ignition on (engine idling outdoors is fine). Readings are only taken while parked.",
               "Call read_dtcs, read_readiness and read_permanent_dtcs. Then call read_supported_pids and, if it lists warmups_since_clear and distance_since_clear, read them with read_live_data: they show how long ago codes were last cleared (by a scan tool, a battery disconnect or a repair).",
@@ -231,7 +236,7 @@ export function registerPrompts(server: McpServer): void {
             ? `About the repair (the user's words, not verified by the vehicle):\n"""\n${repair.trim()}\n"""`
             : "I have not said what was repaired. Ask which code or problem the repair was for, because the answer depends on it.",
           "",
-          compose(
+          readCar(
             [
               "Confirm the car is parked with the ignition on (engine idling outdoors is fine). Readings are only taken while parked.",
               "Call read_diagnostic_report with no arguments; it includes permanent codes (read_permanent_dtcs). Call read_supported_pids and, if it lists warmups_since_clear and distance_since_clear, read them with read_live_data: they show how much driving has happened since codes were cleared, which a workshop usually does after a repair.",

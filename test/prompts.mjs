@@ -7,8 +7,8 @@ import { Elm327 } from '../dist/elm327.js';
 import { MockTransport } from '../dist/mock.js';
 import { buildServer } from '../dist/server.js';
 
-async function withClient(check) {
-  const server = buildServer(new Elm327(new MockTransport()), true);
+async function withClient(check, { mock = true, units } = {}) {
+  const server = buildServer(new Elm327(new MockTransport()), mock, { units });
   const client = new Client({ name: 'prompts-test', version: '1' });
   const [a, b] = InMemoryTransport.createLinkedPair();
   await Promise.all([server.connect(b), client.connect(a)]);
@@ -33,6 +33,110 @@ test('six guided prompts are listed with titles and optional arguments', async (
   });
 });
 
+test('every prompt that reads a car first asks which one is connected, and offers to connect', async () => {
+  await withClient(async client => {
+    const names = (await client.listPrompts()).prompts.map(p => p.name).filter(name => name !== 'connect_adapter');
+    assert.equal(names.length, 5);
+    for (const name of names) {
+      const body = text(await client.getPrompt({ name, arguments: {} }));
+      const [first, ...others] = body.split('\n').filter(line => /^\d+\. /.test(line));
+      assert.match(first, /^1\. Before the first reading, call connection_status\./, name);
+      assert.match(first, /simulated: true and the user means a real car, say in one sentence that the simulated car is in use, offer to connect first \(find_adapter, then use_adapter\)/, name);
+      assert.match(first, /read the simulated car only if the user asks for it or wants to practise; do not ask again while they practise/, name);
+      assert.ok(others.some(step => /call read_/i.test(step)), `${name} reads after that`);
+      assert.doesNotMatch(body.slice(0, body.indexOf(first)), /read_/, `${name} reads nothing before`);
+    }
+  });
+});
+
+test('a prompt that takes symptoms says to stop before it says to read', async () => {
+  await withClient(async client => {
+    for (const name of ['check_engine_light', 'workshop_handover']) {
+      for (const args of [{}, { symptoms: 'the light is flashing and it smells of petrol' }]) {
+        const body = text(await client.getPrompt({ name, arguments: args }));
+        const stop = body.indexOf('say this first, before any tool call: stop where it is safe');
+        assert.ok(stop >= 0 && stop < body.indexOf('\n1. '), name);
+        assert.match(body, /offer no reading until the cause has been found/, name);
+      }
+    }
+  });
+});
+
+// Every conversation carries these texts, and a client may cut each of them after about 2 KB.
+const SHORT = 2000;
+
+test('no tool description is longer than 2,000 characters', async () => {
+  await withClient(async client => {
+    for (const { name, description } of (await client.listTools()).tools) {
+      assert.ok(Buffer.byteLength(description) <= SHORT, `${name}: ${description.length} characters; what its result already says can go`);
+    }
+  });
+});
+
+test('what does harm when it is missing comes first in the server instructions, within 2,000 characters', async () => {
+  const rules = [
+    /flashing check-engine light, overheating, smoke, a fuel smell, or brake or steering problems, say this first, before any tool call: stop where it is safe, then switch the engine off/,
+    /With a fuel smell, or smoke that does not come from the exhaust, offer no reading until the cause has been found/,
+    /only while the car is safely parked/,
+    /By default the server starts with a simulated car\..*say so whenever you use them\. Before the first reading, call connection_status\..*offer to connect first.*wants to practise/,
+    /Before the user joins that network, say that a second internet connection is needed at the same time/,
+    /Do not call clear_dtcs unless the user explicitly asks to clear codes after you have read the codes and freeze frame and explained that clearing erases that evidence and resets readiness monitors/,
+    /Results are observations, not a diagnosis\. .*not to a part that must be replaced\. null, unknown and errors are not clean results/,
+    /Many users are not technical\. .*one next step at a time/,
+  ];
+  for (const units of ['metric', 'imperial']) {
+    await withClient(async client => {
+      const instructions = client.getInstructions();
+      assert.ok(instructions.length <= 4000, `${instructions.length} characters`);
+      const places = rules.map(rule => instructions.slice(0, SHORT).search(rule));
+      assert.ok(places.every(place => place >= 0), `missing in the first ${SHORT}: ${rules[places.indexOf(-1)]}`);
+      assert.equal(Math.min(...places), places[0], 'stopping comes before everything else');
+      // What only certain questions need comes after that and may lie beyond the limit.
+      assert.match(instructions, /For a general check or a warning light, call read_diagnostic_report\./);
+      assert.match(instructions, /"manufacturer" or "varies", .*instead of stating a meaning from memory as fact\./);
+      assert.match(instructions, /codes were cleared recently .*question to ask .*not as proof\. Before you read a car that is for sale, ask whether the seller agrees\./);
+    }, { units });
+  }
+});
+
+test('a rule that concerns one tool stands in the description of that tool', async () => {
+  await withClient(async client => {
+    const { tools } = await client.listTools();
+    for (const [name, rule] of [
+      ['connection_status', /Call it before the first reading/],
+      ['list_serial_ports', /when find_adapter finds nothing\..*ask the user, then call use_adapter/],
+      ['use_adapter', /lasts until the server restarts; to keep it, the user sets Adapter connection.*Ask the user before switching/],
+      ['reconnect', /Call it once .*ask the user to restart only if this fails/],
+      ['read_dtcs', /do not state the meaning of a manufacturer-defined code from memory/],
+      ['read_permanent_dtcs', /a question for the seller, not proof\)\. After a repair, .*not confirmed yet, not that it failed/],
+      ['read_freeze_frame', /Keep these values separate from live readings/],
+      // Its result has codes and permanent codes too, and a client may load this description only.
+      ['read_diagnostic_report', /manufacturer-defined code \(see code_info\) from memory\. .*a question to ask, not proof\. After a repair, .*not confirmed yet, not that it failed/],
+      ['read_live_data', /call read_supported_pids and pass only supported ones\. .*a question to ask, not proof of tampering.*do not present it as battery health/],
+      ['compare_diagnostic_reports', /Collect the current report first.*select another one if it is not the day the user means.*evidence and questions, not as a diagnosis/],
+      ['read_battery_voltage', /One reading is not a battery test: .*say whether the engine was running/],
+      ['read_vin', /only when the user needs it, and remind them to remove it before sharing/],
+      ['read_ecu_info', /Do not conclude that a module was modified or tuned, or needs an update/],
+      ['read_monitor_tests', /do not guess what they measure/],
+      ['clear_dtcs', /disabled unless the user has enabled it: say so before you ask for approval/],
+    ]) assert.match(tools.find(tool => tool.name === name).description, rule, name);
+  });
+});
+
+test('results of the simulated car offer to connect, those of a real one do not', async () => {
+  const offer = /no real car is connected\. If the user means a real car, tell them and offer to connect first \(find_adapter, then use_adapter\)/;
+  const read = async (client, name) => JSON.parse((await client.callTool({ name, arguments: {} })).content[0].text);
+  await withClient(async client => {
+    for (const name of ['connection_status', 'read_dtcs', 'read_live_data']) assert.match((await read(client, name)).note, offer, name);
+    const report = await read(client, 'read_diagnostic_report');
+    assert.match(report.notes[0], offer);
+    assert.equal(JSON.stringify(report).match(/offer to connect/g).length, 1, 'the report says it once');
+  });
+  await withClient(async client => {
+    for (const name of ['connection_status', 'read_dtcs', 'read_diagnostic_report']) assert.doesNotMatch(JSON.stringify(await read(client, name)), /offer to connect|simulated":true/, name);
+  }, { mock: false });
+});
+
 test('check_engine_light uses the report, keeps evidence separate and never clears codes', async () => {
   await withClient(async client => {
     const body = text(await client.getPrompt({ name: 'check_engine_light', arguments: { symptoms: 'Light came on after refuelling', language: '日本語' } }));
@@ -41,6 +145,7 @@ test('check_engine_light uses the report, keeps evidence separate and never clea
     assert.match(body, /freeze frame/i);
     assert.match(body, /Do not call clear_dtcs/);
     assert.match(body, /flashing/);
+    assert.match(body, /loss of power/);
     assert.match(body, /Write your reply in 日本語\./);
   });
 });
@@ -69,6 +174,7 @@ test('workshop_handover excludes identifying data and connect_adapter finds the 
     assert.ok(connect.indexOf('use_adapter') < connect.indexOf('read_supported_pids'), 'switch before reading');
     assert.match(connect, /do not ask for a port name/);
     assert.match(connect, /OBD2MCP_CONNECTION/);
+    assert.match(connect, /For a WiFi adapter, first see whether the user also has a USB or classic Bluetooth one.*usually has no internet.*Before the user joins that network, say that a second internet connection is needed.*Once they have joined it.*include_wifi true/);
   });
 });
 
