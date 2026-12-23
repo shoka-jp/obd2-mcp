@@ -1,6 +1,6 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
-import { Elm327, NoDataError } from "./elm327.js";
+import { Elm327, NoDataError, NotSupportedError } from "./elm327.js";
 import { parseDtcPayload, decodeDtcPair } from "./dtc.js";
 import { codeInfo } from "./dtc-info.js";
 import { PIDS, PID_BY_NAME, DEFAULT_PIDS, FREEZE_PIDS, oxygenLayoutError, resolvePidName, unknownPidMessage } from "./pids.js";
@@ -66,7 +66,7 @@ const LOCAL_READ_ONLY = { readOnlyHint: true, destructiveHint: false, idempotent
 
 /** Replaceable pieces, so tests can run adapter discovery and switching without hardware. */
 export interface ServerDeps {
-  findAdapters?: (options: { wifi: boolean; ble?: boolean }) => Promise<FindAdapterResult>;
+  findAdapters?: (options: { wifi: boolean; ble?: boolean; inUse?: string }) => Promise<FindAdapterResult>;
   connect?: (connection: string, baud?: number) => { transport: Transport; mock: boolean };
   /** Waiting between watch_live_data samples; tests replace it to run instantly. */
   sleep?: (ms: number) => Promise<void>;
@@ -205,6 +205,8 @@ const REPORT_ADDITIONS = [
   },
 ] as const;
 
+const SWITCHED = "The adapter connection was changed while this call was running, so its result was dropped: it could mix two cars. Call it again.";
+
 export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): McpServer {
   // The active connection. use_adapter can replace it during a session, so
   // every tool reads it here instead of capturing the original values.
@@ -228,6 +230,18 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
     await close();
     await session.elm.close().catch(() => undefined);
   };
+
+  // use_adapter can replace the connection while another call is still running (from another chat, or one the user
+  // stopped). Such a call would mix the answers of two cars in one result, so it ends with an error instead.
+  // clear_dtcs keeps to one connection by itself and says whether the codes were cleared.
+  type Run = (...args: unknown[]) => Promise<unknown>;
+  const register = server.registerTool.bind(server) as unknown as (name: string, config: unknown, run: Run) => ReturnType<McpServer["registerTool"]>;
+  server.registerTool = ((name: string, config: unknown, run: Run) =>
+    register(name, config, async (...args) => {
+      const { elm } = session;
+      const result = await run(...args);
+      return session.elm === elm || name === "use_adapter" || name === "clear_dtcs" ? result : fail(new Error(SWITCHED));
+    })) as unknown as McpServer["registerTool"];
 
   const wrap = (data: Record<string, unknown>) => {
     const payload = {
@@ -285,8 +299,9 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
     },
     async () => {
+      const { elm } = session;
       try {
-        const identity = await session.elm.reconnect();
+        const identity = await elm.reconnect();
         return wrap({
           reconnected: true,
           connection: session.elm.describe(),
@@ -295,7 +310,7 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
           note: "The adapter answers again. Retry the read; if the car does not answer, check that the ignition is on.",
         });
       } catch (err) {
-        await session.elm.close().catch(() => undefined);
+        await elm.close().catch(() => undefined); // not session.elm: use_adapter may have replaced it meanwhile
         return fail(err);
       }
     }
@@ -345,7 +360,7 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
       try {
         const wifi = include_wifi === true;
         const ble = include_ble === true;
-        const result = await (deps.findAdapters ?? (options => findAdapters(options)))({ wifi, ...(ble ? { ble } : {}) });
+        const result = await (deps.findAdapters ?? (options => findAdapters(options)))({ wifi, ...(ble ? { ble } : {}), ...(!session.mock && session.elm.inUse ? { inUse: session.elm.describe() } : {}) });
         const inUse = result.found.find(r => r.status === "in_use");
         const first = result.found.find(r => r.status === "elm327_found");
         const failed = result.notes ? "A part of the search failed; notes gives the reason and what to do. " : "";
@@ -405,7 +420,8 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
       const previous = session.elm;
       session.elm = candidate;
       session.mock = next.mock;
-      await previous.close().catch(() => undefined);
+      if (previous.describe() !== candidate.describe()) record.seenCodes.clear();
+      await previous.retire().catch(() => undefined);
       return wrap({
         connected: true,
         connection: candidate.describe(),
@@ -418,6 +434,14 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
     }
   );
 
+  const readCodes = async (mode: "03" | "07" | "0A", answer: string) => {
+    const bytes = await session.elm.obd(mode, answer);
+    // Lists of these lengths can be whole or have lost a byte, depending on the car's protocol. The adapter knows it.
+    const doubtful = [2, 4, 5].includes(bytes.length);
+    const protocol = doubtful ? protocolNumber([await session.elm.at("ATDPN")]) : null;
+    return parseDtcPayload(bytes, protocol === null ? undefined : protocol > "5"); // 1 to 5 are the older ones
+  };
+
   const readDtcs = async () => {
     try {
       const status = await session.elm.obd("0101", "4101");
@@ -427,12 +451,12 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
       let stored: string[] | null = null;
       let pending: string[] | null = null;
       try {
-        stored = parseDtcPayload(await session.elm.obd("03", "43"));
+        stored = await readCodes("03", "43");
       } catch (e) {
         if (!(e instanceof NoDataError)) throw e;
       }
       try {
-        pending = parseDtcPayload(await session.elm.obd("07", "47"));
+        pending = await readCodes("07", "47");
       } catch (e) {
         if (!(e instanceof NoDataError)) throw e;
       }
@@ -463,12 +487,12 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
       let permanent: string[] | null = null;
       let note: string | undefined;
       try {
-        permanent = parseDtcPayload(await session.elm.obd("0A", "4A"));
+        permanent = await readCodes("0A", "4A");
       } catch (e) {
-        if (e instanceof NoDataError) {
-          note = "No answer to Mode 0A: the vehicle may not support permanent codes (common before about 2010), or the ignition is off. This is not a confirmed empty list.";
-        } else if (e instanceof Error && /Unexpected response to "0A": 7F\s?0A/i.test(e.message)) {
+        if (e instanceof NotSupportedError || (e instanceof Error && /Unexpected response to "0A": 7F\s?0A/i.test(e.message))) {
           note = "The vehicle reported Mode 0A (permanent codes) as unsupported. This is not a confirmed empty list.";
+        } else if (e instanceof NoDataError) {
+          note = "No answer to Mode 0A: the vehicle may not support permanent codes (common before about 2010), or the ignition is off. This is not a confirmed empty list.";
         } else {
           throw e;
         }
@@ -602,8 +626,9 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
       let started = now();
       const samples: Array<{ t: number; values: Record<string, number | null> }> = [];
       const errors: Record<string, number> = Object.fromEntries(names.map(name => [name, 0]));
+      const unusable: Record<string, string> = {};
       let stopped: string | undefined;
-      for (let i = 0; i < count && !stopped; i++) {
+      for (let i = 0; i < count && !stopped && !extra.signal.aborted; i++) {
         const wait = started + i * interval_seconds * 1000 - now();
         if (i > 0 && now() + Math.max(wait, 0) - called > WATCH_LIMITS.maxCallSeconds * 1000) {
           stopped = `One call may take ${WATCH_LIMITS.maxCallSeconds} seconds, which was not enough for all samples.`;
@@ -621,10 +646,15 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
           } catch (err) {
             values[name] = null;
             errors[name]++;
-            // A lost connection will not recover by asking again; stop and return what was read.
-            if (!(err instanceof NoDataError) && !(err instanceof Error && /^(Incomplete|Ambiguous) response/.test(err.message))) {
-              stopped = String(err instanceof Error ? err.message : err);
-              break;
+            if (!(err instanceof NoDataError)) {
+              const reason = String(err instanceof Error ? err.message : err);
+              // An answer that cannot be used, for example because two control modules answer, costs only its own value.
+              // A lost connection will not recover by asking again; stop and return what was read.
+              if (!/^(?:Incomplete|Ambiguous|Unexpected|Invalid)\b/.test(reason)) {
+                stopped = reason;
+                break;
+              }
+              unusable[name] = reason;
             }
           }
           // The first request after connecting can include the search for the vehicle: count the time from its answer.
@@ -640,7 +670,7 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
           }).catch(() => undefined);
         }
       }
-      const summary: Record<string, { unit: string; min: number | null; max: number | null; first: number | null; last: number | null; readings: number; failed: number }> = {};
+      const summary: Record<string, { unit: string; min: number | null; max: number | null; first: number | null; last: number | null; readings: number; failed: number; error?: string }> = {};
       for (const name of names) {
         const series = samples.map(s => s.values[name]).filter((v): v is number => typeof v === "number");
         summary[name] = {
@@ -651,13 +681,17 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
           last: series.length ? series[series.length - 1] : null,
           readings: series.length,
           failed: errors[name],
+          ...(unusable[name] ? { error: unusable[name] } : {}),
         };
       }
+      const problem = stopped ?? Object.values(unusable)[0];
+      const hint = problem && errorHint(problem, session.elm.describe());
       return wrap({
         interval_seconds,
         samples,
         summary,
         ...(stopped ? { stopped_early: stopped } : {}),
+        ...(hint ? { hint } : {}),
         note: "Values are read one sensor at a time, so each sample spans a short moment. null means no data for that read. Read only while parked.",
       });
     }
@@ -807,7 +841,8 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
       inputSchema: { pids: z.array(z.string()).optional().describe("Live PID names to read; omit or pass an empty list for the default set") },
       annotations: READ_ONLY,
     },
-    async ({ pids }) => {
+    async ({ pids }, { signal }) => {
+      const { elm } = session;
       const startedAt = new Date().toISOString();
       const sections: Record<string, {
         collected_at: string;
@@ -836,6 +871,9 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
       ] as const;
       for (const [name, read] of readers) {
         const result = await read();
+        // Never keep or save a report the user stopped, or one of two cars.
+        if (session.elm !== elm) return fail(new Error(SWITCHED));
+        if (signal.aborted) return fail(new Error("The report was stopped before it was complete, so it was not kept."));
         const data: Record<string, unknown> = JSON.parse(result.content[0].text);
         // Source can contain the local serial path or adapter's network address.
         // Keep it out of a report intended for sharing with a workshop.
@@ -1267,7 +1305,7 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
       inputSchema: { confirm: z.boolean().describe("Must be true. Confirms the user understands freeze frame data will be lost and readiness monitors reset.") },
       annotations: DESTRUCTIVE,
     },
-    async ({ confirm }) => {
+    async ({ confirm }, { signal }) => {
       if (!confirm) {
         return fail(
           "Not cleared. Set confirm=true only after the user explicitly confirms — clearing erases freeze frame evidence and resets readiness monitors."
@@ -1276,6 +1314,7 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
       if (!session.mock && process.env.OBD2MCP_ENABLE_CLEAR !== "1") {
         return fail("Clearing real vehicle codes is disabled. Enable OBD2MCP_ENABLE_CLEAR=1 only after reviewing the risks and obtaining explicit user consent.");
       }
+      const { elm } = session;
       if (!session.mock) {
         try {
           const response = await server.server.elicitInput({
@@ -1286,14 +1325,16 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
               properties: { approve: { type: "boolean", title: "Approve clearing vehicle diagnostic codes", default: false } },
               required: ["approve"],
             },
-          }, { timeout: 120000 });
+          }, { timeout: 120000, signal }); // stopping the call withdraws the question
           if (response.action !== "accept" || response.content?.approve !== true) return fail("Not cleared: user approval was not granted.");
         } catch {
           return fail("Not cleared: the MCP client did not provide a usable user confirmation. Use a client that supports form elicitation.");
         }
+        // The approval was for the car that was connected when the question was asked.
+        if (session.elm !== elm) return fail("Not cleared: the adapter connection was changed while the question was open.");
       }
       try {
-        await session.elm.obd("04", "44");
+        await elm.obd("04", "44");
         return wrap({ cleared: true, note: "DTCs cleared, MIL reset. Readiness monitors will read incomplete until drive cycles complete." });
       } catch (err) {
         const error = String(err instanceof Error ? err.message : err);

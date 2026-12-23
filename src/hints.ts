@@ -7,7 +7,7 @@
 const RESTART =
   "Unplug the adapter for a few seconds and plug it back in, then ask Claude to reconnect (the reconnect tool); no restart is needed. If that fails, restart the server (in Claude Desktop, turn the obd2-mcp extension off and on).";
 
-const STOPPED_ANSWERING = /Timeout waiting for adapter response|Adapter connection is unusable|adapter connection closed|Bluetooth LE adapter (?:is not connected|did not accept)/i;
+const STOPPED_ANSWERING = /Timeout waiting for adapter response|Adapter connection is unusable|adapter connection closed|ECONNRESET|ECONNABORTED|EPIPE|Bluetooth LE adapter (?:is not connected|did not accept)/i;
 const BLE_STOPPED = `The Bluetooth LE adapter stopped answering. Check that the ignition is on, that the adapter is close to the computer, and that no phone app is connected to it. Do not pair it in the Bluetooth settings. ${RESTART}`;
 
 const HINTS: Array<[RegExp, string]> = [
@@ -27,6 +27,15 @@ const HINTS: Array<[RegExp, string]> = [
     "Could not reach the WiFi adapter. This computer must be on the adapter's own WiFi network (often named OBDII or WiFi_OBDII). That network usually has no internet, and Claude cannot answer without it (obd2-mcp --check can): before joining, set up a second internet connection, for example a phone connected by USB cable (this has not been tested). Then check the address, commonly tcp:192.168.0.10:35000.",
   ],
   [/Adapter rejected AT|Invalid adapter identity/i, "The device on this port answered, but not like an ELM327 adapter. It may be the wrong port: ask to find the adapter again (find_adapter), or check list_serial_ports."],
+  [
+    // Two lines that begin with the same answer code (4101... | 4101...).
+    /Ambiguous (?:or invalid )?response to "[^"]*": (?:(4[\dA-F]{1,3})[\dA-F ]* \| \1|\d+ control modules answered)/i,
+    "More than one control module of the car answered this request, for example the engine and the automatic transmission, and obd2-mcp does not mix their answers. This is not a fault of the car or the adapter. Readings that only the engine answers still work, for example rpm (read_live_data). For the others, use another scan tool or ask a workshop.",
+  ],
+  [
+    /^(?:Incomplete |Invalid frame sequence|Ambiguous DTC response)/i,
+    "A part of the car's answer was lost on the way to this computer, so it is not shown. This says nothing about the car. Read again. If it keeps happening, push the adapter in fully and, with Bluetooth, move the computer closer to it.",
+  ],
 ];
 
 /** `connection` is the one in use: a timeout alone does not tell how the adapter is connected. */

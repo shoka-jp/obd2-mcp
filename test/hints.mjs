@@ -20,6 +20,11 @@ test('common adapter and vehicle errors get a plain-language next step', () => {
     ['connect ECONNREFUSED 192.168.0.10:35000', /WiFi network.*before joining, set up a second internet connection/],
     ['Timed out after 10000 ms connecting to the adapter at tcp:192.168.0.10:35000.', /WiFi network/],
     ['Adapter rejected ATE0: ?', /find_adapter/],
+    ['read ECONNRESET', /ask Claude to reconnect/],
+    ...['"0101": 410183076504 | 410181040000', '"0A": 4A 00 | 4A 00', '"020200": 4202000420 | 4202000000 | 4202000000'].map(text => [`Ambiguous or invalid response to ${text}`, /More than one control module.*not a fault/]),
+    ['Ambiguous response to "03": 2 control modules answered (10, 18); their codes are not combined', /More than one control module.*not a fault/],
+    ...['Incomplete DTC response: a part of the answer is missing', 'Incomplete multi-frame response to "03"', 'Invalid frame sequence for "0902"', 'Ambiguous DTC response: unexpected trailing data',
+      'Incomplete stored DTC response: vehicle reports 3 code(s), received 2'].map(text => [text, /lost on the way.*says nothing about the car\. Read again/]),
   ]) {
     assert.match(errorHint(message) ?? '', pattern, message);
   }
@@ -39,6 +44,7 @@ test('errors that already explain the next step, or are unknown, get no extra hi
   assert.equal(errorHint('Could not open serial:COM9: File not found. Check the port name. See docs/troubleshooting.md.'), undefined);
   assert.equal(errorHint('The "serialport" package is not installed (it is an optional dependency).'), undefined);
   assert.equal(errorHint('Something new happened'), undefined);
+  assert.equal(errorHint('Ambiguous or invalid response to "0101": 0101 | 410183076504'), undefined);
 });
 
 test('after a failed request to clear codes, the next step is to read them again, unless the car was not reached', () => {

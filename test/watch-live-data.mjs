@@ -179,3 +179,21 @@ test('sensors that only answer slowly do not restart the clock', async t => {
   const { data } = await call({ pids: ['rpm', 'coolant_temp', 'vehicle_speed', 'engine_load'], seconds: 5, interval_seconds: 1 });
   assert.deepEqual(data.samples.map(s => s.t), [0, 1.6, 3.2, 4.8, 6.4, 8]);
 });
+
+test('a sensor that two control modules answer costs only its own values, and the result says why', async t => {
+  const mock = new MockTransport();
+  const transport = {
+    describe: () => 'serial:COM5@38400', open: async () => {}, close: async () => {},
+    sendRaw: async command => (command === '0105' ? '41 05 7B\r41 05 7C' : mock.sendRaw(command)),
+  };
+  const server = buildServer(new Elm327(transport), false, { sleep: async () => {} });
+  const client = new Client({ name: 'watch-test', version: '1' });
+  const [a, b] = InMemoryTransport.createLinkedPair();
+  await Promise.all([server.connect(b), client.connect(a)]);
+  t.after(async () => { await client.close(); await server.close(); });
+  const data = JSON.parse((await client.callTool({ name: 'watch_live_data', arguments: { pids: ['coolant_temp', 'rpm'], seconds: 5, interval_seconds: 1 } })).content[0].text);
+  assert.equal('stopped_early' in data, false);
+  assert.deepEqual([data.summary.rpm.readings, data.summary.coolant_temp.readings, data.summary.coolant_temp.failed], [6, 0, 6]);
+  assert.match(data.summary.coolant_temp.error, /^Ambiguous or invalid response to "0105"/);
+  assert.match(data.hint, /More than one control module/);
+});

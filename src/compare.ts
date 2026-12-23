@@ -101,6 +101,25 @@ function monitors(report: Report, label: string): Known<Record<string, string>> 
   return Object.keys(out).length > 0 ? { known: true, value: out } : { known: false, reason: `the ${label} report has no readable readiness monitors` };
 }
 
+/**
+ * What a car always reports the same way. A difference means that the reports probably come from two cars, for example
+ * two that are for sale, or the user's own car from the history folder. Only the names of the differences are returned.
+ */
+function carDifferences(earlier: Report, later: Report): string[] {
+  const [a, b] = [section(earlier, "read_readiness", "earlier"), section(later, "read_readiness", "later")];
+  if (!a.known || !b.known) return [];
+  const code = (v: unknown) => (isObject(v) && typeof v.code === "number" ? v.code : null);
+  const sensors = (v: unknown) => (isObject(v) && Array.isArray(v.present) ? `${v.pid} ${v.present.join()}` : null);
+  const supported = (v: unknown) => (isObject(v) ? MONITORS.filter(name => v[name] === "complete" || v[name] === "incomplete").join() : null);
+  const facts: Array<[string, (data: Record<string, unknown>) => unknown]> = [
+    ["engine type", data => data.engine_type ?? null],
+    ["OBD standard", data => code(data.obd_standard)],
+    ["oxygen sensors", data => sensors(data.oxygen_sensors)],
+    ["supported monitors", data => supported(data.readiness_monitors)],
+  ];
+  return facts.filter(([, read]) => read(a.value) !== null && read(b.value) !== null && read(a.value) !== read(b.value)).map(([name]) => name);
+}
+
 /** Live readings by sensor name: a number, or null when that read failed. Unknown names are dropped. A sensor one report did not read at all is filled in as null by compareReports. */
 function liveValues(report: Report): Record<string, number | null> | null {
   const sections = isObject(report.sections) ? report.sections : {};
@@ -211,6 +230,11 @@ export function compareReports(earlierInput: CompareInput, laterInput: CompareIn
   const observations: string[] = [];
   if (e.simulated !== null && l.simulated !== null && e.simulated !== l.simulated) {
     observations.push("One report comes from the simulated vehicle and the other does not, so their differences say nothing about the car.");
+  } else {
+    const different = carDifferences(earlier, later);
+    if (different.length > 0) {
+      observations.push(`The reports do not seem to come from the same car (different: ${list(different)}). If they come from two cars, the differences below say nothing about either of them.`);
+    }
   }
   if (hoursBetween !== null && hoursBetween < 0) {
     observations.push("The \"earlier\" report was collected after the \"later\" one; the changes below are described in the order given.");
@@ -264,8 +288,13 @@ export function compareReports(earlierInput: CompareInput, laterInput: CompareIn
       ? `The freeze frame now belongs to ${freezeFrame.later}${freezeFrame.earlier ? ` (was ${freezeFrame.earlier})` : ""}.`
       : "The freeze frame stored in the earlier report is gone.");
   }
-  if (observations.length === 0) {
+  const parts = { "warning light": warningLight, "stored codes": stored, "pending codes": pending, "permanent codes": permanent, "freeze frame": freezeFrame, "readiness monitors": readiness };
+  const missing = Object.entries(parts).filter(([, part]) => part.status === "unknown").map(([name]) => name);
+  if (observations.length === 0 && missing.length < Object.keys(parts).length) {
     observations.push("No change in the warning light, stored, pending or permanent codes, freeze frame or readiness monitors that both reports could show.");
+  }
+  if (missing.length > 0) {
+    observations.push(`Not compared, because at least one report does not have it: ${list(missing)}. This is unknown, not unchanged.`);
   }
 
   return {

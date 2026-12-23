@@ -6,6 +6,17 @@ export class NoDataError extends Error {
   }
 }
 
+/**
+ * The vehicle refused the request as not supported: 7F, the mode, then 11, 12 or 31. Older cars (KWP2000) answer
+ * this way where others stay silent, so callers can treat it like no data.
+ */
+export class NotSupportedError extends NoDataError {
+  constructor(cmd: string, answer: string) {
+    super(cmd);
+    this.message = `The vehicle answered that it does not support "${cmd}" (${answer})`;
+  }
+}
+
 const FATAL_PATTERNS = ["UNABLE TO CONNECT", "CAN ERROR", "BUS INIT", "BUS ERROR", "BUS BUSY", "FB ERROR", "STOPPED", "DATA ERROR"];
 
 /**
@@ -46,6 +57,8 @@ const CODE_REQUESTS = ["03", "07", "0A"];
 export class Elm327 {
   private initialized = false;
   private initializing: Promise<string> | null = null;
+  /** Another connection has replaced this one: requests that still wait must not open it again. */
+  private retired = false;
   /** Until this is true, a request can include a search through all protocols. */
   private vehicleAnswered = false;
   /** Time spent on failed requests and searches in a row since the vehicle last answered, and when the last one ended. */
@@ -61,7 +74,13 @@ export class Elm327 {
     return this.transport.describe();
   }
 
+  /** The connection was opened, or is being opened, and not closed since, also when the adapter stopped answering. */
+  get inUse(): boolean {
+    return this.initialized || this.initializing !== null;
+  }
+
   async init(): Promise<string> {
+    if (this.retired) throw new Error("Adapter connection closed"); // also for a reconnect() that was still waiting
     if (this.initializing) return this.initializing;
     this.initializing = (async () => {
       const begun = performance.now();
@@ -88,6 +107,7 @@ export class Elm327 {
   }
 
   private async ensureInit(): Promise<void> {
+    if (this.retired) throw new Error("Adapter connection closed");
     if (this.initialized) return;
     if (this.failedStart && performance.now() < this.failedStart.until) throw this.failedStart.error;
     await this.init();
@@ -162,6 +182,9 @@ export class Elm327 {
     const raw = await this.transport.sendRaw(cmd, this.vehicleAnswered ? undefined : SEARCH_TIMEOUT);
     const ms = performance.now() - sent;
     const lines = clean(raw);
+    // The adapter repeats the request first when its echo is on again: the chip restarts with its defaults when the
+    // voltage drops, for example while the engine is started. No answer ever equals its request.
+    if (lines.length > 1 && compact(lines[0]) === cmd) lines.shift();
     const failure = lines.find(isFailure);
     if (failure === undefined && lines.some(l => /^[0-9A-F:\s]+$/i.test(l))) {
       this.vehicleAnswered = true;
@@ -195,7 +218,10 @@ export class Elm327 {
 
   private async obdUnlocked(cmd: string, expectPrefix: string): Promise<number[]> {
     await this.ensureInit();
-    const lines = await this.lines(cmd);
+    const answer = await this.lines(cmd);
+    // Beside another module's answer, a refusal says nothing about that answer. Clearing codes (04) keeps every line.
+    const lines = cmd === "04" ? answer : answer.filter(l => !isRefusal(compact(l), cmd));
+    if (answer.length > 0 && lines.length === 0) throw new NotSupportedError(cmd, answer.join(" | "));
     // Reassemble hex. In multi-frame (ISO-TP) responses the adapter prints a
     // bare length line ("014") followed by "0: …", "1: …" frame lines — drop
     // the length line, strip the frame indices, and concatenate the rest.
@@ -262,7 +288,7 @@ export class Elm327 {
     const headered = (await this.headersOn(send => send(cmd)).catch(err => {
       if (err instanceof NoDataError) return [];
       throw err;
-    })).map(compact);
+    })).map(compact).filter(l => !isRefusal(l.slice(6, -2), cmd));
     const complete = headered.every(l => l.length === 22);
     const senders = new Set(headered.map(l => l.slice(4, 6)));
     if (complete && senders.size > 1) {
@@ -277,6 +303,12 @@ export class Elm327 {
   async close(): Promise<void> {
     await this.transport.close();
     this.initialized = false;
+  }
+
+  /** Close for good, because another connection takes over. */
+  async retire(): Promise<void> {
+    this.retired = true;
+    await this.close();
   }
 
   /**
@@ -294,6 +326,9 @@ export class Elm327 {
 }
 
 const isFailure = (line: string) => FATAL_PATTERNS.some(p => line.includes(p));
+
+/** 7F, the mode, then 11, 12 or 31: the vehicle does not support the request. */
+const isRefusal = (line: string, cmd: string) => new RegExp(`^7F${cmd.slice(0, 2)}(?:11|12|31)$`).test(line);
 
 /** Split a raw adapter response into trimmed, useful lines (echo, status text and noise removed). */
 function clean(raw: string): string[] {

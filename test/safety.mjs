@@ -55,7 +55,7 @@ test('rejects multiple ECU replies instead of concatenating data', async () => {
 test('rejects truncated or ambiguous counted DTC data', () => {
   assert.throws(() => parseDtcPayload([2, 4, 32]), /Incomplete/);
   assert.throws(() => parseDtcPayload([1, 4, 32, 67, 1, 1, 51]), /Ambiguous/);
-  assert.deepEqual(parseDtcPayload([1, 4, 32, 0, 0]), ['P0420']);
+  assert.deepEqual(parseDtcPayload([1, 4, 32, 0, 0], true), ['P0420']);
 });
 
 test('rejects unsupported adapter initialization commands', async () => {
@@ -782,4 +782,82 @@ test('right after a failed search the request to clear codes is not sent', async
   car.clock += 1000;
   assert.deepEqual(await elm.obd('04', '44'), []);
   assert.deepEqual(requests(car), ['0101', '04']);
+});
+
+test('a car that refuses a request as not supported does not lose what it did answer', async t => {
+  // KWP2000 cars refuse with 7F, the mode and a reason, where CAN cars stay silent.
+  const refused = { '07': '7F 07 11', '0A': '7F 0A 11', '020B00': '7F 02 12', '0110': '7F 01 12' };
+  const { client, server } = await clientFor({
+    '0101': '41 01 82 07 65 04', '03': '43 04 20 01 71 00 00', '020200': '42 02 00 04 20', '020500': '42 05 00 7B', '010C': '41 0C 0B B8', ...refused,
+    ...Object.fromEntries(['04', '06', '07', '0C', '0D'].map(pid => [`02${pid}00`, 'NO DATA'])),
+  });
+  t.after(async () => { await client.close(); await server.close(); });
+  const call = async (name, args = {}) => JSON.parse((await client.callTool({ name, arguments: args })).content[0].text);
+  const codes = await call('read_dtcs');
+  assert.deepEqual([codes.stored_dtcs, codes.pending_dtcs], [['P0420', 'P0171'], null]);
+  assert.match((await call('read_permanent_dtcs')).note, /reported Mode 0A \(permanent codes\) as unsupported/);
+  assert.deepEqual((await call('read_freeze_frame')).freeze_frame, { dtc: 'P0420', conditions: { coolant_temp: { value: 83, unit: 'degC' } } });
+  const live = (await call('read_live_data', { pids: ['rpm', 'maf'] })).live_data;
+  assert.equal(live.rpm.value, 750);
+  assert.match(live.maf.error, /^No data/);
+});
+
+test('one module refusing a request does not hide the answer of another; other refusals stay errors', async () => {
+  const beside = new Elm327(adapter({ '0101': '41 01 82 07 65 04\r7F 01 11', '03': '7F 03 12\r43 04 20 01 71 00 00' }));
+  assert.deepEqual(await beside.obd('0101', '4101'), [0x82, 0x07, 0x65, 0x04]);
+  assert.deepEqual(parseDtcPayload(await beside.obd('03', '43')), ['P0420', 'P0171']);
+  // 21 (busy), 22 (conditions not correct) and 78 (answer follows) do not mean "not supported".
+  for (const code of ['21', '22', '78']) await assert.rejects(new Elm327(adapter({ '07': `7F 07 ${code}` })).obd('07', '47'), /Unexpected response to "07"/);
+  await assert.rejects(new Elm327(adapter({ '07': '7F 03 11' })).obd('07', '47'), /Unexpected response to "07"/); // about another request
+  await assert.rejects(new Elm327(adapter({ '04': '7F 04 11' })).obd('04', '44'), /Unexpected response to "04"/);
+  await assert.rejects(new Elm327(adapter({ '04': '44\r7F 04 11' })).obd('04', '44'), /Ambiguous/);
+});
+
+test('reads go on after the adapter restarted with its echo on, as when the engine is started', async t => {
+  const echo = { '0101': '0101\r41 01 81 07 65 04 \r', '03': '03\rSEARCHING...\r43 01 04 20 \r', '07': '07\r47 00 \r', '010C': '01 0C\r41 0C 0B B8 \r', '0902': '0902\r014 \r0: 49 02 01 31 48 47 \r1: 46 43 32 46 35 36 47 \r2: 41 30 30 30 30 34 32 \r' };
+  const { client, server } = await clientFor(echo);
+  t.after(async () => { await client.close(); await server.close(); });
+  const call = async (name, args = {}) => JSON.parse((await client.callTool({ name, arguments: args })).content[0].text);
+  const codes = await call('read_dtcs');
+  assert.deepEqual([codes.stored_dtcs, codes.pending_dtcs], [['P0420'], []]);
+  assert.equal((await call('read_live_data', { pids: ['rpm'] })).live_data.rpm.value, 750);
+  assert.equal((await call('read_vin')).vin, '1HGFC2F56GA000042');
+  // Only the request itself, and only as the first line, is an echo.
+  for (const response of ['0101', '41 01 81 07 65 04\r0101', '0103\r41 01 81 07 65 04', '0101\r0101\r41 01 81 07 65 04']) {
+    await assert.rejects(new Elm327(adapter({ '0101': response })).obd('0101', '4101'), /response to "0101"/, response);
+  }
+});
+
+test('a code list that can be whole or have lost a byte: the protocol decides, and only then the adapter is asked for it', async () => {
+  const read = async (protocol, list, count) => {
+    const car = adapter({ ATDPN: protocol, '0101': `41 01 0${count} 07 65 04`, '03': `43 ${list}`, '07': `47 ${list}`, '0A': `4A ${list}` });
+    const { client, server } = await clientFor(car);
+    try {
+      const call = async name => JSON.parse((await client.callTool({ name, arguments: {} })).content[0].text);
+      const [{ error, stored_dtcs, pending_dtcs }, permanent] = [await call('read_dtcs'), await call('read_permanent_dtcs')];
+      return { car, errors: [error, permanent.error], lists: [stored_dtcs, pending_dtcs, permanent.permanent_dtcs] };
+    } finally { await client.close(); await server.close(); }
+  };
+  for (const [protocol, list, codes] of [
+    ['A6', '01 03 00 00 00', ['P0300']], ['A8', '02 04 20 00 00', ['P0420']], ['7', '01 00 00', []], // CAN
+    ['A3', '04 20', ['P0420']], ['5', '01 71 03 00', ['P0171', 'P0300']], // older
+    ['A6', '01 04 20', ['P0420']], ['A3', '04 20 00 00 00 00', ['P0420']],
+  ]) {
+    const { car, errors, lists } = await read(protocol, list, codes.length);
+    assert.deepEqual([errors, lists], [[undefined, undefined], [codes, codes, codes]], `${protocol}: ${list}`);
+    assert.deepEqual(requests(car), ['0101', '03', '07', '0A'], 'nothing is sent to the car for this');
+    assert.equal(car.sent.filter(command => command === 'ATDPN').length, [2, 4, 5].includes(list.split(' ').length) ? 3 : 0, list);
+  }
+  // The same bytes on the other kind of car, or when the adapter does not know: a part can be missing.
+  for (const [protocol, list] of [['A3', '01 03 00 00 00'], ['A6', '04 20'], ['A9', '01 71 03 00'], ['?', '01 03 00 00 00'], ['A0', '01 71 03 00']]) {
+    for (const error of (await read(protocol, list, 0)).errors) assert.match(error ?? '', /^Incomplete DTC response/, `${protocol}: ${list}`);
+  }
+});
+
+test('more than three codes on an older car are read although another module refuses the request', async () => {
+  const car = olderCar({ 10: { '03': ['43 01 71 03 00 04 20', '43 07 00 00 00 00 00'] }, 18: { '03': ['7F 03 11'] } }, '87 F1');
+  assert.deepEqual(parseDtcPayload(await new Elm327(car).obd('03', '43')), ['P0171', 'P0300', 'P0420', 'P0700']);
+  assert.deepEqual(requests(car), ['03', '03']);
+  // Any other refusal can still be followed by an answer.
+  await assert.rejects(new Elm327(olderCar({ 10: { '03': ['43 01 71 03 00 04 20', '43 07 00 00 00 00 00'] }, 18: { '03': ['7F 03 78'] } })).obd('03', '43'), /Ambiguous/);
 });

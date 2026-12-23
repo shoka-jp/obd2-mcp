@@ -26,15 +26,26 @@ export function encodeDtc(code: string): [number, number] {
  * CAN responses carry a leading count byte (odd total length); legacy
  * protocols return plain pairs, three per line and filled up with zeros.
  * Both are handled. Neither is ever empty, so no bytes is not "no codes".
+ *
+ * A list that lost a byte on the way can look like a whole one of the other
+ * kind and would then name different codes (P0420 becomes P0104), so it throws.
+ * `can` tells which kind the vehicle sends. Without it, most lists that can be
+ * both throw as well.
  */
-export function parseDtcPayload(bytes: number[]): string[] {
+export function parseDtcPayload(bytes: number[], can?: boolean): string[] {
   if (bytes.length === 0) throw new Error("Incomplete DTC response: no data after the response byte");
   let data = bytes;
   if (data.length % 2 === 1) {
+    // Five bytes can also be a line of an older car that lost one. Most such lines end with the zeros that fill them up.
+    if (bytes.length === 5 && !(can ?? (bytes[3] > 0 || bytes[4] > 0))) throw new Error("Incomplete DTC response: a part of the answer is missing");
     const count = data[0];
     if (data.length - 1 < count * 2) throw new Error(`Incomplete DTC response: expected ${count} codes`);
-    if (data.slice(1 + count * 2).some(byte => byte !== 0)) throw new Error("Ambiguous DTC response: unexpected trailing data");
+    const rest = data.slice(1 + count * 2);
+    if (rest.some(byte => byte !== 0)) throw new Error("Ambiguous DTC response: unexpected trailing data");
     data = data.slice(1, 1 + count * 2);
+  } else if (data[0] > 0 && (can ?? (data.length % 6 !== 0 && data[0] * 2 <= data.length))) {
+    // An even number of bytes that begins with a count: a CAN list without one of its bytes.
+    throw new Error("Incomplete DTC response: a part of the answer is missing");
   }
   const out: string[] = [];
   for (let i = 0; i + 1 < data.length; i += 2) {

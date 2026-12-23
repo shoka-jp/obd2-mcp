@@ -3,16 +3,25 @@ import assert from 'node:assert/strict';
 import net from 'node:net';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
+import { ElicitRequestSchema } from '@modelcontextprotocol/sdk/types.js';
 import { Elm327 } from '../dist/elm327.js';
 import { MockTransport } from '../dist/mock.js';
 import { buildServer } from '../dist/server.js';
 import { adapterCandidates, findAdapters, NOT_CHECKED } from '../dist/discover.js';
 
-/** A local TCP "WiFi adapter" that answers like an ELM327, using the mock vehicle's responses. */
-async function fakeWifiAdapter(t) {
-  const mock = new MockTransport();
+/**
+ * A local TCP "WiFi adapter" that answers like an ELM327, using the mock vehicle's responses. The car answers after
+ * `delay` ms, and after `silentAfter` answers no more.
+ */
+async function fakeWifiAdapter(t, { scenario = 'catalyst', delay = 0, silentAfter = Infinity } = {}) {
+  const mock = new MockTransport(scenario);
   const commands = [];
+  const adapter = { commands, connections: 0, asked: 0 };
+  const sockets = new Set();
   const server = net.createServer(socket => {
+    adapter.connections++;
+    sockets.add(socket);
+    socket.on('error', () => {});
     let buffer = '';
     socket.on('data', async chunk => {
       buffer += chunk.toString('latin1');
@@ -22,23 +31,26 @@ async function fakeWifiAdapter(t) {
         buffer = buffer.slice(idx + 1);
         if (!command) continue;
         commands.push(command);
+        if (!command.startsWith('AT') && adapter.asked++ >= silentAfter) continue;
+        if (delay && !command.startsWith('AT')) await new Promise(resolve => setTimeout(resolve, delay));
         socket.write((await mock.sendRaw(command)) + '>');
       }
     });
   });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
-  t.after(() => new Promise(resolve => server.close(resolve)));
-  return { connection: `tcp:127.0.0.1:${server.address().port}`, commands };
+  t.after(() => new Promise(resolve => { for (const socket of sockets) socket.destroy(); server.close(resolve); }));
+  return Object.assign(adapter, { connection: `tcp:127.0.0.1:${server.address().port}` });
 }
 
-async function session(t, deps) {
+async function session(t, deps, approve) {
   const server = buildServer(new Elm327(new MockTransport()), true, deps);
-  const client = new Client({ name: 'adapter-test', version: '1' });
+  const client = new Client({ name: 'adapter-test', version: '1' }, approve ? { capabilities: { elicitation: { form: {} } } } : {});
+  if (approve) client.setRequestHandler(ElicitRequestSchema, approve);
   const [a, b] = InMemoryTransport.createLinkedPair();
   await Promise.all([server.connect(b), client.connect(a)]);
   t.after(async () => { await client.close(); await server.close(); });
-  const call = async (name, args = {}) => {
-    const response = await client.callTool({ name, arguments: args });
+  const call = async (name, args = {}, options = {}) => {
+    const response = await client.callTool({ name, arguments: args }, undefined, options);
     return { response, data: JSON.parse(response.content[0].text) };
   };
   return { client, server, call };
@@ -271,4 +283,123 @@ test('a WiFi adapter on a real TCP socket is found', async t => {
   const result = await findAdapters({ list: async () => [], wifi: true, wifiAddresses: [{ host, port: Number(port) }] });
   assert.deepEqual(result.found.map(f => f.connection), [connection]);
   assert.deepEqual(commands, ['ATZ']);
+});
+
+test('find_adapter leaves the USB or WiFi adapter alone that this session uses', async t => {
+  const port = path => ({ connection: `serial:${path}`, path, description: null, manufacturer: null, vendor_id: '1a86', product_id: null, usb_serial_chip: 'CH340/CH341' });
+  const opened = [];
+  const probe = connection => ({ describe: () => connection, open: async () => { opened.push(connection); }, close: async () => {}, sendRaw: async () => 'ELM327 v1.5' });
+  const search = (paths, inUse) => findAdapters({ list: async () => paths.map(port), open: path => probe(path), openTcp: host => probe(host), wifi: true, inUse });
+
+  let result = await search(['COM5', 'COM7'], 'serial:COM5@38400');
+  assert.deepEqual(result.checked.slice(0, 2).map(c => [c.connection, c.status]), [['serial:COM5', 'in_use'], ['serial:COM7', 'elm327_found']]);
+  assert.deepEqual(opened.splice(0), ['COM7', '192.168.0.10', '192.168.0.74']);
+  // macOS lists the same adapter as /dev/tty.X.
+  result = await search(['/dev/tty.OBDII'], 'serial:/dev/cu.OBDII@38400');
+  assert.equal(result.checked[0].status, 'in_use');
+  result = await search([], 'tcp:192.168.0.10:35000');
+  assert.deepEqual(result.found.map(c => [c.connection, c.status]), [['tcp:192.168.0.10:35000', 'in_use'], ['tcp:192.168.0.74:23', 'elm327_found']]);
+  assert.deepEqual(opened, ['192.168.0.10', '192.168.0.74', '192.168.0.74']);
+});
+
+test('find_adapter names the connection in use only while it is open', async t => {
+  const adapter = await fakeWifiAdapter(t);
+  const seen = [];
+  const { call } = await session(t, { findAdapters: async options => { seen.push(options.inUse); return { found: [], checked: [], skipped: [] }; } });
+  await call('read_dtcs');
+  await call('find_adapter');
+  await call('use_adapter', { connection: adapter.connection });
+  await call('find_adapter');
+  const again = call('reconnect');
+  await until(() => adapter.connections === 2);
+  await call('find_adapter'); // while it is being opened
+  assert.equal((await again).data.reconnected, true);
+  await call('use_adapter', { connection: 'mock' });
+  await call('find_adapter');
+  assert.deepEqual(seen, [undefined, adapter.connection, adapter.connection, undefined]);
+});
+
+const until = async condition => { while (!condition()) await new Promise(resolve => setTimeout(resolve, 2)); };
+
+test('a report that the user stopped ends, is not kept, and does not go on with the next car', async t => {
+  const [first, second] = [await fakeWifiAdapter(t, { delay: 15 }), await fakeWifiAdapter(t, { scenario: 'healthy' })];
+  const { client, call } = await session(t);
+  await call('use_adapter', { connection: first.connection });
+  const stop = new AbortController();
+  const report = call('read_diagnostic_report', {}, { signal: stop.signal });
+  await until(() => first.commands.includes('03'));
+  stop.abort();
+  await assert.rejects(report);
+  await call('use_adapter', { connection: second.connection });
+  await new Promise(resolve => setTimeout(resolve, 60));
+  assert.ok(!second.commands.some(command => /^0/.test(command)), 'nothing is asked of the second car');
+  const latest = JSON.parse((await client.readResource({ uri: 'obd2://report/latest' })).contents[0].text);
+  assert.equal(latest.available, false);
+  assert.equal((await call('read_diagnostic_report')).data.session_report_number, 1);
+  await call('use_adapter', { connection: 'mock' });
+});
+
+test('a call that is running when the adapter is changed never mixes two cars, and the old connection stays closed', async t => {
+  const [first, second] = [await fakeWifiAdapter(t, { silentAfter: 5 }), await fakeWifiAdapter(t, { scenario: 'healthy' })];
+  const { call } = await session(t);
+  await call('use_adapter', { connection: first.connection });
+  const running = ['read_live_data', 'read_diagnostic_report', 'read_readiness'].map(name => call(name));
+  await until(() => first.asked > 5);
+  await call('use_adapter', { connection: second.connection });
+  for (const { response, data } of await Promise.all(running)) {
+    assert.equal(response.isError, true);
+    assert.match(data.error, /adapter connection was changed/);
+  }
+  assert.equal(first.connections, 1, 'waiting requests do not open the old connection again');
+  assert.match((await call('format_diagnostic_report')).data?.error ?? '', /No report has been collected/);
+  await call('use_adapter', { connection: 'mock' });
+});
+
+test('approval to clear codes is for the car that was connected when the question was asked', async t => {
+  process.env.OBD2MCP_ENABLE_CLEAR = '1';
+  t.after(() => { delete process.env.OBD2MCP_ENABLE_CLEAR; });
+  const [first, second] = [await fakeWifiAdapter(t), await fakeWifiAdapter(t)];
+  let answer;
+  const { call } = await session(t, {}, () => new Promise(resolve => { answer = () => resolve({ action: 'accept', content: { approve: true } }); }));
+  await call('use_adapter', { connection: first.connection });
+  const cleared = call('clear_dtcs', { confirm: true });
+  await until(() => answer);
+  await call('use_adapter', { connection: second.connection });
+  answer();
+  const { response, data } = await cleared;
+  assert.equal(response.isError, true);
+  assert.match(data.error, /^Not cleared: the adapter connection was changed/);
+  assert.ok(![...first.commands, ...second.commands].includes('04'));
+  await call('use_adapter', { connection: 'mock' });
+});
+
+test('a reconnect that still waits when the adapter is changed opens nothing again and closes nothing new', async t => {
+  const [first, second] = [await fakeWifiAdapter(t, { silentAfter: 0 }), await fakeWifiAdapter(t)];
+  const { call } = await session(t);
+  await call('use_adapter', { connection: first.connection });
+  const waiting = [call('read_readiness'), call('reconnect')];
+  await until(() => first.asked > 0);
+  await call('use_adapter', { connection: second.connection });
+  for (const { data } of await Promise.all(waiting)) assert.match(data.error, /adapter connection was changed/);
+  assert.ok((await call('read_readiness')).data.readiness_monitors);
+  assert.deepEqual([first.connections, second.connections], [1, 1]);
+  await call('use_adapter', { connection: 'mock' });
+});
+
+test('an approval to clear codes does not count after the call was stopped', async t => {
+  process.env.OBD2MCP_ENABLE_CLEAR = '1';
+  t.after(() => { delete process.env.OBD2MCP_ENABLE_CLEAR; });
+  const adapter = await fakeWifiAdapter(t);
+  let answer;
+  const { call } = await session(t, {}, () => new Promise(resolve => { answer = () => resolve({ action: 'accept', content: { approve: true } }); }));
+  await call('use_adapter', { connection: adapter.connection });
+  const stop = new AbortController();
+  const cleared = call('clear_dtcs', { confirm: true }, { signal: stop.signal });
+  await until(() => answer);
+  stop.abort();
+  await assert.rejects(cleared);
+  answer();
+  await call('read_readiness'); // answered after anything that was sent before it
+  assert.ok(!adapter.commands.includes('04'));
+  await call('use_adapter', { connection: 'mock' });
 });

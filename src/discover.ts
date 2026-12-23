@@ -53,6 +53,8 @@ export interface DiscoverDeps {
   scanBle?: () => Promise<BleDeviceSummary[]>;
   /** Creates the transport for one Bluetooth LE device; tests replace it. */
   openBle?: (id: string) => Transport;
+  /** The connection this session has open, as Elm327.describe() gives it: reported, not contacted (Bluetooth LE finds its own). */
+  inUse?: string;
 }
 
 /**
@@ -105,6 +107,16 @@ export function adapterCandidates(ports: SerialPortSummary[]): {
   return { candidates, skipped };
 }
 
+/**
+ * A second connection to the adapter in use fails (a serial port opens only once) or, on a WiFi adapter that accepts
+ * it, ATZ resets the settings the session relies on. macOS lists /dev/tty.X for the port that is used as /dev/cu.X.
+ */
+function sameConnection(connection: string, inUse: string | undefined): boolean {
+  const plain = (text: string) => text.replace(/^(serial:.*)@\d+$/, "$1").replace("/dev/tty.", "/dev/cu.");
+  return inUse !== undefined && plain(connection) === plain(inUse);
+}
+const IN_USE = { reason: "Adapter this session uses, so it was not contacted", status: "in_use" } as const;
+
 function withTimeout<T>(promise: Promise<T>, ms: number, message: string): Promise<T> {
   let timer: NodeJS.Timeout | undefined;
   const timeout = new Promise<never>((_, reject) => {
@@ -145,6 +157,10 @@ export async function findAdapters(deps: DiscoverDeps = {}): Promise<FindAdapter
   const checked: ProbeResult[] = [];
   const late: FindAdapterResult["skipped"] = [];
   for (const { port, reason, usb } of candidates) {
+    if (sameConnection(port.connection, deps.inUse)) {
+      checked.push({ connection: port.connection, description: port.description, ...IN_USE });
+      continue;
+    }
     if (Date.now() - started > SERIAL_LAST_START_MS) {
       late.push({ connection: port.connection, description: `${port.description ?? port.path} ${NOT_CHECKED}` });
       continue;
@@ -164,6 +180,10 @@ export async function findAdapters(deps: DiscoverDeps = {}): Promise<FindAdapter
     const openTcp = deps.openTcp ?? ((host: string, port: number) => new TcpTransport(host, port, 2000));
     for (const { host, port } of deps.wifiAddresses ?? WIFI_ADDRESSES) {
       const connection = `tcp:${host}:${port}`;
+      if (sameConnection(connection, deps.inUse)) {
+        checked.push({ connection, description: "Common WiFi adapter address", ...IN_USE });
+        continue;
+      }
       const outcome = await probe(connection, openTcp(host, port), timeoutMs, 3000);
       // An address nobody answers on is not worth listing as an error.
       const status = outcome.status === "error" && /ECONNREFUSED|EHOSTUNREACH|ENETUNREACH|ETIMEDOUT|took too long|Timed out/i.test(outcome.detail ?? "") ? "no_answer" : outcome.status;
