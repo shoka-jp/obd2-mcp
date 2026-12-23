@@ -93,3 +93,57 @@ test("a missing serialport package is still reported clearly", async () => {
   const transport = new SerialTransport("COM3", 38400, async () => { throw new Error("Cannot find package 'serialport'"); });
   await assert.rejects(transport.open(), /"serialport" package is not installed/);
 });
+
+test("closing a serial transport after a failed open does not close the unopened port", async () => {
+  let closeCalls = 0;
+  const loader = async () => ({
+    SerialPort: class {
+      constructor(_options, callback) {
+        queueMicrotask(() => callback(new Error("File not found")));
+      }
+      setEncoding() {}
+      on() {}
+      close(cb) {
+        closeCalls++;
+        cb?.();
+      }
+    },
+  });
+  const transport = new SerialTransport("COM9", 38400, loader);
+  await assert.rejects(transport.open(), /Could not open serial:COM9/);
+  await transport.close();
+  assert.equal(closeCalls, 0);
+
+  const withoutClose = new SerialTransport("/dev/ttyUSB0", 38400, failingSerialPort("No such file"));
+  await assert.rejects(withoutClose.open(), /Could not open serial:\/dev\/ttyUSB0/);
+  await withoutClose.close();
+});
+
+test("closing a serial transport while open is pending rejects open and closes a late-opened port", async () => {
+  let openCallback;
+  let closeCalls = 0;
+  const loader = async () => ({
+    SerialPort: class {
+      constructor(_options, callback) {
+        openCallback = callback;
+      }
+      setEncoding() {}
+      on() {}
+      close(cb) {
+        closeCalls++;
+        cb?.();
+      }
+    },
+  });
+  const transport = new SerialTransport("COM3", 38400, loader);
+  const opening = transport.open();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(typeof openCallback, "function");
+
+  await transport.close();
+  assert.equal(closeCalls, 0);
+
+  openCallback(null);
+  await assert.rejects(opening, /closed/i);
+  assert.equal(closeCalls, 1);
+});
