@@ -135,6 +135,25 @@ test('when the adapter does not answer, the report says what to try next', async
   assert.doesNotMatch(ble, /Jane|d2e2f3010203/);
 });
 
+test('an adapter that cannot be reached costs one attempt for the whole check', async t => {
+  let clock = 0;
+  let opens = 0;
+  t.mock.method(performance, 'now', () => clock);
+  const transport = {
+    describe: () => 'tcp:192.168.0.10:35000', close: async () => {}, sendRaw: async () => 'OK\r',
+    open: async () => {
+      opens++;
+      clock += 10000;
+      throw new Error('Timed out after 10000 ms connecting to the adapter at tcp:192.168.0.10:35000.');
+    },
+  };
+  const text = await runCheck({ transport, mock: false, kind: 'tcp', how: 'test' }, () => clock);
+  assert.equal(opens, 1);
+  assert.match(text, /\| Adapter answers \(ATZ, ATI\) \| failed: Timed out after 10000 ms .* \| 10\.0 s \|/);
+  assert.equal(text.match(/\| failed: Timed out after 10000 ms .* \| 0\.0 s \|/g).length, 7);
+  assert.match(text, /What to try: Could not reach the WiFi adapter\./);
+});
+
 test('a check with no failed step adds no next-step line', async () => {
   const text = await runCheck({ transport: new MockTransport('healthy'), mock: true, kind: 'mock', how: 'test' });
   assert.doesNotMatch(text, /What to try/);

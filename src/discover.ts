@@ -29,7 +29,7 @@ export interface ProbeResult {
 export interface FindAdapterResult {
   found: ProbeResult[];
   checked: ProbeResult[];
-  /** Ports that do not look like an adapter and were not opened. */
+  /** Ports that do not look like an adapter, or that the search had no time for (NOT_CHECKED). They were not opened. */
   skipped: Array<{ connection: string; description: string | null }>;
   /** Why a part of the search failed, for example because Bluetooth is off. */
   notes?: string[];
@@ -66,8 +66,13 @@ export const WIFI_ADDRESSES = [
 
 /** Limits for checking one Bluetooth LE device, which was seen a moment ago; connecting to a chosen one may take longer. */
 export const BLE_PROBE = { probe: true, scanTimeoutMs: 6000, connectTimeoutMs: 12000 };
-/** No further Bluetooth LE device is checked after this time: one check can take 22 s, and MCP clients usually give up after 60 s. */
+/**
+ * No further serial port or Bluetooth LE device is checked after these times: MCP clients usually give up after 60 s.
+ * A serial port can take 14 s, and the other parts of the search come after it; a Bluetooth LE device can take 24 s.
+ */
+const SERIAL_LAST_START_MS = 30000;
 const BLE_LAST_START_MS = 33000;
+export const NOT_CHECKED = "(not checked, the search took too long)";
 
 const IDENTITY = /ELM\s?327[^\r\n>]*|OBDLink[^\r\n>]*|STN\d{4}[^\r\n>]*|v-?Link[^\r\n>]*/i;
 const NOT_AN_ADAPTER = /incoming|debug-console|wlan-debug|modem|^\/dev\/ttyS\d+$/i;
@@ -138,7 +143,12 @@ export async function findAdapters(deps: DiscoverDeps = {}): Promise<FindAdapter
   });
   const { candidates, skipped } = adapterCandidates(await attempt(list()));
   const checked: ProbeResult[] = [];
+  const late: FindAdapterResult["skipped"] = [];
   for (const { port, reason, usb } of candidates) {
+    if (Date.now() - started > SERIAL_LAST_START_MS) {
+      late.push({ connection: port.connection, description: `${port.description ?? port.path} ${NOT_CHECKED}` });
+      continue;
+    }
     // Bluetooth serial ports ignore the baud rate, so one attempt is enough.
     const bauds = usb ? [baud, ...USB_BAUDS.filter(b => b !== baud)] : [baud];
     let result: ProbeResult = { connection: port.connection, description: port.description, reason, status: "no_answer" };
@@ -175,7 +185,7 @@ export async function findAdapters(deps: DiscoverDeps = {}): Promise<FindAdapter
         continue;
       }
       if (Date.now() - started > BLE_LAST_START_MS) {
-        skippedBle.push({ connection: device.connection, description: `${description} (not checked, the search took too long)` });
+        skippedBle.push({ connection: device.connection, description: `${description} ${NOT_CHECKED}` });
         continue;
       }
       const outcome = await probe(device.connection, openBle(device.connection.slice("ble:".length)), timeoutMs, 20000);
@@ -187,7 +197,7 @@ export async function findAdapters(deps: DiscoverDeps = {}): Promise<FindAdapter
   return {
     found: checked.filter(result => result.status === "elm327_found" || result.status === "in_use"),
     checked,
-    skipped: [...skipped.map(port => ({ connection: port.connection, description: port.description })), ...skippedBle],
+    skipped: [...skipped.map(port => ({ connection: port.connection, description: port.description })), ...late, ...skippedBle],
     ...(notes.length ? { notes } : {}),
   };
 }

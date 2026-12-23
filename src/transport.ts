@@ -3,7 +3,7 @@ import net from "node:net";
 /** A byte pipe to an ELM327-style adapter. Commands end with \r; responses end with the '>' prompt. */
 export interface Transport {
   open(): Promise<void>;
-  /** Send one command and return everything up to (excluding) the next '>' prompt. */
+  /** Send one command and return everything up to (excluding) the next '>' prompt. Only ATZ may be sent more than once. */
   sendRaw(cmd: string, timeoutMs?: number): Promise<string>;
   close(): Promise<void>;
   describe(): string;
@@ -12,11 +12,23 @@ export interface Transport {
 /** Time limit of a normal request, in milliseconds. */
 export const DEFAULT_TIMEOUT = 8000;
 
+/** An adapter can still have something to say from an earlier session. What comes this soon after opening is thrown away. */
+const SETTLE_MS = 250;
+/** A reset takes about a second. An answer that may still be on its way is waited for this long. */
+const LATE_ANSWER_MS = 2000;
+/**
+ * What an ELM327 prints besides its name: an echoed command, hex data, a voltage, OK, ? and its messages. This list is
+ * short and known. Names are not, because every copy can have its own: any other text counts as one.
+ */
+const NOT_A_NAME = /^(?:AT\w*|[\dA-F:\s]*|[\d.]+\s*V?|\?|OK|STOPPED|NO ?DATA|ERR\d+|(?:SEARCHING|BUS ?INIT|BUS BUSY|UNABLE TO|BUFFER FULL|LV RESET|(?:ACT|LP) ALERT).*|.*\b(?:BUS|CAN|DATA|FB|RX) ERROR)$/i;
+const isName = (answer: string) => answer.split(/[\r\n]+/).some(line => !NOT_A_NAME.test(line.trim()));
+
 export abstract class StreamTransport implements Transport {
   protected buffer = "";
   private queue: Promise<unknown> = Promise.resolve();
-  private waiter: { resolve: (s: string) => void; reject: (e: Error) => void; timer: NodeJS.Timeout } | null = null;
+  private waiter: { accept: (s: string) => boolean; resolve: (s: string) => void; reject: (e: Error) => void; timer: NodeJS.Timeout } | null = null;
   private unusable: Error | null = null;
+  private afterReset = false;
   /**
    * Increases on every open and close. Events from an earlier connection (a
    * late "close" after reconnecting, for example) carry an older number and
@@ -45,13 +57,15 @@ export abstract class StreamTransport implements Transport {
   protected onData(chunk: string, generation = this.generation): void {
     if (generation !== this.generation) return;
     this.buffer += chunk;
-    const idx = this.buffer.indexOf(">");
-    if (idx !== -1 && this.waiter) {
+    while (this.waiter) {
+      const idx = this.buffer.indexOf(">");
+      if (idx === -1) return;
       const w = this.waiter;
-      this.waiter = null;
-      clearTimeout(w.timer);
       const out = this.buffer.slice(0, idx);
       this.buffer = this.buffer.slice(idx + 1);
+      if (!w.accept(out)) continue;
+      this.waiter = null;
+      clearTimeout(w.timer);
       w.resolve(out);
     }
   }
@@ -70,22 +84,78 @@ export abstract class StreamTransport implements Transport {
   }
 
   sendRaw(cmd: string, timeoutMs = DEFAULT_TIMEOUT): Promise<string> {
-    const run = () =>
-      new Promise<string>((resolve, reject) => {
-        if (this.unusable) return reject(new Error(`Adapter connection is unusable; reconnect (the reconnect tool) or restart the server: ${this.unusable.message}`));
-        this.buffer = "";
-        const timer = setTimeout(() => {
-          this.waiter = null;
-          const err = new Error(`Timeout waiting for adapter response to "${cmd}" (${timeoutMs} ms)`);
-          this.unusable = err;
-          reject(err);
-        }, timeoutMs);
-        this.waiter = { resolve, reject, timer };
-        try { this.write(cmd + "\r"); } catch (err) { this.fail(err instanceof Error ? err : new Error(String(err))); }
-      });
+    const run = async () => {
+      if (this.unusable) throw new Error(`Adapter connection is unusable; reconnect (the reconnect tool) or restart the server: ${this.unusable.message}`);
+      if (cmd !== "ATZ" && this.afterReset) {
+        this.afterReset = false;
+        // The name may have answered an earlier ATZ than the last one, so another can follow. And characters of an ATZ
+        // that came during a reset can be left in the adapter's input and spoil the next command. Let that be ATRV
+        // (the adapter's voltage): its answer, even an error, cannot be mistaken for a name.
+        await this.ask("ATRV", DEFAULT_TIMEOUT, answer => !isName(answer));
+      }
+      const answer = await (cmd === "ATZ" ? this.reset(timeoutMs) : this.ask(cmd, timeoutMs));
+      if (answer !== undefined) return answer;
+      this.unusable = new Error(`Timeout waiting for adapter response to "${cmd}" (${timeoutMs} ms)`);
+      throw this.unusable;
+    };
     const next = this.queue.then(run, run);
     this.queue = next.catch(() => undefined);
     return next;
+  }
+
+  /** Send a command and wait for its answer. Whatever came before is not the answer. */
+  private ask(cmd: string, timeoutMs: number, accept?: (answer: string) => boolean): Promise<string | undefined> {
+    this.buffer = "";
+    try { this.write(cmd + "\r"); } catch (err) { this.fail(err instanceof Error ? err : new Error(String(err))); }
+    return this.nextAnswer(timeoutMs, accept);
+  }
+
+  /** The next answer that `accept` takes; others are dropped. Undefined when none comes in time. */
+  private nextAnswer(timeoutMs: number, accept: (answer: string) => boolean = () => true): Promise<string | undefined> {
+    return new Promise((resolve, reject) => {
+      if (this.unusable) return reject(this.unusable);
+      const timer = setTimeout(() => {
+        this.waiter = null;
+        resolve(undefined);
+      }, timeoutMs);
+      this.waiter = { accept, resolve, reject, timer };
+      this.onData(""); // it may be here already
+    });
+  }
+
+  /**
+   * Reset the adapter (ATZ) and return its name. An adapter can lose the first command after the link is up, so ATZ is
+   * sent again within the time limit; no other command is ever repeated. An answer that belongs to an earlier session
+   * or to an earlier ATZ must not be taken for the answer to the next command, or all that follow would be shifted.
+   */
+  private async reset(timeoutMs: number): Promise<string | undefined> {
+    this.afterReset = true;
+    const end = performance.now() + timeoutMs;
+    await this.nextAnswer(SETTLE_MS, () => false);
+    const tries = timeoutMs < 10000 ? 2 : 3; // each gets clearly more time than a reset takes
+    let answer: string | undefined;
+    let unanswered = 0;
+    for (let sent = 1; sent <= tries; sent++) {
+      answer = await this.ask("ATZ", (end - performance.now()) / (tries - sent + 1));
+      if (answer === undefined) {
+        unanswered++;
+        continue;
+      }
+      // Not a name: it may be from an earlier session, so give the name a moment to follow.
+      while (!isName(answer) && performance.now() < end) {
+        const next = await this.nextAnswer(Math.min(LATE_ANSWER_MS, end - performance.now()));
+        if (next === undefined) break;
+        answer = next;
+      }
+      // "OK" or nothing but a prompt can be all that an adapter says to ATZ. Anything else, such as STOPPED or ?, means
+      // that this ATZ was lost: it only ended a request, or was added to what the adapter's input still held.
+      if (!isName(answer) && !/^(?:ATZ|OK|\s)*$/i.test(answer)) continue;
+      for (; unanswered > 0; unanswered--) {
+        if ((await this.nextAnswer(LATE_ANSWER_MS)) === undefined) break;
+      }
+      break;
+    }
+    return answer;
   }
 }
 
