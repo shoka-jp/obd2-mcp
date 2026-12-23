@@ -20,7 +20,7 @@ AI アシスタントが OBD-II ポート経由で車のデータを読めるよ
 ### What obd2-mcp does not do
 
 - **It has not been verified on a real vehicle or adapter by the project yet.** Tests run against the mock vehicle. Reports from users are collected in [reported setups](./compatibility.md).
-- **No tested support for Bluetooth LE-only adapters.** The `main` branch has an [experimental connection](./adapters.md#bluetooth-le-only-adapters-experimental) that needs an extra package and has not been tried with a real adapter; the released versions cannot use them.
+- **No tested support for Bluetooth LE-only adapters.** Since v0.10.0 there is an [experimental connection](./adapters.md#bluetooth-le-only-adapters-experimental) that needs an extra package and has not been tried with a real adapter; the Claude Desktop extension cannot use it.
 - **No manufacturer-specific or UDS diagnostics.** It reads the standard, emissions-related OBD-II services only, so it does not read ABS, airbag or body-module codes.
 - **No bundled trouble-code meanings.** For each code it tells the system, whether SAE or the manufacturer defines it and, for well-known SAE ranges, the area the range covers; the explanation comes from the AI assistant, for example with [automotive-ai-skills](https://github.com/shoka-jp/automotive-ai-skills).
 
@@ -112,7 +112,7 @@ Is something here wrong or out of date? Please [open an issue](https://github.co
 ### obd2-mcp にできないこと
 
 - **プロジェクトとして実車・実アダプタでの検証はまだできていません。** テストは模擬車両に対して行っています。利用者からの報告は[報告された構成](./compatibility.md)にまとめています。
-- **Bluetooth LE 専用のアダプタは、動作を確認できていません。** `main` ブランチに[実験的な接続機能](./adapters.md#bluetooth-le専用アダプタ実験的)がありますが、追加パッケージが必要で、実際のアダプタでは未検証です。リリース版では使えません。
+- **Bluetooth LE 専用のアダプタは、動作を確認できていません。** v0.10.0 から[実験的な接続機能](./adapters.md#bluetooth-le専用アダプタ実験的)がありますが、追加パッケージが必要で、実際のアダプタでは未検証です。Claude Desktop 拡張機能では使えません。
 - **メーカー固有の診断や UDS には対応していません。** 排ガス関連の標準 OBD-II サービスだけを読むので、ABS・エアバッグ・ボディ系モジュールのコードは読めません。
 - **故障コードの意味は内蔵していません。** コードごとに、どの系統か、SAE とメーカーのどちらが意味を定めているか、SAE のよく知られた範囲ではその範囲が属する分野を返します。説明は AI アシスタントが行います（[automotive-ai-skills](https://github.com/shoka-jp/automotive-ai-skills) と組み合わせるなど）。
 

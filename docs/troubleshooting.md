@@ -26,7 +26,7 @@ Logs can contain your user name and folder paths. Remove them before you paste a
 
 The easiest way is to ask Claude to connect to your adapter: it runs `find_adapter`, which checks adapter-like ports and asks each to identify itself, then `use_adapter`. If that finds nothing, ask Claude to run `list_serial_ports`, or run `obd2-mcp --list-ports`. To identify the adapter, unplug or unpair it, list again, and see which entry disappeared. Use the listed `serial:` value as `OBD2MCP_CONNECTION` (or the Claude Desktop extension's **Adapter connection**) and restart the server.
 
-With many serial ports, `find_adapter` starts no further check after 30 seconds, because AI clients commonly give up after 60. Ports it did not get to are listed under `skipped` as "not checked": if one of them may be your adapter, ask Claude to try that connection value. This applies to the `main` branch; it is not yet in a release.
+With many serial ports, `find_adapter` starts no further check after 30 seconds, because AI clients commonly give up after 60. Ports it did not get to are listed under `skipped` as "not checked": if one of them may be your adapter, ask Claude to try that connection value. This applies since v0.10.0.
 
 If listing fails because the optional `serialport` package is missing, reinstall where npm can install it, or use a WiFi adapter (`tcp:<host>:<port>`).
 
@@ -41,11 +41,11 @@ On Linux systems without `udevadm` (some containers, minimal installs and WSL se
 - **Linux:** pairing alone does not create a serial port. Pair and trust the adapter (for example with `bluetoothctl`: `scan on`, `pair <address>`, `trust <address>`), then bind it to a serial device: `sudo rfcomm bind 0 <address>` creates `/dev/rfcomm0`, which `find_adapter` and `list_serial_ports` can then see (`serial:/dev/rfcomm0`). The binding is gone after a restart, so run it again. The `rfcomm` command is part of BlueZ; some distributions ship it in a separate package for deprecated BlueZ tools. `Permission denied` on `/dev/rfcomm0` is the same serial-group issue as for USB below.
 - If pairing asks for a PIN, ELM327 adapters commonly use `1234` or `0000`; the adapter's manual has the right one.
 - After pairing, the operating system may show the adapter as "Paired" but not "Connected". That is normal for a serial-port adapter: the connection is made only while a program has the port open.
-- **Connecting can take about 10 seconds.** Some adapters are reported to lose the first command right after the link is up. When there is no answer, obd2-mcp sends it again, up to three times in all. This was checked with simulated adapters only; it applies to the `main` branch and is not yet in a release.
+- **Connecting can take about 10 seconds.** Some adapters are reported to lose the first command right after the link is up. When there is no answer, obd2-mcp sends it again since v0.10.0, up to three times in all. This was checked with simulated adapters only.
 
 ### Bluetooth LE adapters (experimental)
 
-On the `main` branch only, and not tested with a real adapter yet. [How to set it up](./adapters.md#bluetooth-le-only-adapters-experimental).
+Available since v0.10.0, not tested with a real adapter yet. [How to set it up](./adapters.md#bluetooth-le-only-adapters-experimental).
 
 - **The package is missing:** install it as described there, again after every `npm install` or `npm ci` in your clone. The Claude Desktop extension cannot use it yet.
 - **Bluetooth is off or not allowed:** turn Bluetooth on. On **macOS**, the app that starts obd2-mcp (for example Terminal) needs permission under System Settings → Privacy & Security → Bluetooth; if the server stops as soon as Bluetooth LE is used, a missing permission is a likely cause. On **Linux**, set `NOBLE_BINDINGS=dbus` and install both packages as described there; without it, the library needs extra rights ([its README](https://github.com/stoprocent/noble#readme)). If you switch Bluetooth off on Linux while data is being read, the server can stop; start it again.
@@ -71,7 +71,7 @@ On the `main` branch only, and not tested with a real adapter yet. [How to set i
 - `CAN ERROR`, `BUS ERROR` or `DATA ERROR` means the adapter and the car could not exchange clean data: make sure the ignition is on and try again. If it keeps happening, unplug the adapter, push it back in fully and reconnect; after that, try another adapter. `STOPPED` means the adapter was interrupted; just try again.
 - If clearing codes ends with an error, read the codes again before you do anything else: they may have been cleared already.
 - `NO DATA` for one reading means the vehicle did not answer that request. Run `read_supported_pids` and request only supported sensors. A missing reading is not a clean result.
-- Sensors listed under `not_answered` in `added_for_codes` of a diagnostic report are not an error and not a sign of a fault: the report asked for them only because of a code that is present, and the car did not answer (many cars do not report them). They are left out of the readings, and their absence does not confirm or rule out anything. This applies to the `main` branch; it is not yet in a release. The codes and sensors are listed in the [README](../README.md#one-call-evidence-report).
+- Sensors listed under `not_answered` in `added_for_codes` of a diagnostic report are not an error and not a sign of a fault: the report asked for them only because of a code that is present, and the car did not answer (many cars do not report them). They are left out of the readings, and their absence does not confirm or rule out anything. The report does this since v0.10.0. The codes and sensors are listed in the [README](../README.md#one-call-evidence-report).
 - Some adapters, including low-cost clones, do not support every ELM327 command.
 
 ### Cars from before about 2008 (older protocols)
@@ -84,7 +84,7 @@ Many Japanese cars from before about 2008 do not use CAN for diagnosis but an ol
 - **Several control modules can answer the same request,** for example the engine and an automatic transmission. This also happens on cars that use CAN. Trouble codes are then read from all of them, and `modules` shows which module each code comes from; live values, readiness and the freeze frame are those of the engine module. If the addresses do not show which module is the engine, or the adapter does not show who answered, you get an error that says so instead of a guess. (Up to v0.9.0, most readings of such a car end in an error.)
 - **Some of these cars do not answer generic OBD-II requests at all,** although they have the 16-pin connector, because they only use the manufacturer's own protocol. If you still get `UNABLE TO CONNECT` with the ignition on and the adapter fully seated, this may be the reason. It does not mean that no codes are stored: ask a workshop, or use a diagnostic tool made for that make.
 
-This was checked with simulated responses only, not on a real K-line car. It applies to the `main` branch; it is not yet in a release. If you try it, a [real setup report](https://github.com/shoka-jp/obd2-mcp/issues/new?template=hardware-report.yml) helps, also when it does not work.
+This applies since v0.10.0. It was checked with simulated responses only, not on a real K-line car. If you try it, a [real setup report](https://github.com/shoka-jp/obd2-mcp/issues/new?template=hardware-report.yml) helps, also when it does not work.
 
 ### After a timeout or disconnect
 
@@ -118,7 +118,7 @@ Open a [real setup report](https://github.com/shoka-jp/obd2-mcp/issues/new?templ
 
 一番かんたんなのは、Claudeに「アダプタにつないで」と頼む方法です。`find_adapter` がアダプタらしいポートを確認し、`use_adapter` で接続します。それで見つからないときは、Claudeに `list_serial_ports` を実行してもらうか、`obd2-mcp --list-ports` を実行します。どれがアダプタか分からないときは、抜く（ペアリングを解除する）前後で一覧を比べます。表示された `serial:` の値を `OBD2MCP_CONNECTION`（Claude Desktop拡張機能では **Adapter connection**）に設定し、サーバーを再起動します。
 
-シリアルポートが多い場合、`find_adapter` は30秒を過ぎると新しいポートの確認を始めません。AIクライアントの多くが60秒ほどで待つのをやめるためです。確認できなかったポートは `skipped` に「not checked」と表示されます。その中に自分のアダプタがありそうなら、その接続値を試すようClaudeに頼んでください。これは `main` ブランチの挙動で、まだリリースには入っていません。
+シリアルポートが多い場合、`find_adapter` は30秒を過ぎると新しいポートの確認を始めません。AIクライアントの多くが60秒ほどで待つのをやめるためです。確認できなかったポートは `skipped` に「not checked」と表示されます。その中に自分のアダプタがありそうなら、その接続値を試すようClaudeに頼んでください。これはv0.10.0からの動作です。
 
 任意依存の `serialport` がないため一覧表示できない場合は、npmがインストールできる環境で入れ直すか、WiFiアダプタ（`tcp:<ホスト>:<ポート>`）を使ってください。
 
@@ -133,11 +133,11 @@ Open a [real setup report](https://github.com/shoka-jp/obd2-mcp/issues/new?templ
 - **Linux:** ペアリングだけではシリアルポートは作られません。アダプタをペアリングして信頼済みにし（例: `bluetoothctl` で `scan on`、`pair <アドレス>`、`trust <アドレス>`）、シリアルデバイスに割り当てます。`sudo rfcomm bind 0 <アドレス>` で `/dev/rfcomm0` が作られ、`find_adapter` と `list_serial_ports` から見えるようになります（`serial:/dev/rfcomm0`）。この割り当ては再起動で消えるので、その都度実行してください。`rfcomm` コマンドはBlueZの一部で、ディストリビューションによっては非推奨ツールの別パッケージに入っています。`/dev/rfcomm0` で `Permission denied` になる場合は、下のUSBと同じシリアル用グループの問題です。
 - ペアリングでPINを求められた場合、ELM327アダプタでは `1234` か `0000` がよく使われます。正しい値はアダプタの説明書で確認してください。
 - ペアリング後、OSの表示が「ペアリング済み」のままで「接続済み」にならないことがあります。シリアルポート型のアダプタでは正常で、プログラムがポートを開いている間だけ接続されます。
-- **接続に10秒ほどかかることがあります。** つながった直後の最初のコマンドを取りこぼすアダプタがあると報告されています。応答がなければ、obd2-mcpは同じコマンドを送り直します（合計で最大3回）。模擬のアダプタだけで確認した `main` ブランチの挙動で、まだリリースには入っていません。
+- **接続に10秒ほどかかることがあります。** つながった直後の最初のコマンドを取りこぼすアダプタがあると報告されています。v0.10.0からは、応答がなければ同じコマンドを送り直します（合計で最大3回）。模擬のアダプタだけで確認しています。
 
 ### Bluetooth LEアダプタ（実験的）
 
-`main` ブランチだけの機能で、実際のアダプタでは未検証です。[準備の手順](./adapters.md#bluetooth-le専用アダプタ実験的)
+v0.10.0からの機能で、実際のアダプタでは未検証です。[準備の手順](./adapters.md#bluetooth-le専用アダプタ実験的)
 
 - **パッケージがないと表示される:** 上の手順で入れます。クローン内で `npm install` や `npm ci` を実行したあとは、もう一度入れてください。Claude Desktop拡張機能ではまだ使えません。
 - **Bluetoothがオフ、または許可されていない:** Bluetoothをオンにします。**macOS** では、obd2-mcpを起動するアプリ（ターミナルなど）に「システム設定 → プライバシーとセキュリティ → Bluetooth」の許可が必要です。Bluetooth LEを使った直後にサーバーが止まる場合は、許可がないことが原因と考えられます。**Linux** では、上の手順のとおり `NOBLE_BINDINGS=dbus` を設定し、2つのパッケージを入れます。設定しない場合、ライブラリに追加の権限が必要です（[ライブラリのREADME](https://github.com/stoprocent/noble#readme)）。Linuxでデータの読み取り中にBluetoothをオフにすると、サーバーが止まることがあります。その場合は起動し直してください。
@@ -163,7 +163,7 @@ Open a [real setup report](https://github.com/shoka-jp/obd2-mcp/issues/new?templ
 - `CAN ERROR`・`BUS ERROR`・`DATA ERROR` は、アダプタと車の間でデータを正しくやり取りできなかったことを示します。イグニッションがONになっていることを確認して、もう一度試してください。繰り返すときは、アダプタを抜いて奥まで挿し直し、再接続します。それでも変わらなければ、別のアダプタを試します。`STOPPED` はアダプタの動作が途中で中断されたという意味なので、もう一度試すだけで大丈夫です。
 - コードの消去がエラーで終わったときは、すでに消えている可能性があります。ほかの操作をする前に、もう一度コードを読み取ってください。
 - 個別の読み取りで `NO DATA` になるのは、車両がその要求に応答しなかったためです。`read_supported_pids` で対応センサーを確認し、対応しているものだけを要求します。値がないことは「異常なし」を意味しません。
-- 診断レポートの `added_for_codes` の `not_answered` に入っているセンサーは、エラーでも故障のしるしでもありません。記録されているコードに応じてレポートが追加で問い合わせたものの、車が応答しなかったセンサーです（応答しない車は多くあります）。読み取り値からは除かれ、値がないことから何かを確定したり否定したりはできません。これは `main` ブランチの挙動で、まだリリースには入っていません。対象のコードとセンサーは[README](../README.ja.md#整備相談レポート)の表にあります。
+- 診断レポートの `added_for_codes` の `not_answered` に入っているセンサーは、エラーでも故障のしるしでもありません。記録されているコードに応じてレポートが追加で問い合わせたものの、車が応答しなかったセンサーです（応答しない車は多くあります）。読み取り値からは除かれ、値がないことから何かを確定したり否定したりはできません。これはv0.10.0からの動作です。対象のコードとセンサーは[README](../README.ja.md#整備相談レポート)の表にあります。
 - 安価な互換品を含め、すべてのELM327コマンドに対応していないアダプタもあります。
 
 ### おおむね2008年より前の車（古い通信規格）
@@ -176,7 +176,7 @@ Open a [real setup report](https://github.com/shoka-jp/obd2-mcp/issues/new?templ
 - **複数の制御ユニットが同じ要求に応答することがあります**（エンジンと自動変速機など）。CANを使う車でも同じです。その場合、故障コードはすべてのユニットから読み取り、どのユニットのコードかを `modules` に示します。ライブデータ、レディネス、フリーズフレームはエンジンのユニットの値です。アドレスからどれがエンジンか分からない場合や、どのユニットの応答かをアダプタが示さない場合は、推測せずその旨のエラーを返します。（v0.9.0までは、このような車ではほとんどの読み取りがエラーになります。）
 - **一般的なOBD-IIの要求にまったく応答しない車もあります。** 16ピンのコネクタがあっても、メーカー独自の通信規格しか使わない車です。イグニッションがONで、アダプタが奥まで挿さっているのに `UNABLE TO CONNECT` になる場合は、これが理由かもしれません。コードが記録されていないという意味ではありません。整備工場に相談するか、そのメーカーに対応した診断機を使ってください。
 
-ここに書いたことは模擬の応答だけで確認したもので、Kラインの実車では確認していません。`main` ブランチの挙動で、まだリリースには入っていません。試した方は、動かなかった場合も含めて[実機での動作報告](https://github.com/shoka-jp/obd2-mcp/issues/new?template=hardware-report.yml)をいただけると助かります。
+ここに書いたことはv0.10.0からの動作です。模擬の応答だけで確認したもので、Kラインの実車では確認していません。試した方は、動かなかった場合も含めて[実機での動作報告](https://github.com/shoka-jp/obd2-mcp/issues/new?template=hardware-report.yml)をいただけると助かります。
 
 ### タイムアウトや切断のあと
 

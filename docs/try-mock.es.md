@@ -11,7 +11,7 @@ Una ejecución correcta no es un diagnóstico y no demuestra que un vehículo o 
 No hace falta cliente de IA, coche ni adaptador. Con Node.js 22 o 24 y npm, ejecuta directamente el paquete de la versión publicada, sin Git:
 
 ```bash
-npm exec --yes --package=https://github.com/shoka-jp/obd2-mcp/releases/download/v0.9.0/obd2-mcp-0.9.0.tgz -- obd2-mcp --demo --summary
+npm exec --yes --package=https://github.com/shoka-jp/obd2-mcp/releases/download/v0.10.0/obd2-mcp-0.10.0.tgz -- obd2-mcp --demo --summary
 ```
 
 El comando descarga el paquete, muestra observaciones simuladas y termina: un código almacenado `P0420`, datos congelados (freeze frame) a 98 km/h y 2210 rpm, y lecturas actuales a 0 km/h y unas 740 rpm. Puedes ver un [ejemplo de la salida](./demo-results.md) (en inglés y japonés).
@@ -29,11 +29,11 @@ npm run demo
 
 Todas las opciones empiezan con el vehículo simulado.
 
-- **Claude Desktop:** descarga `obd2-mcp-0.9.0.mcpb` desde la [versión v0.9.0](https://github.com/shoka-jp/obd2-mcp/releases/tag/v0.9.0) y ábrelo con Claude Desktop. No hace falta terminal.
+- **Claude Desktop:** descarga `obd2-mcp-0.10.0.mcpb` desde la [versión v0.10.0](https://github.com/shoka-jp/obd2-mcp/releases/tag/v0.10.0) y ábrelo con Claude Desktop. No hace falta terminal.
 - **Claude Code, sin Git:** después de ejecutar la demo anterior una vez (para que npm tenga el paquete en caché), registra el mismo paquete:
 
   ```bash
-  claude mcp add obd2 --env OBD2MCP_CONNECTION=mock -- npx -y --package=https://github.com/shoka-jp/obd2-mcp/releases/download/v0.9.0/obd2-mcp-0.9.0.tgz obd2-mcp
+  claude mcp add obd2 --env OBD2MCP_CONNECTION=mock -- npx -y --package=https://github.com/shoka-jp/obd2-mcp/releases/download/v0.10.0/obd2-mcp-0.10.0.tgz obd2-mcp
   ```
 
   En Windows nativo (no WSL), escribe `cmd /c` antes de `npx`.

@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-23
+
+Reads cars that v0.9.0 could not. On cars with CAN (most cars since about 2008), v0.9.0 usually showed an error instead of the trouble codes when there were three or more, and it could fail to connect to older cars with a K-line connection (many Japanese cars from before about 2008), or connect without showing their codes. The first connection fails less often, and Claude now says first when it is reading the simulated car and not yours. New: the diagnostic report reads a few related sensors when certain codes are present; 63 live sensors instead of 38; the region, the maker and the possible model years that the VIN itself gives; the fuel type and the fitted oxygen sensors that the car reports; next steps that fit the error; and, as an experiment, adapters with Bluetooth LE only. Checked with simulated cars and adapters only, not with real ones.
+
 ### Added
 
 - Cars on which several control modules answer, for example the engine and an automatic transmission. Until now `read_dtcs`, `read_permanent_dtcs`, `read_readiness`, `read_freeze_frame`, `read_supported_pids` and some live values ended in an error on such a car.
@@ -88,6 +92,8 @@ In short, for the `read_diagnostic_report` entries that follow: with the default
 
 - Claude Desktop extension: its description now says that Bluetooth LE-only adapters (often sold for iPhone) do not work with it and names USB or classic Bluetooth as the choice, and `find_adapter` says so too; the longer text also mentions the second internet connection that a WiFi adapter needs. Wording only; not looked at in Claude Desktop.
 
+- The Claude Desktop extension now contains cross-spawn 7.1.2 (a dependency of the MCP SDK) instead of 7.0.6. The new version closes command-injection holes that affect Windows only; the code of obd2-mcp itself starts no other programs.
+
 - The MCP server now leaves when its client is gone (stdin ends or stdout breaks): it drops requests that are still running, closes the adapter and exits. Before, an open WiFi adapter connection kept the process running without a client. A script that pipes requests into the server has to keep stdin open until it has the answers. Checked with simulated adapters, not with a real one.
 
 - `find_adapter`: a part of the search that fails no longer hides what the others find; the reason is given in `notes`. For example, WiFi adapters are now found also when the optional `serialport` package is missing.
@@ -169,11 +175,11 @@ In short, for the `read_diagnostic_report` entries that follow: with the default
 
 - Car-free walkthrough (docs/try-mock.md, English and Japanese): new section "Practise a note for a workshop" with one request to try the `workshop_handover` prompt on the simulated car, and what the prompt asks for. No output is shown. Documentation only; the prompt and the behaviour are unchanged. The request was not run in an MCP client.
 
-- Roadmap (English and Japanese): the proposal to explore oxygen-sensor sampling now says that it is not available yet and that it is separate from the single oxygen sensor voltage reading the diagnostic report adds for a catalyst efficiency code (on `main`, not yet in a release) and from `watch_live_data` (at most one reading a second for up to 30 seconds). Documentation only; the roadmap items and the behaviour are unchanged.
+- Roadmap (English and Japanese): the proposal to explore oxygen-sensor sampling now says that it is not available yet and that it is separate from the single oxygen sensor voltage reading the diagnostic report adds for a catalyst efficiency code and from `watch_live_data` (at most one reading a second for up to 30 seconds). Documentation only; the roadmap items and the behaviour are unchanged.
 
-- [Connection troubleshooting](./docs/troubleshooting.md) (EN/JA): under "The adapter answers, but the vehicle does not", one item now says that sensors under `not_answered` in a diagnostic report's `added_for_codes` are not an error or a sign of a fault (the report asked for them because of a code and the car did not answer), that their absence does not confirm or rule out anything, and that this is on the `main` branch and not yet in a release. Documentation only; the behaviour is unchanged.
+- [Connection troubleshooting](./docs/troubleshooting.md) (EN/JA): under "The adapter answers, but the vehicle does not", one item now says that sensors under `not_answered` in a diagnostic report's `added_for_codes` are not an error or a sign of a fault (the report asked for them because of a code and the car did not answer), and that their absence does not confirm or rule out anything. Documentation only; the behaviour is unchanged.
 
-- Roadmap (English and Japanese): under "Available today", one paragraph now says that the related sensors `read_diagnostic_report` reads for certain codes (`added_for_codes`) are on the `main` branch and not yet in a release, with a link to the table in the README. Documentation only; the roadmap items and the behaviour are unchanged.
+- Roadmap (English and Japanese): under "Available today", one paragraph now describes the related sensors that `read_diagnostic_report` reads for certain codes (`added_for_codes`), with a link to the table in the README. Documentation only; the roadmap items and the behaviour are unchanged.
 
 - README (English and Japanese): the description of the sensors that `read_diagnostic_report` adds for certain codes (`added_for_codes`) is now a table (code present, sensors added, what to keep in mind) instead of one long paragraph. The content is the same: the same code ranges, sensors and cautions, and the note that sensors chosen with `pids` are read exactly as asked. The tool description and the behaviour are unchanged.
 
