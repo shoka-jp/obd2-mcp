@@ -26,6 +26,8 @@ export function encodeDtc(code: string): [number, number] {
  * CAN responses carry a leading count byte (odd total length); legacy
  * protocols return plain pairs, three per line and filled up with zeros.
  * Both are handled. Neither is ever empty, so no bytes is not "no codes".
+ * Any other length has lost bytes on the way. Read as codes it would name
+ * different ones (P0420 becomes P0104), so it throws.
  */
 export function parseDtcPayload(bytes: number[]): string[] {
   if (bytes.length === 0) throw new Error("Incomplete DTC response: no data after the response byte");
@@ -33,8 +35,13 @@ export function parseDtcPayload(bytes: number[]): string[] {
   if (data.length % 2 === 1) {
     const count = data[0];
     if (data.length - 1 < count * 2) throw new Error(`Incomplete DTC response: expected ${count} codes`);
-    if (data.slice(1 + count * 2).some(byte => byte !== 0)) throw new Error("Ambiguous DTC response: unexpected trailing data");
+    const rest = data.slice(1 + count * 2);
+    if (rest.some(byte => byte !== 0)) throw new Error("Ambiguous DTC response: unexpected trailing data");
     data = data.slice(1, 1 + count * 2);
+    // A line of an older car that lost a byte looks like this: the zeros that fill it up reach into the last code (P0171 becomes C3100).
+    if (data.at(-1) === 0 && (rest.length > 0 || data.at(-2) === 0)) throw new Error("Ambiguous DTC response: the last code runs into zeros");
+  } else if (data.length % 6 !== 0) {
+    throw new Error("Incomplete DTC response: a part of the answer is missing");
   }
   const out: string[] = [];
   for (let i = 0; i + 1 < data.length; i += 2) {
