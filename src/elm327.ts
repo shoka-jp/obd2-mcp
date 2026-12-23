@@ -57,6 +57,8 @@ const CODE_REQUESTS = ["03", "07", "0A"];
 export class Elm327 {
   private initialized = false;
   private initializing: Promise<string> | null = null;
+  /** Another connection has replaced this one: requests that still wait must not open it again. */
+  private retired = false;
   /** Until this is true, a request can include a search through all protocols. */
   private vehicleAnswered = false;
   /** Time spent on failed requests and searches in a row since the vehicle last answered, and when the last one ended. */
@@ -104,6 +106,7 @@ export class Elm327 {
   }
 
   private async ensureInit(): Promise<void> {
+    if (this.retired) throw new Error("Adapter connection closed");
     if (this.initialized) return;
     if (this.failedStart && performance.now() < this.failedStart.until) throw this.failedStart.error;
     await this.init();
@@ -300,6 +303,12 @@ export class Elm327 {
   async close(): Promise<void> {
     await this.transport.close();
     this.initialized = false;
+  }
+
+  /** Close for good, because another connection takes over. */
+  async retire(): Promise<void> {
+    this.retired = true;
+    await this.close();
   }
 
   /**

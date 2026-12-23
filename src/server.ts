@@ -205,6 +205,8 @@ const REPORT_ADDITIONS = [
   },
 ] as const;
 
+const SWITCHED = "The adapter connection was changed while this call was running, so its result was dropped: it could mix two cars. Call it again.";
+
 export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): McpServer {
   // The active connection. use_adapter can replace it during a session, so
   // every tool reads it here instead of capturing the original values.
@@ -228,6 +230,18 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
     await close();
     await session.elm.close().catch(() => undefined);
   };
+
+  // use_adapter can replace the connection while another call is still running (from another chat, or one the user
+  // stopped). Such a call would mix the answers of two cars in one result, so it ends with an error instead.
+  // clear_dtcs keeps to one connection by itself and says whether the codes were cleared.
+  type Run = (...args: unknown[]) => Promise<unknown>;
+  const register = server.registerTool.bind(server) as unknown as (name: string, config: unknown, run: Run) => ReturnType<McpServer["registerTool"]>;
+  server.registerTool = ((name: string, config: unknown, run: Run) =>
+    register(name, config, async (...args) => {
+      const { elm } = session;
+      const result = await run(...args);
+      return session.elm === elm || name === "use_adapter" || name === "clear_dtcs" ? result : fail(new Error(SWITCHED));
+    })) as unknown as McpServer["registerTool"];
 
   const wrap = (data: Record<string, unknown>) => {
     const payload = {
@@ -405,7 +419,8 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
       const previous = session.elm;
       session.elm = candidate;
       session.mock = next.mock;
-      await previous.close().catch(() => undefined);
+      if (previous.describe() !== candidate.describe()) record.seenCodes.clear();
+      await previous.retire().catch(() => undefined);
       return wrap({
         connected: true,
         connection: candidate.describe(),
@@ -603,7 +618,7 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
       const samples: Array<{ t: number; values: Record<string, number | null> }> = [];
       const errors: Record<string, number> = Object.fromEntries(names.map(name => [name, 0]));
       let stopped: string | undefined;
-      for (let i = 0; i < count && !stopped; i++) {
+      for (let i = 0; i < count && !stopped && !extra.signal.aborted; i++) {
         const wait = started + i * interval_seconds * 1000 - now();
         if (i > 0 && now() + Math.max(wait, 0) - called > WATCH_LIMITS.maxCallSeconds * 1000) {
           stopped = `One call may take ${WATCH_LIMITS.maxCallSeconds} seconds, which was not enough for all samples.`;
@@ -807,7 +822,8 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
       inputSchema: { pids: z.array(z.string()).optional().describe("Live PID names to read; omit or pass an empty list for the default set") },
       annotations: READ_ONLY,
     },
-    async ({ pids }) => {
+    async ({ pids }, { signal }) => {
+      const { elm } = session;
       const startedAt = new Date().toISOString();
       const sections: Record<string, {
         collected_at: string;
@@ -836,6 +852,9 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
       ] as const;
       for (const [name, read] of readers) {
         const result = await read();
+        // Never keep or save a report the user stopped, or one of two cars.
+        if (session.elm !== elm) return fail(new Error(SWITCHED));
+        if (signal.aborted) return fail(new Error("The report was stopped before it was complete, so it was not kept."));
         const data: Record<string, unknown> = JSON.parse(result.content[0].text);
         // Source can contain the local serial path or adapter's network address.
         // Keep it out of a report intended for sharing with a workshop.
@@ -1276,6 +1295,7 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
       if (!session.mock && process.env.OBD2MCP_ENABLE_CLEAR !== "1") {
         return fail("Clearing real vehicle codes is disabled. Enable OBD2MCP_ENABLE_CLEAR=1 only after reviewing the risks and obtaining explicit user consent.");
       }
+      const { elm } = session;
       if (!session.mock) {
         try {
           const response = await server.server.elicitInput({
@@ -1291,9 +1311,11 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
         } catch {
           return fail("Not cleared: the MCP client did not provide a usable user confirmation. Use a client that supports form elicitation.");
         }
+        // The approval was for the car that was connected when the question was asked.
+        if (session.elm !== elm) return fail("Not cleared: the adapter connection was changed while the question was open.");
       }
       try {
-        await session.elm.obd("04", "44");
+        await elm.obd("04", "44");
         return wrap({ cleared: true, note: "DTCs cleared, MIL reset. Readiness monitors will read incomplete until drive cycles complete." });
       } catch (err) {
         const error = String(err instanceof Error ? err.message : err);
