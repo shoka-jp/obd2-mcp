@@ -209,6 +209,9 @@ const REPORT_ADDITIONS = [
 /** In results of cars on which several control modules answer. */
 const SEVERAL_MODULES = "Several control modules of this car answered. modules shows what each one said, so say which one a code comes from. null means that a module did not answer, not that it has no codes. usual_role is what the address usually stands for, not something the module said.";
 
+/** A USB adapter has power from the computer, so it can go from car to car without losing its connection. */
+const SILENT_MODULE = " A module that answered before and now says nothing at all may belong to another car: if the adapter was moved, call reconnect and read again.";
+
 const SWITCHED = "The adapter connection was changed while this call was running, so its result was dropped: it could mix two cars. Call it again.";
 
 export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): McpServer {
@@ -278,10 +281,10 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
   };
 
   /** `data` holds the values for the whole car. They are left out when a module could not be read: they would look complete. */
-  const wrapModules = (data: Record<string, unknown>, modules: Array<{ address?: string; errors?: Record<string, string> }>, codes: string[]) => {
+  const wrapModules = (data: Record<string, unknown>, modules: Array<{ address?: string; errors?: Record<string, string> }>, codes: string[], hint = "") => {
     remember(codes);
     const info = codeInfo(codes);
-    const more = { ...(info ? { code_info: info } : {}), ...(modules.some(m => m.address) ? { modules, note: SEVERAL_MODULES } : {}) };
+    const more = { ...(info ? { code_info: info } : {}), ...(modules.some(m => m.address) ? { modules, note: `${SEVERAL_MODULES}${hint}` } : {}) };
     const errors = modules.flatMap(m => Object.entries(m.errors ?? {}).map(([name, error]) => `${m.address} ${name}: ${error}`));
     return errors.length ? fail(new Error(`Not every control module could be read (${errors.join("; ")})`), more) : wrap({ ...data, ...more });
   };
@@ -516,7 +519,7 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
         dtc_count: counts.includes(null) ? null : counts.reduce((sum: number, count) => sum + count!, 0),
         stored_dtcs: all,
         pending_dtcs: allPending,
-      }, modules, [...(all ?? []), ...(allPending ?? [])]);
+      }, modules, [...(all ?? []), ...(allPending ?? [])], modules.some(m => !m.errors && [m.mil_on, m.stored_dtcs, m.pending_dtcs].every(said => said === null)) ? SILENT_MODULE : "");
     } catch (err) {
       return fail(err);
     }

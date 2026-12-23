@@ -125,6 +125,20 @@ test('no codes, and a light that is off, only if every module says so', async t 
   assert.deepEqual([light.mil_on, light.dtc_count, light.modules], [null, null, [{ address: '7E8', usual_role: 'engine', permanent_dtcs: [] }, { address: '7E9', usual_role: 'transmission', permanent_dtcs: null }]]);
 });
 
+test('an adapter that went to another car without a new connection: never "no codes", and the note says what to do', async t => {
+  const car = carWith({ '7E8': says({ stored: ['P0420'] }), '7E9': says({ stored: ['P0730'] }) });
+  const call = await session(t, car);
+  assert.doesNotMatch((await call('read_dtcs')).note, /another car/);
+  car.modules['7E8'] = says({});
+  delete car.modules['7E9'];
+  const other = await call('read_dtcs');
+  assert.deepEqual([other.mil_on, other.stored_dtcs, other.pending_dtcs], [null, null, null]);
+  assert.match(other.note, /if the adapter was moved, call reconnect and read again/);
+  await call('reconnect');
+  const again = await call('read_dtcs');
+  assert.deepEqual([again.mil_on, again.stored_dtcs, again.pending_dtcs, again.modules], [false, [], [], undefined]);
+});
+
 test('an answer that cannot be used is an error of its module, and the others stay readable', async t => {
   const long = ['P0420', 'P0171', 'P0301', 'P0455'];
   for (const [label, stored, error] of [
