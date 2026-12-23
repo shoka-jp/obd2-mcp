@@ -1,6 +1,10 @@
+/** Also in the prompts that take symptoms: they tell Claude to read, and this has to come before it. */
+export const STOP_FIRST =
+  "If the user mentions a flashing check-engine light, overheating, smoke, a fuel smell, or brake or steering problems, say this first, before any tool call: stop where it is safe, then switch the engine off and arrange an inspection. With a fuel smell, or smoke that does not come from the exhaust, offer no reading until the cause has been found, because it needs the ignition on.";
+
 /** First step of every prompt that reads a car: without a setting, the server starts with the simulated one. */
 export const CONNECT_FIRST =
-  "Before the first reading, call connection_status. If it shows simulated: true and the user means a real car, say in one sentence that the simulated car is in use, offer to connect first (find_adapter, then use_adapter), and read the simulated car only if the user asks for it or wants to practise.";
+  "Before the first reading, call connection_status. If it shows simulated: true and the user means a real car, say in one sentence that the simulated car is in use, offer to connect first (find_adapter, then use_adapter), and read the simulated car only if the user asks for it or wants to practise; do not ask again while they practise.";
 
 /** Has to be said before the user joins the adapter's network: afterwards Claude may be out of reach. */
 export const WIFI_FIRST =
@@ -16,7 +20,7 @@ export const WIFI_FIRST =
  */
 export const SERVER_INSTRUCTIONS = `obd2-mcp reads OBD-II data from a car through an ELM327 adapter, or from a simulated car.
 
-- If the user mentions a flashing check-engine light, overheating, smoke, a fuel smell, or brake or steering problems, say this first: stop where it is safe, switch the engine off and arrange an inspection. With smoke or a fuel smell, offer no reading at all, because it needs the ignition on. Read data only while the car is safely parked.
+- ${STOP_FIRST} Read data only while the car is safely parked.
 - By default the server starts with a simulated car. Results with "simulated": true come from it, not from the user's car; say so whenever you use them. ${CONNECT_FIRST}
 - Do not ask the user for a port name: find_adapter finds the adapter. USB or classic Bluetooth is a better choice than WiFi. ${WIFI_FIRST}
 - Do not call clear_dtcs unless the user explicitly asks to clear codes after you have read the codes and freeze frame and explained that clearing erases that evidence and resets readiness monitors.

@@ -42,9 +42,22 @@ test('every prompt that reads a car first asks which one is connected, and offer
       const [first, ...others] = body.split('\n').filter(line => /^\d+\. /.test(line));
       assert.match(first, /^1\. Before the first reading, call connection_status\./, name);
       assert.match(first, /simulated: true and the user means a real car, say in one sentence that the simulated car is in use, offer to connect first \(find_adapter, then use_adapter\)/, name);
-      assert.match(first, /read the simulated car only if the user asks for it or wants to practise/, name);
+      assert.match(first, /read the simulated car only if the user asks for it or wants to practise; do not ask again while they practise/, name);
       assert.ok(others.some(step => /call read_/i.test(step)), `${name} reads after that`);
       assert.doesNotMatch(body.slice(0, body.indexOf(first)), /read_/, `${name} reads nothing before`);
+    }
+  });
+});
+
+test('a prompt that takes symptoms says to stop before it says to read', async () => {
+  await withClient(async client => {
+    for (const name of ['check_engine_light', 'workshop_handover']) {
+      for (const args of [{}, { symptoms: 'the light is flashing and it smells of petrol' }]) {
+        const body = text(await client.getPrompt({ name, arguments: args }));
+        const stop = body.indexOf('say this first, before any tool call: stop where it is safe');
+        assert.ok(stop >= 0 && stop < body.indexOf('\n1. '), name);
+        assert.match(body, /offer no reading until the cause has been found/, name);
+      }
     }
   });
 });
@@ -62,8 +75,8 @@ test('no tool description is longer than 2,000 characters', async () => {
 
 test('what does harm when it is missing comes first in the server instructions, within 2,000 characters', async () => {
   const rules = [
-    /flashing check-engine light, overheating, smoke, a fuel smell, or brake or steering problems, say this first: stop where it is safe, switch the engine off/,
-    /With smoke or a fuel smell, offer no reading at all/,
+    /flashing check-engine light, overheating, smoke, a fuel smell, or brake or steering problems, say this first, before any tool call: stop where it is safe, then switch the engine off/,
+    /With a fuel smell, or smoke that does not come from the exhaust, offer no reading until the cause has been found/,
     /only while the car is safely parked/,
     /By default the server starts with a simulated car\..*say so whenever you use them\. Before the first reading, call connection_status\..*offer to connect first.*wants to practise/,
     /Before the user joins that network, say that a second internet connection is needed at the same time/,
@@ -97,6 +110,8 @@ test('a rule that concerns one tool stands in the description of that tool', asy
       ['read_dtcs', /do not state the meaning of a manufacturer-defined code from memory/],
       ['read_permanent_dtcs', /a question for the seller, not proof\)\. After a repair, .*not confirmed yet, not that it failed/],
       ['read_freeze_frame', /Keep these values separate from live readings/],
+      // Its result has codes and permanent codes too, and a client may load this description only.
+      ['read_diagnostic_report', /manufacturer-defined code \(see code_info\) from memory\. .*a question to ask, not proof\. After a repair, .*not confirmed yet, not that it failed/],
       ['read_live_data', /call read_supported_pids and pass only supported ones\. .*a question to ask, not proof of tampering.*do not present it as battery health/],
       ['compare_diagnostic_reports', /Collect the current report first.*select another one if it is not the day the user means.*evidence and questions, not as a diagnosis/],
       ['read_battery_voltage', /One reading is not a battery test: .*say whether the engine was running/],
@@ -130,6 +145,7 @@ test('check_engine_light uses the report, keeps evidence separate and never clea
     assert.match(body, /freeze frame/i);
     assert.match(body, /Do not call clear_dtcs/);
     assert.match(body, /flashing/);
+    assert.match(body, /loss of power/);
     assert.match(body, /Write your reply in 日本語\./);
   });
 });

@@ -1,7 +1,7 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { completable } from "@modelcontextprotocol/sdk/server/completable.js";
-import { CONNECT_FIRST, WIFI_FIRST } from "./instructions.js";
+import { CONNECT_FIRST, STOP_FIRST, WIFI_FIRST } from "./instructions.js";
 
 /**
  * Guided prompts for people who do not know which tool to call. Clients show
@@ -37,9 +37,10 @@ const readCar: typeof compose = (steps, language, extra) => compose([CONNECT_FIR
 
 function reported(symptoms: string | undefined): string {
   const text = symptoms?.trim();
-  return text
+  const words = text
     ? `The user reports (their words, not verified by the vehicle):\n"""\n${text}\n"""`
     : "The user has not described symptoms. Ask for them briefly only if they would change what to check.";
+  return `${words}\n\n${STOP_FIRST}`;
 }
 
 const message = (text: string) => ({ messages: [{ role: "user" as const, content: { type: "text" as const, text } }] });
@@ -70,7 +71,7 @@ export function registerPrompts(server: McpServer): void {
             ],
             language,
             [
-              "If the MIL is flashing, or the user mentions overheating, smoke, a fuel smell, brake or steering problems, or loss of power, put a clear warning first: stop driving when safe and arrange an inspection.",
+              "If the user mentions a loss of power, also put a clear warning first: stop driving when safe and arrange an inspection.",
             ]
           ),
         ].join("\n")
