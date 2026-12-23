@@ -53,7 +53,7 @@ export function answerSizes(raw: string[], cmd: string, prefix: string): number[
   return lines.flatMap(l => (isLength(l) ? [parseInt(l, 16)] : l.startsWith(prefix) ? [l.length / 2] : []));
 }
 
-const CAN_SENDER = /^(?:7E[89A-F]|18DAF1[0-9A-F]{2})/;
+export const CAN_SENDER = /^(?:7E[89A-F]|18DAF1[0-9A-F]{2})/;
 
 /**
  * What each module says, in lines with headers, sorted by address. A module that refuses the request as not supported

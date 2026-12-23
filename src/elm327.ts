@@ -1,4 +1,4 @@
-import { answerSizes, engineOf, isOlderCodeLine, isRefusal, splitByModule, type ModuleAnswer } from "./modules.js";
+import { answerSizes, CAN_SENDER, engineOf, isOlderCodeLine, isRefusal, splitByModule, type ModuleAnswer } from "./modules.js";
 import { DEFAULT_TIMEOUT, type Transport } from "./transport.js";
 
 export class NoDataError extends Error {
@@ -80,6 +80,10 @@ export class Elm327 {
   private seen = new Map<string, Set<string>>();
   /** Those that fill up short CAN frames: a shorter one from them has lost something. */
   private padded = new Set<string>();
+  /** The car has filled up a line of trouble codes with zeros, as the older protocols demand. It does so with every line. */
+  private fillsLines = false;
+  /** This car or adapter prints lines of other sizes, for example CAN frames without filler, so they are no sign of lost data. */
+  private ownSizes = false;
   /** Serializes requests, so a headers-on section (withHeaders) never interleaves with another request. */
   private queue: Promise<unknown> = Promise.resolve();
 
@@ -123,7 +127,7 @@ export class Elm327 {
         this.unanswered.ms = 0;
         this.pause = null;
         this.failedStart = null;
-        this.several = this.nameless = false;
+        this.several = this.nameless = this.fillsLines = this.ownSizes = false;
         this.seen.clear();
         this.padded.clear();
         return identity;
@@ -176,7 +180,7 @@ export class Elm327 {
     const on = clean(await this.transport.sendRaw("ATH1"));
     if (!on.includes("OK")) throw new Error(`Adapter rejected ATH1: ${on.join(" | ")}`);
     try {
-      return await fn(cmd => this.lines(cmd));
+      return await fn(cmd => this.wholeLines(cmd, true));
     } finally {
       let restored = this.several;
       try {
@@ -211,6 +215,38 @@ export class Elm327 {
     const failure = lines.find(isFailure);
     if (failure !== undefined) throw new Error(`Adapter error for "${cmd}": ${failure}`);
     return lines;
+  }
+
+  /**
+   * lines(), read once more if a line does not have the size of a whole one. Lost data often shows in nothing else: in a
+   * CAN frame filler takes its place (P0171 became C3103), and two lines without the line end between them look like one
+   * longer list. When the second answer is the same, these are the sizes of this car or adapter, and later answers are not
+   * read twice for that.
+   */
+  private async wholeLines(cmd: string, headers = false): Promise<string[]> {
+    const lines = await this.lines(cmd);
+    if (cmd === "04" || /^AT/i.test(cmd)) return lines; // the request to clear codes is never sent twice
+    const whole = (line: string) => hasWholeSize(line, cmd, headers, this.fillsLines);
+    const [plain, answer] = [lines.map(compact), `4${cmd[1]}`];
+    this.fillsLines ||= plain.some(l => isOlderCodeLine(l, answer) && l.endsWith("0000"));
+    // Several answers without headers are read again in any case (see askCar).
+    const several = !headers && plain.filter(l => /^0[0-9A-F]{2}$/.test(l) || (CODE_REQUESTS.includes(cmd) && l.startsWith(answer))).length > 1;
+    if (this.ownSizes || several || lines.every(whole)) return lines;
+    if (headers) await this.transport.sendRaw("ATH1"); // the chip may have restarted with its defaults (see askVehicle)
+    const second = await this.lines(cmd).catch((err): string[] => {
+      if (err instanceof NoDataError) return [];
+      throw err;
+    });
+    // The second answer has to have as many lines and the same whole ones, apart from remarks of the adapter. Lines that
+    // should have an address and all have none are those of a restarted chip: there is nothing to compare.
+    const data = headers && !plain.some(l => CAN_SENDER.test(l)) ? [] : lines.filter(l => /^[0-9A-F:\s]+$/i.test(l));
+    const repaired = second.length >= Math.max(data.length, 1) && second.every(whole) && data.every(l => !whole(l) || second.includes(l));
+    const same = sorted(second) === sorted(lines);
+    this.ownSizes = same && !data.every(whole);
+    if (!same && !repaired) {
+      throw new Error(`Incomplete response to "${cmd}": a line is not whole, and a second read did not match (${lines.join(" | ")}, then ${second.join(" | ") || "no data"})`);
+    }
+    return second;
   }
 
   /**
@@ -335,7 +371,7 @@ export class Elm327 {
   }
 
   private async askCar(cmd: string, prefix: string): Promise<ModuleAnswer[]> {
-    const first = await this.lines(cmd);
+    const first = await this.wholeLines(cmd);
     const asOne = () => [{ module: null, bytes: this.payload(cmd, prefix, first) }];
     const sizes = answerSizes(first, cmd, prefix);
     // The request to clear codes is never sent twice.
@@ -468,6 +504,21 @@ const changed = (cmd: string, first: string[], second: string[]) =>
   new Error(`Ambiguous response to "${cmd}": a second read with headers did not match (${first.map(compact).join(" | ")}, then ${second.map(compact).join(" | ") || "no data"})`);
 
 const isFailure = (line: string) => FATAL_PATTERNS.some(p => line.includes(p));
+
+/**
+ * Whether a line has the size of a whole one. With headers: eight bytes behind a CAN address; on the older protocols three
+ * header bytes in front of the answer. Without headers: six bytes after "0:" and seven after the other frame numbers. A list
+ * of trouble codes in one line has at most seven bytes, and always seven when the car fills up its lines (`filled`).
+ */
+function hasWholeSize(line: string, cmd: string, headers: boolean, filled: boolean): boolean {
+  const plain = compact(line);
+  const answer = `4${cmd[1]}`;
+  const address = CAN_SENDER.exec(plain)?.[0];
+  if (headers) return address ? plain.length === address.length + 16 : plain.startsWith(answer, 6) || plain.startsWith("7F", 6);
+  if (/^[0-9A-F]:/.test(plain)) return plain.length === 16 || (plain.startsWith("0") && plain.length === 14);
+  if (CODE_REQUESTS.includes(cmd) && plain.startsWith(answer)) return plain.length === 14 || (!filled && plain.length < 14 && plain.length % 2 === 0);
+  return true;
+}
 
 /** Split a raw adapter response into trimmed, useful lines (echo, status text and noise removed). */
 function clean(raw: string): string[] {
