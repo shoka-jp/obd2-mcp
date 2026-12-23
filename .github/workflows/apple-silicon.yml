@@ -1,0 +1,73 @@
+name: Apple silicon Mac
+
+# The tests of the "desktop" job in ci.yml on an Apple silicon Mac. GitHub often
+# has no such machine to give and cancels the job after 15 minutes in the queue.
+# So pull requests are tested on an Intel Mac, and this runs once a week, at a
+# time when few others ask for a Mac, and by hand before a release.
+# A missing machine is not a failure here. A failed test is.
+
+on:
+  schedule:
+    - cron: "41 7 * * 0"
+  workflow_dispatch:
+  pull_request:
+    # serialport brings a binary of its own for each kind of processor.
+    paths:
+      - package-lock.json
+      - .github/workflows/apple-silicon.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: apple-silicon-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Mock and package on Apple silicon
+    runs-on: macos-latest
+    timeout-minutes: 15
+    # "Result" below decides.
+    continue-on-error: true
+    outputs:
+      started: ${{ steps.start.outputs.started }}
+      passed: ${{ steps.end.outputs.passed }}
+    steps:
+      - id: start
+        run: echo "started=yes" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npm test
+      - run: npm run test:package
+      - name: Load serialport and list ports
+        run: node dist/index.js --list-ports
+      - id: end
+        run: echo "passed=yes" >> "$GITHUB_OUTPUT"
+
+  result:
+    name: Result
+    needs: test
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Tell a failed test from a missing machine
+        env:
+          STARTED: ${{ needs.test.outputs.started }}
+          PASSED: ${{ needs.test.outputs.passed }}
+        run: |
+          if [ "$PASSED" = yes ]; then
+            echo "The tests passed on Apple silicon."
+          elif [ "$STARTED" = yes ]; then
+            echo "::error::The tests failed on Apple silicon. See the job above."
+            exit 1
+          else
+            echo "::notice::GitHub had no Apple silicon Mac to give, so nothing was tested this time."
+          fi

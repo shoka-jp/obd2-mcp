@@ -48,35 +48,16 @@ jobs:
         include:
           - check: windows-latest
             runner: windows-latest
-          # An Intel Mac: GitHub often has no Apple silicon Mac to give. It
-          # cancels such a job after 15 minutes in the queue, and the pull
+          # An Intel Mac, because GitHub often has no Apple silicon Mac to give:
+          # it then cancels the job after 15 minutes in the queue, and the pull
           # request cannot be merged although nothing is wrong with it. The
           # check keeps its name, because the rule for main requires it.
+          # apple-silicon.yml runs the same tests on Apple silicon every week.
           - check: macos-latest
             runner: macos-26-intel
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 15
     name: ${{ matrix.check }} / mock and package
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
-        with:
-          node-version: 22
-          cache: npm
-      - run: npm ci --ignore-scripts --no-audit --no-fund
-      - run: npm test
-      - run: npm run test:package
-      - name: Load serialport and list ports
-        run: node dist/index.js --list-ports
-
-  apple-silicon:
-    # For information only: does not block, also when GitHub has no such Mac.
-    runs-on: macos-latest
-    timeout-minutes: 15
-    continue-on-error: true
-    name: Apple silicon Mac (non-blocking)
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
