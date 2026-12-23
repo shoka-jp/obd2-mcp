@@ -8,6 +8,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { ElicitRequestSchema } from '@modelcontextprotocol/sdk/types.js';
 import { parseDtcPayload } from '../dist/dtc.js';
+import { MockTransport } from '../dist/mock.js';
 
 function adapter(responses = {}) {
   let opens = 0;
@@ -58,6 +59,72 @@ test('rejects invalid or incomplete ISO-TP frames', async () => {
     const elm = new Elm327(adapter({ '0902': response }));
     await assert.rejects(elm.obd('0902', '4902'));
   }
+});
+
+// A trouble-code answer as an adapter prints it: whole CAN frames, "0:" with 6 bytes and then 7 each, the last one
+// filled up. The frame number is one hex digit. Up to two codes fit into a single line.
+const manyCodes = n => Array.from({ length: n }, (_, i) => `P${String(301 + i).padStart(4, '0')}`);
+function codeRows(prefix, codes, filler) {
+  const bytes = [prefix, codes.length.toString(16).padStart(2, '0'), ...codes.flatMap(c => [c.slice(1, 3), c.slice(3)])];
+  const rows = [bytes.slice(0, 6)];
+  for (let i = 6; i < bytes.length; i += 7) rows.push(bytes.slice(i, i + 7));
+  while (filler && rows.at(-1).length < 7) rows.at(-1).push(filler);
+  return { length: bytes.length.toString(16).toUpperCase().padStart(3, '0'), rows };
+}
+const printed = ({ length, rows }) => `${length}\r` + rows.map((r, i) => `${(i % 16).toString(16).toUpperCase()}: ${r.join(' ')}\r`).join('');
+
+test('reads three and more trouble codes from whole CAN frames with filler', async () => {
+  for (const filler of ['00', 'AA', '55', 'FF', null]) {
+    for (const n of [...Array.from({ length: 18 }, (_, i) => i + 3), 55, 60, 100]) {
+      const codes = manyCodes(n);
+      const { client, server } = await clientFor({
+        '03': printed(codeRows('43', codes, filler)), '07': printed(codeRows('47', codes, filler)), '0A': printed(codeRows('4A', codes, filler)),
+        '0101': `41 01 ${(0x80 + n).toString(16)} 07 65 04`,
+      });
+      try {
+        const label = `${n} codes, filler ${filler}`;
+        const read = await client.callTool({ name: 'read_dtcs', arguments: {} });
+        assert.notEqual(read.isError, true, `${label}: ${read.content[0].text}`);
+        assert.deepEqual(JSON.parse(read.content[0].text).stored_dtcs, codes, label);
+        assert.deepEqual(JSON.parse(read.content[0].text).pending_dtcs, codes, label);
+        const permanent = await client.callTool({ name: 'read_permanent_dtcs', arguments: {} });
+        assert.deepEqual(JSON.parse(permanent.content[0].text).permanent_dtcs, codes, label);
+      } finally { await client.close(); await server.close(); }
+    }
+  }
+});
+
+test('filler does not make up for data that was lost on the way', async () => {
+  const read = answer => new Elm327(adapter({ '03': answer })).obd('03', '43');
+  for (const n of [3, 6, 8, 9, 12]) {
+    const { length, rows } = codeRows('43', manyCodes(n), '00');
+    for (let row = 0; row < rows.length; row++) {
+      const text = rows[row].join('');
+      for (const lost of [1, 2, 3, 4]) { // characters
+        const damaged = rows.map((r, i) => `${i}: ${i === row ? text.slice(0, -lost) : r.join('')}\r`).join('');
+        const used = parseInt(length, 16) - (row === 0 ? 0 : 6 + (row - 1) * 7);
+        // The last line may stop exactly where the message ends: that is an adapter without filler, and nothing is lost.
+        if (row === rows.length - 1 && text.length - lost === used * 2) assert.equal((await read(`${length}\r${damaged}`)).length, 2 * n + 1);
+        else await assert.rejects(read(`${length}\r${damaged}`), /Incomplete multi-frame/, `${n} codes, line ${row}, ${lost} characters lost`);
+      }
+    }
+  }
+  // Six codes whose second line lost its last byte: read as P0600 instead of P0306 if only the total length is checked.
+  await assert.rejects(read('00E\r0: 43 06 03 01 03 02\r1: 03 03 03 04 03 05\r2: 06 00 00 00 00 00 00\r'), /Incomplete multi-frame/);
+  // A line is missing, or there is one more than the length needs.
+  await assert.rejects(read('00E\r0: 43 06 01 33 01 34\r1: 01 35 01 36 01 37 01\r'), /Incomplete multi-frame/);
+  await assert.rejects(read('006\r0: 43 02 01 33 01 34\r1: 01 35 00 00 00 00 00\r'), /Incomplete multi-frame/);
+});
+
+test('the simulated adapter prints whole CAN frames like a real one', async () => {
+  const mock = new MockTransport();
+  await mock.open();
+  const sizes = answer => answer.split('\r').filter(Boolean).map(r => (r.includes(':') ? r.replace(/^.*: /, '').split(' ').length : r));
+  assert.deepEqual(sizes(await mock.sendRaw('0902')), ['014', 6, 7, 7]);
+  assert.deepEqual(sizes(mock.dtcResponse(0x43, manyCodes(4))), ['00A', 6, 7]);
+  assert.equal(mock.dtcResponse(0x43, ['P0420']), '43 01 04 20\r');
+  assert.equal(mock.dtcResponse(0x47, []), '47 00\r');
+  await mock.close();
 });
 
 test('rejects a multi-frame response mixed with extra adapter data', async () => {

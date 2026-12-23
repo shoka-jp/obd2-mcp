@@ -114,20 +114,29 @@ export class Elm327 {
     // Reassemble hex. In multi-frame (ISO-TP) responses the adapter prints a
     // bare length line ("014") followed by "0: …", "1: …" frame lines — drop
     // the length line, strip the frame indices, and concatenate the rest.
-    const multiFrame = lines.some(l => /^[0-9A-F]{1,2}:/i.test(l));
+    const multiFrame = lines.some(l => /^[0-9A-F]:/i.test(l));
     let hex = "";
     if (multiFrame) {
-      const frames = lines.filter(l => /^[0-9A-F]{1,2}:/i.test(l));
+      const frames = lines.filter(l => /^[0-9A-F]:/i.test(l));
       const lengths = lines.filter(l => /^[0-9A-F]{3}$/i.test(l));
       if (lengths.length !== 1 || frames.length + lengths.length !== lines.length) {
         throw new Error(`Ambiguous multi-frame response to "${cmd}"`);
       }
+      const length = parseInt(lengths[0], 16) * 2;
       for (const [i, line] of frames.entries()) {
-        const match = /^([0-9A-F]{1,2}):\s*([0-9A-F\s]+)$/i.exec(line);
-        if (!match || parseInt(match[1], 16) !== i) throw new Error(`Invalid frame sequence for "${cmd}"`);
-        hex += match[2].replace(/\s/g, "").toUpperCase();
+        // The frame number is one hex digit that starts again at 0 after F.
+        const match = /^([0-9A-F]):\s*([0-9A-F\s]+)$/i.exec(line);
+        if (!match || parseInt(match[1], 16) !== i % 16) throw new Error(`Invalid frame sequence for "${cmd}"`);
+        const data = match[2].replace(/\s/g, "").toUpperCase();
+        // The adapter prints whole CAN frames: 6 bytes in the first line, 7 in every other. The last one can end with
+        // filler that the length line does not count, or right at that length. A line of any other size has lost data;
+        // filler must not make up for it, because every later byte would shift and give a wrong code.
+        const endsHere = i === frames.length - 1 && hex.length + data.length === length;
+        if (data.length !== (i === 0 ? 12 : 14) && !endsHere) throw new Error(`Incomplete multi-frame response to "${cmd}"`);
+        hex += data;
       }
-      if (hex.length !== parseInt(lengths[0], 16) * 2) throw new Error(`Incomplete multi-frame response to "${cmd}"`);
+      if (hex.length < length || hex.length > length + 12) throw new Error(`Incomplete multi-frame response to "${cmd}"`);
+      hex = hex.slice(0, length);
     } else {
       const responses = lines.filter(l => /^[0-9A-F\s]+$/i.test(l));
       if (responses.length !== 1) throw new Error(`Ambiguous or invalid response to "${cmd}": ${lines.join(" | ")}`);
