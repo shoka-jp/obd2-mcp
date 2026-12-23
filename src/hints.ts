@@ -32,6 +32,10 @@ const HINTS: Array<[RegExp, string]> = [
     /Ambiguous (?:or invalid )?response to "[^"]*": (?:(4[\dA-F]{1,3})[\dA-F ]* \| \1|\d+ control modules answered)/i,
     "More than one control module of the car answered this request, for example the engine and the automatic transmission, and obd2-mcp does not mix their answers. This is not a fault of the car or the adapter. Readings that only the engine answers still work, for example rpm (read_live_data). For the others, use another scan tool or ask a workshop.",
   ],
+  [
+    /^(?:Incomplete |Invalid frame sequence|Ambiguous DTC response)/i,
+    "A part of the car's answer was lost on the way to this computer, so it is not shown. This says nothing about the car. Read again. If it keeps happening, push the adapter in fully and, with Bluetooth, move the computer closer to it.",
+  ],
 ];
 
 /** `connection` is the one in use: a timeout alone does not tell how the adapter is connected. */

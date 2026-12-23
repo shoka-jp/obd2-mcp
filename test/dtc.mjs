@@ -33,19 +33,43 @@ test('code lists of older protocols are plain pairs filled up with zeros; no dat
 });
 
 test('a code list that lost a byte on the way is an error, never a different code', () => {
-  const without = (bytes, i) => bytes.filter((_, k) => k !== i);
+  const eachWithout = (list, check) => list.forEach((_, i) => check(list.filter((_, k) => k !== i), `${list} without byte ${i}`));
   // CAN: count, then the codes.
-  for (const list of [[1, 0x04, 0x20], [1, 0x01, 0x71], [2, 0x04, 0x20, 0x04, 0x55]]) {
-    assert.equal(parseDtcPayload(list).length, list[0]);
-    for (let i = 0; i < list.length; i++) assert.throws(() => parseDtcPayload(without(list, i)), /DTC response/, `${list} without byte ${i}`);
+  for (const list of [[1, 0x04, 0x20], [1, 0x01, 0x71], [1, 0x03, 0], [2, 0x04, 0x20, 0x04, 0x55]]) {
+    assert.equal(parseDtcPayload(list, true).length, list[0]);
+    eachWithout(list, (bytes, what) => assert.throws(() => parseDtcPayload(bytes, true), /Incomplete DTC response/, what));
   }
-  // Older protocols: three codes per line, filled up with zeros. P0171 without its first byte looked like C3100.
-  for (const list of [[0x01, 0x71, 0, 0, 0, 0], [0x02, 0x01, 0, 0, 0, 0], [0x04, 0x20, 0x01, 0x71, 0, 0]]) {
-    for (let i = 0; i < list.length; i++) assert.throws(() => parseDtcPayload(without(list, i)), /DTC response/, `${list} without byte ${i}`);
+  // Older protocols: three codes per line, filled up with zeros. P0171 without its first byte looked like C3100,
+  // P0011 without its second like no codes at all, and P0201 P0301 like P0103.
+  for (const list of [[0x01, 0x71, 0, 0, 0, 0], [0x00, 0x11, 0, 0, 0, 0], [0x02, 0x01, 0x03, 0x01, 0, 0], [0x02, 0x01, 0x07, 0x05, 0x01, 0x20]]) {
+    eachWithout(list, (bytes, what) => assert.throws(() => parseDtcPayload(bytes, false), /DTC response/, what));
+  }
+  // When the adapter does not name the protocol: an error, or still the codes the car sent (a list without its count).
+  for (const list of [[1, 0x04, 0x20], [1, 0x01, 0x71], [2, 0x04, 0x20, 0x04, 0x55], [0x01, 0x71, 0, 0, 0, 0], [0x02, 0x01, 0, 0, 0, 0], [0x04, 0x20, 0x01, 0x71, 0, 0]]) {
+    const codes = parseDtcPayload(list);
+    eachWithout(list, (bytes, what) => {
+      let read = codes;
+      try { read = parseDtcPayload(bytes); } catch { /* an error is right as well */ }
+      assert.deepEqual(read, codes, what);
+    });
   }
   // Codes that end in 00 stay valid.
   assert.deepEqual(parseDtcPayload([1, 0x03, 0]), ['P0300']);
   assert.deepEqual(parseDtcPayload([2, 0xc1, 0, 0x03, 0]), ['U0100', 'P0300']);
   assert.deepEqual(parseDtcPayload([0]), []);
   assert.deepEqual(parseDtcPayload([3, 0x04, 0x20, 0x01, 0x71, 0x03, 0x01]), ['P0420', 'P0171', 'P0301']);
+});
+
+test('whole code lists stay readable: empty slots, zeros within the stated length, lines that are not filled up', () => {
+  for (const [bytes, codes] of [[[1, 0, 0], []], [[0, 0], []], [[0x04, 0x20], ['P0420']], [[2, 0x04, 0x20, 0x03, 0], ['P0420', 'P0300']], [[2, 0x04, 0x20, 0, 0x11], ['P0420', 'P0011']]]) {
+    assert.deepEqual(parseDtcPayload(bytes), codes, `${bytes}`);
+  }
+  // These can also be a list of the other kind that lost a byte, so the protocol decides.
+  for (const [bytes, codes, can] of [
+    [[1, 0x04, 0x20, 0, 0], ['P0420'], true], [[1, 0x03, 0, 0, 0], ['P0300'], true], [[2, 0x04, 0x20, 0, 0], ['P0420'], true], [[0, 0, 0, 0, 0], [], true],
+    [[0x01, 0x71, 0x03, 0], ['P0171', 'P0300'], false],
+  ]) {
+    assert.deepEqual(parseDtcPayload(bytes, can), codes, `${bytes}`);
+    for (const unsure of [undefined, !can]) assert.throws(() => parseDtcPayload(bytes, unsure), /Incomplete DTC response/, `${bytes}`);
+  }
 });

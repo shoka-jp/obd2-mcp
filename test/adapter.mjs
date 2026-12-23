@@ -310,9 +310,13 @@ test('find_adapter names the connection in use only while it is open', async t =
   await call('find_adapter');
   await call('use_adapter', { connection: adapter.connection });
   await call('find_adapter');
+  const again = call('reconnect');
+  await until(() => adapter.connections === 2);
+  await call('find_adapter'); // while it is being opened
+  assert.equal((await again).data.reconnected, true);
   await call('use_adapter', { connection: 'mock' });
   await call('find_adapter');
-  assert.deepEqual(seen, [undefined, adapter.connection, undefined]);
+  assert.deepEqual(seen, [undefined, adapter.connection, adapter.connection, undefined]);
 });
 
 const until = async condition => { while (!condition()) await new Promise(resolve => setTimeout(resolve, 2)); };
@@ -366,5 +370,36 @@ test('approval to clear codes is for the car that was connected when the questio
   assert.equal(response.isError, true);
   assert.match(data.error, /^Not cleared: the adapter connection was changed/);
   assert.ok(![...first.commands, ...second.commands].includes('04'));
+  await call('use_adapter', { connection: 'mock' });
+});
+
+test('a reconnect that still waits when the adapter is changed opens nothing again and closes nothing new', async t => {
+  const [first, second] = [await fakeWifiAdapter(t, { silentAfter: 0 }), await fakeWifiAdapter(t)];
+  const { call } = await session(t);
+  await call('use_adapter', { connection: first.connection });
+  const waiting = [call('read_readiness'), call('reconnect')];
+  await until(() => first.asked > 0);
+  await call('use_adapter', { connection: second.connection });
+  for (const { data } of await Promise.all(waiting)) assert.match(data.error, /adapter connection was changed/);
+  assert.ok((await call('read_readiness')).data.readiness_monitors);
+  assert.deepEqual([first.connections, second.connections], [1, 1]);
+  await call('use_adapter', { connection: 'mock' });
+});
+
+test('an approval to clear codes does not count after the call was stopped', async t => {
+  process.env.OBD2MCP_ENABLE_CLEAR = '1';
+  t.after(() => { delete process.env.OBD2MCP_ENABLE_CLEAR; });
+  const adapter = await fakeWifiAdapter(t);
+  let answer;
+  const { call } = await session(t, {}, () => new Promise(resolve => { answer = () => resolve({ action: 'accept', content: { approve: true } }); }));
+  await call('use_adapter', { connection: adapter.connection });
+  const stop = new AbortController();
+  const cleared = call('clear_dtcs', { confirm: true }, { signal: stop.signal });
+  await until(() => answer);
+  stop.abort();
+  await assert.rejects(cleared);
+  answer();
+  await call('read_readiness'); // answered after anything that was sent before it
+  assert.ok(!adapter.commands.includes('04'));
   await call('use_adapter', { connection: 'mock' });
 });

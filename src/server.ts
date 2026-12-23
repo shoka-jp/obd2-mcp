@@ -299,8 +299,9 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
     },
     async () => {
+      const { elm } = session;
       try {
-        const identity = await session.elm.reconnect();
+        const identity = await elm.reconnect();
         return wrap({
           reconnected: true,
           connection: session.elm.describe(),
@@ -309,7 +310,7 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
           note: "The adapter answers again. Retry the read; if the car does not answer, check that the ignition is on.",
         });
       } catch (err) {
-        await session.elm.close().catch(() => undefined);
+        await elm.close().catch(() => undefined); // not session.elm: use_adapter may have replaced it meanwhile
         return fail(err);
       }
     }
@@ -433,6 +434,14 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
     }
   );
 
+  const readCodes = async (mode: "03" | "07" | "0A", answer: string) => {
+    const bytes = await session.elm.obd(mode, answer);
+    // Lists of these lengths can be whole or have lost a byte, depending on the car's protocol. The adapter knows it.
+    const doubtful = [2, 4, 5].includes(bytes.length);
+    const protocol = doubtful ? protocolNumber([await session.elm.at("ATDPN")]) : null;
+    return parseDtcPayload(bytes, protocol === null ? undefined : protocol > "5"); // 1 to 5 are the older ones
+  };
+
   const readDtcs = async () => {
     try {
       const status = await session.elm.obd("0101", "4101");
@@ -442,12 +451,12 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
       let stored: string[] | null = null;
       let pending: string[] | null = null;
       try {
-        stored = parseDtcPayload(await session.elm.obd("03", "43"));
+        stored = await readCodes("03", "43");
       } catch (e) {
         if (!(e instanceof NoDataError)) throw e;
       }
       try {
-        pending = parseDtcPayload(await session.elm.obd("07", "47"));
+        pending = await readCodes("07", "47");
       } catch (e) {
         if (!(e instanceof NoDataError)) throw e;
       }
@@ -478,7 +487,7 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
       let permanent: string[] | null = null;
       let note: string | undefined;
       try {
-        permanent = parseDtcPayload(await session.elm.obd("0A", "4A"));
+        permanent = await readCodes("0A", "4A");
       } catch (e) {
         if (e instanceof NotSupportedError || (e instanceof Error && /Unexpected response to "0A": 7F\s?0A/i.test(e.message))) {
           note = "The vehicle reported Mode 0A (permanent codes) as unsupported. This is not a confirmed empty list.";
@@ -1296,7 +1305,7 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
       inputSchema: { confirm: z.boolean().describe("Must be true. Confirms the user understands freeze frame data will be lost and readiness monitors reset.") },
       annotations: DESTRUCTIVE,
     },
-    async ({ confirm }) => {
+    async ({ confirm }, { signal }) => {
       if (!confirm) {
         return fail(
           "Not cleared. Set confirm=true only after the user explicitly confirms — clearing erases freeze frame evidence and resets readiness monitors."
@@ -1316,7 +1325,7 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
               properties: { approve: { type: "boolean", title: "Approve clearing vehicle diagnostic codes", default: false } },
               required: ["approve"],
             },
-          }, { timeout: 120000 });
+          }, { timeout: 120000, signal }); // stopping the call withdraws the question
           if (response.action !== "accept" || response.content?.approve !== true) return fail("Not cleared: user approval was not granted.");
         } catch {
           return fail("Not cleared: the MCP client did not provide a usable user confirmation. Use a client that supports form elicitation.");

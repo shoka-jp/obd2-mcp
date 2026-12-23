@@ -55,7 +55,7 @@ test('rejects multiple ECU replies instead of concatenating data', async () => {
 test('rejects truncated or ambiguous counted DTC data', () => {
   assert.throws(() => parseDtcPayload([2, 4, 32]), /Incomplete/);
   assert.throws(() => parseDtcPayload([1, 4, 32, 67, 1, 1, 51]), /Ambiguous/);
-  assert.deepEqual(parseDtcPayload([1, 4, 32, 0, 0]), ['P0420']);
+  assert.deepEqual(parseDtcPayload([1, 4, 32, 0, 0], true), ['P0420']);
 });
 
 test('rejects unsupported adapter initialization commands', async () => {
@@ -808,6 +808,7 @@ test('one module refusing a request does not hide the answer of another; other r
   assert.deepEqual(parseDtcPayload(await beside.obd('03', '43')), ['P0420', 'P0171']);
   // 21 (busy), 22 (conditions not correct) and 78 (answer follows) do not mean "not supported".
   for (const code of ['21', '22', '78']) await assert.rejects(new Elm327(adapter({ '07': `7F 07 ${code}` })).obd('07', '47'), /Unexpected response to "07"/);
+  await assert.rejects(new Elm327(adapter({ '07': '7F 03 11' })).obd('07', '47'), /Unexpected response to "07"/); // about another request
   await assert.rejects(new Elm327(adapter({ '04': '7F 04 11' })).obd('04', '44'), /Unexpected response to "04"/);
   await assert.rejects(new Elm327(adapter({ '04': '44\r7F 04 11' })).obd('04', '44'), /Ambiguous/);
 });
@@ -825,4 +826,38 @@ test('reads go on after the adapter restarted with its echo on, as when the engi
   for (const response of ['0101', '41 01 81 07 65 04\r0101', '0103\r41 01 81 07 65 04', '0101\r0101\r41 01 81 07 65 04']) {
     await assert.rejects(new Elm327(adapter({ '0101': response })).obd('0101', '4101'), /response to "0101"/, response);
   }
+});
+
+test('a code list that can be whole or have lost a byte: the protocol decides, and only then the adapter is asked for it', async () => {
+  const read = async (protocol, list, count) => {
+    const car = adapter({ ATDPN: protocol, '0101': `41 01 0${count} 07 65 04`, '03': `43 ${list}`, '07': `47 ${list}`, '0A': `4A ${list}` });
+    const { client, server } = await clientFor(car);
+    try {
+      const call = async name => JSON.parse((await client.callTool({ name, arguments: {} })).content[0].text);
+      const [{ error, stored_dtcs, pending_dtcs }, permanent] = [await call('read_dtcs'), await call('read_permanent_dtcs')];
+      return { car, errors: [error, permanent.error], lists: [stored_dtcs, pending_dtcs, permanent.permanent_dtcs] };
+    } finally { await client.close(); await server.close(); }
+  };
+  for (const [protocol, list, codes] of [
+    ['A6', '01 03 00 00 00', ['P0300']], ['A8', '02 04 20 00 00', ['P0420']], ['7', '01 00 00', []], // CAN
+    ['A3', '04 20', ['P0420']], ['5', '01 71 03 00', ['P0171', 'P0300']], // older
+    ['A6', '01 04 20', ['P0420']], ['A3', '04 20 00 00 00 00', ['P0420']],
+  ]) {
+    const { car, errors, lists } = await read(protocol, list, codes.length);
+    assert.deepEqual([errors, lists], [[undefined, undefined], [codes, codes, codes]], `${protocol}: ${list}`);
+    assert.deepEqual(requests(car), ['0101', '03', '07', '0A'], 'nothing is sent to the car for this');
+    assert.equal(car.sent.filter(command => command === 'ATDPN').length, [2, 4, 5].includes(list.split(' ').length) ? 3 : 0, list);
+  }
+  // The same bytes on the other kind of car, or when the adapter does not know: a part can be missing.
+  for (const [protocol, list] of [['A3', '01 03 00 00 00'], ['A6', '04 20'], ['A9', '01 71 03 00'], ['?', '01 03 00 00 00'], ['A0', '01 71 03 00']]) {
+    for (const error of (await read(protocol, list, 0)).errors) assert.match(error ?? '', /^Incomplete DTC response/, `${protocol}: ${list}`);
+  }
+});
+
+test('more than three codes on an older car are read although another module refuses the request', async () => {
+  const car = olderCar({ 10: { '03': ['43 01 71 03 00 04 20', '43 07 00 00 00 00 00'] }, 18: { '03': ['7F 03 11'] } }, '87 F1');
+  assert.deepEqual(parseDtcPayload(await new Elm327(car).obd('03', '43')), ['P0171', 'P0300', 'P0420', 'P0700']);
+  assert.deepEqual(requests(car), ['03', '03']);
+  // Any other refusal can still be followed by an answer.
+  await assert.rejects(new Elm327(olderCar({ 10: { '03': ['43 01 71 03 00 04 20', '43 07 00 00 00 00 00'] }, 18: { '03': ['7F 03 78'] } })).obd('03', '43'), /Ambiguous/);
 });

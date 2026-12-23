@@ -74,12 +74,13 @@ export class Elm327 {
     return this.transport.describe();
   }
 
-  /** The connection was opened and not closed since, also when the adapter stopped answering. */
+  /** The connection was opened, or is being opened, and not closed since, also when the adapter stopped answering. */
   get inUse(): boolean {
-    return this.initialized;
+    return this.initialized || this.initializing !== null;
   }
 
   async init(): Promise<string> {
+    if (this.retired) throw new Error("Adapter connection closed"); // also for a reconnect() that was still waiting
     if (this.initializing) return this.initializing;
     this.initializing = (async () => {
       const begun = performance.now();
@@ -219,8 +220,7 @@ export class Elm327 {
     await this.ensureInit();
     const answer = await this.lines(cmd);
     // Beside another module's answer, a refusal says nothing about that answer. Clearing codes (04) keeps every line.
-    const refusal = new RegExp(`^7F${cmd.slice(0, 2)}(?:11|12|31)$`);
-    const lines = cmd === "04" ? answer : answer.filter(l => !refusal.test(compact(l)));
+    const lines = cmd === "04" ? answer : answer.filter(l => !isRefusal(compact(l), cmd));
     if (answer.length > 0 && lines.length === 0) throw new NotSupportedError(cmd, answer.join(" | "));
     // Reassemble hex. In multi-frame (ISO-TP) responses the adapter prints a
     // bare length line ("014") followed by "0: …", "1: …" frame lines — drop
@@ -288,7 +288,7 @@ export class Elm327 {
     const headered = (await this.headersOn(send => send(cmd)).catch(err => {
       if (err instanceof NoDataError) return [];
       throw err;
-    })).map(compact);
+    })).map(compact).filter(l => !isRefusal(l.slice(6, -2), cmd));
     const complete = headered.every(l => l.length === 22);
     const senders = new Set(headered.map(l => l.slice(4, 6)));
     if (complete && senders.size > 1) {
@@ -326,6 +326,9 @@ export class Elm327 {
 }
 
 const isFailure = (line: string) => FATAL_PATTERNS.some(p => line.includes(p));
+
+/** 7F, the mode, then 11, 12 or 31: the vehicle does not support the request. */
+const isRefusal = (line: string, cmd: string) => new RegExp(`^7F${cmd.slice(0, 2)}(?:11|12|31)$`).test(line);
 
 /** Split a raw adapter response into trimmed, useful lines (echo, status text and noise removed). */
 function clean(raw: string): string[] {
