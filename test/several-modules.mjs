@@ -502,3 +502,34 @@ test('a scale that a car states for itself (PID 4F, 50) is that of the module wh
   await usual.call('read_live_data', { pids: ['maf', 'intake_map'] });
   assert.deepEqual(usual.car.sent.slice(from), ['0110', '010B'], 'and it is asked for only once');
 });
+
+test('older cars: a module that is silent about codes has none if it counts none itself, and each one only speaks for itself', async t => {
+  const silent = more => ({ ...says({ can: false, ...more }), '03': undefined, '07': undefined });
+  const read = async (engine, gearbox) => {
+    const call = await session(t, carWith({ 10: engine, 18: gearbox }));
+    const report = await call('read_diagnostic_report', { pids: ['rpm'] });
+    return { codes: report.sections.read_dtcs, text: await call('format_diagnostic_report'), japanese: await call('format_diagnostic_report', { language: 'ja' }) };
+  };
+  const both = await read(silent(), silent());
+  assert.deepEqual([both.codes.data.stored_dtcs, both.codes.data.pending_dtcs, both.codes.data.modules.map(m => m.stored_dtcs)], [[], null, [[], []]]);
+  assert.match(both.codes.data.stored_dtcs_note, /^10, 18 did not answer the request for stored codes/);
+  assert.match(both.text, /- Stored codes: none \(the car sent no list, as older cars may do, but it counts 0 codes\)\n- Pending codes.*: unknown, because not every control module answered\n/);
+  assert.match(both.text, /  - 10 \(usually the engine\): light off; stored none; pending no answer/);
+  assert.match(both.japanese, /- 記録されたコード：なし（.*一覧への応答はありませんが、車が数えているコードは0件です）\n/);
+  // The codes of the other module stay the codes of the car.
+  const one = await read(says({ stored: ['P0420'], can: false }), silent());
+  assert.deepEqual([one.codes.data.stored_dtcs, one.codes.data.modules[1].stored_dtcs], [['P0420'], []]);
+  assert.match(one.codes.data.stored_dtcs_note, /^18 did not answer/);
+  assert.match(one.text, /- Stored codes: P0420 \(SAE\)\n/);
+  // A count of another module, or one that is not 0, does not help.
+  const pending = { '07': '47000000000000' };
+  const unknown = await read({ ...silent(), ...pending }, { ...silent(), ...pending, '0101': undefined });
+  assert.deepEqual([unknown.codes.data.stored_dtcs, unknown.codes.data.modules.map(m => m.stored_dtcs)], [null, [[], null]]);
+  const counted = await read(silent(), { ...silent(), '0101': '410101076504' });
+  assert.equal(counted.codes.is_error, true);
+  assert.match(counted.codes.data.error, /18 stored_dtcs: Incomplete stored DTC response: vehicle reports 1 code\(s\), received 0/);
+  // A list that arrives damaged is not silence, whatever the module counts.
+  const damaged = await read(silent(), { ...silent(), '03': { raw: ['486B18430730071507'] } });
+  assert.match(damaged.codes.data.error, /18 stored_dtcs: Incomplete answer from 18/);
+  assert.deepEqual(damaged.codes.data.modules.map(m => m.stored_dtcs), [[], null]);
+});

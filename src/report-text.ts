@@ -158,6 +158,7 @@ const T = {
     pending: "Pending codes (detected once, not confirmed)",
     permanent: "Permanent codes (stay until the car confirms a repair)",
     none: "none",
+    noneCounted: "none (the car sent no list, as older cars may do, but it counts 0 codes)",
     unavailable: "not available",
     noAnswer: "no answer from the car",
     notAll: "unknown, because not every control module answered",
@@ -216,6 +217,7 @@ const T = {
     pending: "保留中のコード（1回検出、未確定）",
     permanent: "消去しても残るコード（車が修理を確認するまで残る）",
     none: "なし",
+    noneCounted: "なし（古い車ではよくあるように一覧への応答はありませんが、車が数えているコードは0件です）",
     unavailable: "取得できず",
     noAnswer: "車から応答なし",
     notAll: "不明（応答しなかった制御ユニットがあります）",
@@ -322,7 +324,8 @@ export function renderReport(report: Record<string, unknown>, lang: ReportLangua
   const readiness = section(report, "read_readiness");
   const mil = dtcs.ok && typeof dtcs.data.mil_on === "boolean" ? dtcs.data.mil_on : readiness.ok && typeof readiness.data.mil_on === "boolean" ? readiness.data.mil_on : null;
   lines.push(`- ${t.mil}${sep}${mil === null ? t.unavailable : mil ? `**${t.on}**` : t.off}`);
-  lines.push(`- ${t.stored}${sep}${dtcs.ok ? codes(dtcs.data.stored_dtcs, dtcs.data) : failure(dtcs)}`);
+  const stored = dtcs.ok ? codes(dtcs.data.stored_dtcs, dtcs.data) : failure(dtcs);
+  lines.push(`- ${t.stored}${sep}${stored === t.none && dtcs.ok && dtcs.data.stored_dtcs_note ? t.noneCounted : stored}`);
   lines.push(`- ${t.pending}${sep}${dtcs.ok ? codes(dtcs.data.pending_dtcs, dtcs.data) : failure(dtcs)}`);
   const permanent = section(report, "read_permanent_dtcs");
   if (permanent.ok || permanent.error !== null) {

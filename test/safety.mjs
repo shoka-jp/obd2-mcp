@@ -199,14 +199,33 @@ test('does not report an empty code list when the vehicle reports a stored code'
   } finally { await client.close(); await server.close(); }
 });
 
-test('NO DATA is reported as unavailable rather than a confirmed empty list', async () => {
-  const { client, server } = await clientFor({ '0101': '41 01 00 07 E5 04', '03': 'NO DATA', '07': 'NO DATA' });
-  try {
-    const result = await client.callTool({ name: 'read_dtcs', arguments: {} });
-    const data = JSON.parse(result.content[0].text);
-    assert.equal(data.stored_dtcs, null);
-    assert.equal(data.pending_dtcs, null);
-  } finally { await client.close(); await server.close(); }
+test('NO DATA is reported as unavailable; only for stored codes, a count of 0 from the same module says that there are none', async () => {
+  const [counted, light] = ['41 01 00 07 65 04', '41 01 80 07 65 04'];
+  // Older cars (J1850, ISO 9141-2) without codes may stay silent when they are asked for them.
+  for (const [label, status, list, how] of [
+    ['silent', counted, 'NO DATA', true],
+    ['refused as not supported', counted, '7F 03 11', true],
+    ['the light is on without a code', light, 'NO DATA', true],
+    ['an empty list needs no explanation', counted, '43 00 00 00 00 00 00', false],
+  ]) {
+    const { client, server } = await clientFor({ '0101': status, '03': list, '07': 'NO DATA', '0A': 'NO DATA' });
+    try {
+      const read = async name => JSON.parse((await client.callTool({ name, arguments: {} })).content[0].text);
+      const codes = await read('read_dtcs');
+      assert.deepEqual([codes.stored_dtcs, codes.pending_dtcs], [[], null], label);
+      assert.equal(/^The car did not answer the request for stored codes \(03\).* The count in the warning light status \(0101\) is 0, so there are none\.$/.test(codes.stored_dtcs_note), how, label);
+      assert.equal((await read('read_permanent_dtcs')).permanent_dtcs, null, label);
+    } finally { await client.close(); await server.close(); }
+  }
+  // Without the count, and with a damaged list, nothing is known.
+  for (const answers of [{ '0101': 'NO DATA', '03': 'NO DATA' }, { '0101': counted, '03': '43 01 7' }]) {
+    const { client, server } = await clientFor({ ...answers, '07': 'NO DATA' });
+    try {
+      const result = await client.callTool({ name: 'read_dtcs', arguments: {} });
+      assert.equal(result.isError, true);
+      assert.doesNotMatch(result.content[0].text, /stored_dtcs/);
+    } finally { await client.close(); await server.close(); }
+  }
 });
 
 test('invalid adapter identification is not reported as connected', async () => {

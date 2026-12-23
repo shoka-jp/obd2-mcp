@@ -510,6 +510,8 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
       const unnamed = (values: ModuleValue<unknown>[]) => session.elm.modules.length > 0 && values.some(v => v.module === null);
       if (unnamed(stored)) stored = await readList("03", "43");
       if (unnamed(status)) status = await readStatus();
+      // On J1850 and ISO 9141-2, a module without codes need not answer 03. Its own count then says that there are none.
+      const silent: string[] = [];
       const modules = modulesIn(status, stored, pending).map(module => {
         const of = <T>(values: ModuleValue<T>[]) => values.find(v => v.module === module);
         const [light, codes, early] = [of(status), of(stored), of(pending)];
@@ -517,11 +519,12 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
         const received = codes?.value?.length ?? 0;
         const missing = count !== null && received < count ? `Incomplete stored DTC response: vehicle reports ${count} code(s), received ${received}` : undefined;
         if (missing && module === null) throw new Error(missing);
+        if (count === 0 && !codes) silent.push(module ?? "The car");
         return {
           ...moduleName(module),
           mil_on: light?.value?.mil_on ?? null,
           dtc_count: count,
-          stored_dtcs: codes?.value ?? null,
+          stored_dtcs: codes?.value ?? (count === 0 && !codes ? [] : null),
           pending_dtcs: early?.value ?? null,
           ...errorsOf({ mil_on: light?.error, stored_dtcs: codes?.error ?? missing, pending_dtcs: early?.error }),
         };
@@ -532,6 +535,7 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
         mil_on: anyOn(modules.map(m => m.mil_on)),
         dtc_count: counts.includes(null) ? null : counts.reduce((sum: number, count) => sum + count!, 0),
         stored_dtcs: all,
+        ...(silent.length ? { stored_dtcs_note: `${silent.join(", ")} did not answer the request for stored codes (03), as older cars without codes may do. The count in the warning light status (0101) is 0, so there are none.` } : {}),
         pending_dtcs: allPending,
       }, modules, [...(all ?? []), ...(allPending ?? [])], modules.some(m => !m.errors && [m.mil_on, m.stored_dtcs, m.pending_dtcs].every(said => said === null)) ? SILENT_MODULE : "");
     } catch (err) {

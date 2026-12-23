@@ -160,7 +160,7 @@ test('report preserves unknown code lists and per-sensor errors', async () => {
   try {
     const response = await client.callTool({ name: 'read_diagnostic_report', arguments: {} });
     const report = JSON.parse(response.content[0].text);
-    assert.equal(report.sections.read_dtcs.data.stored_dtcs, null);
+    assert.deepEqual(report.sections.read_dtcs.data.stored_dtcs, [], 'the car itself counts 0 codes');
     assert.equal(report.sections.read_dtcs.data.pending_dtcs, null);
     assert.equal(report.sections.read_freeze_frame.data.freeze_frame, null);
     assert.match(report.sections.read_freeze_frame.data.note, /unavailable/);
