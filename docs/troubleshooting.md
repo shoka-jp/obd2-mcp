@@ -64,10 +64,24 @@ On the `main` branch only, and not tested with a real adapter yet. [How to set i
 ### The adapter answers, but the vehicle does not
 
 - `connection_status` confirms the adapter only (`vehicle_communication: not_checked`).
-- `UNABLE TO CONNECT`, `BUS INIT` or `CAN ERROR` usually means the adapter could not talk to the vehicle: check that the ignition is on and the adapter is fully seated in the OBD-II port.
+- `UNABLE TO CONNECT` or `BUS INIT: ...ERROR` usually means the adapter could not talk to the vehicle: check that the ignition is on and the adapter is fully seated in the OBD-II port. If that does not help on an older car, see the next section.
+- `CAN ERROR`, `BUS ERROR` or `DATA ERROR` means the adapter and the car could not exchange clean data: make sure the ignition is on and try again. If it keeps happening, unplug the adapter, push it back in fully and reconnect; after that, try another adapter. `STOPPED` means the adapter was interrupted; just try again.
+- If clearing codes ends with an error, read the codes again before you do anything else: they may have been cleared already.
 - `NO DATA` for one reading means the vehicle did not answer that request. Run `read_supported_pids` and request only supported sensors. A missing reading is not a clean result.
 - Sensors listed under `not_answered` in `added_for_codes` of a diagnostic report are not an error and not a sign of a fault: the report asked for them only because of a code that is present, and the car did not answer (many cars do not report them). They are left out of the readings, and their absence does not confirm or rule out anything. This applies to the `main` branch; it is not yet in a release. The codes and sensors are listed in the [README](../README.md#one-call-evidence-report).
 - Some adapters, including low-cost clones, do not support every ELM327 command.
+
+### Cars from before about 2008 (older protocols)
+
+Many Japanese cars from before about 2008 do not use CAN for diagnosis but an older protocol on the so-called K-line: ISO 9141-2 or ISO 14230-4 (KWP2000).
+
+- **The first reading can take longer.** The adapter tries one protocol after another, and starting a K-line connection alone takes a few seconds. obd2-mcp waits up to 30 seconds for the car's first answer after connecting; later readings are quick again. Leave the adapter plugged in while it searches: unplugging it or reconnecting starts the search from the beginning.
+- **`BUS INIT: OK` is normal** on these cars. `BUS INIT: ...ERROR` means the connection to the car could not be started; check the ignition first.
+- **What can be read:** trouble codes, the freeze frame, live data and readiness, and the VIN if the car reports one (cars sold in Japan usually have a shorter chassis number instead of a 17-character VIN). `read_ecu_info` and `read_monitor_tests` work on CAN vehicles only, and most of these cars do not support permanent codes.
+- **Two control modules can answer the same request,** for example the engine and an automatic transmission. That is reported as an error; obd2-mcp does not choose between their answers or combine them.
+- **Some of these cars do not answer generic OBD-II requests at all,** although they have the 16-pin connector, because they only use the manufacturer's own protocol. If you still get `UNABLE TO CONNECT` with the ignition on and the adapter fully seated, this may be the reason. It does not mean that no codes are stored: ask a workshop, or use a diagnostic tool made for that make.
+
+This was checked with simulated responses only, not on a real K-line car. It applies to the `main` branch; it is not yet in a release. If you try it, a [real setup report](https://github.com/shoka-jp/obd2-mcp/issues/new?template=hardware-report.yml) helps, also when it does not work.
 
 ### After a timeout or disconnect
 
@@ -139,10 +153,24 @@ Open a [real setup report](https://github.com/shoka-jp/obd2-mcp/issues/new?templ
 ### アダプタは応答するが車両が応答しない
 
 - `connection_status` で確認できるのはアダプタまでです（`vehicle_communication: not_checked`）。
-- `UNABLE TO CONNECT`・`BUS INIT`・`CAN ERROR` は、多くの場合アダプタが車両と通信できていません。イグニッションがONか、アダプタがOBD-IIポートの奥まで差し込まれているか確認します。
+- `UNABLE TO CONNECT`・`BUS INIT: ...ERROR` は、多くの場合アダプタが車両と通信できていません。イグニッションがONか、アダプタがOBD-IIポートの奥まで差し込まれているか確認します。古い車でそれでも変わらないときは、次の項目を見てください。
+- `CAN ERROR`・`BUS ERROR`・`DATA ERROR` は、アダプタと車の間でデータを正しくやり取りできなかったことを示します。イグニッションがONになっていることを確認して、もう一度試してください。繰り返すときは、アダプタを抜いて奥まで挿し直し、再接続します。それでも変わらなければ、別のアダプタを試します。`STOPPED` はアダプタの動作が途中で中断されたという意味なので、もう一度試すだけで大丈夫です。
+- コードの消去がエラーで終わったときは、すでに消えている可能性があります。ほかの操作をする前に、もう一度コードを読み取ってください。
 - 個別の読み取りで `NO DATA` になるのは、車両がその要求に応答しなかったためです。`read_supported_pids` で対応センサーを確認し、対応しているものだけを要求します。値がないことは「異常なし」を意味しません。
 - 診断レポートの `added_for_codes` の `not_answered` に入っているセンサーは、エラーでも故障のしるしでもありません。記録されているコードに応じてレポートが追加で問い合わせたものの、車が応答しなかったセンサーです（応答しない車は多くあります）。読み取り値からは除かれ、値がないことから何かを確定したり否定したりはできません。これは `main` ブランチの挙動で、まだリリースには入っていません。対象のコードとセンサーは[README](../README.ja.md#整備相談レポート)の表にあります。
 - 安価な互換品を含め、すべてのELM327コマンドに対応していないアダプタもあります。
+
+### おおむね2008年より前の車（古い通信規格）
+
+おおむね2008年より前の日本車の多くは、診断の通信にCANを使わず、Kラインと呼ばれる配線による古い通信規格（ISO 9141-2、またはISO 14230-4〔KWP2000〕）を使っています。
+
+- **最初の読み取りに時間がかかることがあります。** アダプタは通信規格を1つずつ順番に試し、Kラインは接続を始めるだけで数秒かかります。obd2-mcpは、接続後に車が最初に応答するまで最長30秒待ちます。その後の読み取りは通常の速さに戻ります。探している間はアダプタを挿したままにしてください。抜いたり再接続したりすると、最初から探し直しになります。
+- **`BUS INIT: OK` は正常な表示です。** `BUS INIT: ...ERROR` は車との接続を始められなかったことを示します。まずイグニッションを確認してください。
+- **読み取れるもの：** 故障コード、フリーズフレーム、ライブデータ、レディネスと、車が報告する場合はVINです（日本国内向けの車の多くは17文字のVINではなく、それより短い車台番号を使います）。`read_ecu_info` と `read_monitor_tests` はCAN車だけに対応しています。また、これらの車のほとんどは永久コードに対応していません。
+- **2つの制御ユニットが同じ要求に応答することがあります**（エンジンと自動変速機など）。この場合はエラーになります。obd2-mcpがどちらかを選んだり、内容を合わせたりすることはありません。
+- **一般的なOBD-IIの要求にまったく応答しない車もあります。** 16ピンのコネクタがあっても、メーカー独自の通信規格しか使わない車です。イグニッションがONで、アダプタが奥まで挿さっているのに `UNABLE TO CONNECT` になる場合は、これが理由かもしれません。コードが記録されていないという意味ではありません。整備工場に相談するか、そのメーカーに対応した診断機を使ってください。
+
+ここに書いたことは模擬の応答だけで確認したもので、Kラインの実車では確認していません。`main` ブランチの挙動で、まだリリースには入っていません。試した方は、動かなかった場合も含めて[実機での動作報告](https://github.com/shoka-jp/obd2-mcp/issues/new?template=hardware-report.yml)をいただけると助かります。
 
 ### タイムアウトや切断のあと
 

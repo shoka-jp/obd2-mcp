@@ -45,10 +45,19 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-latest]
-    runs-on: ${{ matrix.os }}
+        include:
+          - check: windows-latest
+            runner: windows-latest
+          # An Intel Mac, because GitHub often has no Apple silicon Mac to give:
+          # it then cancels the job after 15 minutes in the queue, and the pull
+          # request cannot be merged although nothing is wrong with it. The
+          # check keeps its name, because the rule for main requires it.
+          # apple-silicon.yml runs the same tests on Apple silicon every week.
+          - check: macos-latest
+            runner: macos-26-intel
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 15
-    name: ${{ matrix.os }} / mock and package
+    name: ${{ matrix.check }} / mock and package
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:

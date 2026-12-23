@@ -71,8 +71,10 @@ export async function runCheck(target: CheckTarget, now: () => number = () => Da
       const response = await client.callTool({ name, arguments: {} });
       const text = (response.content as Array<{ type: string; text?: string }>).find(c => c.type === "text")?.text ?? "{}";
       const data = JSON.parse(text) as Record<string, unknown>;
-      if (response.isError) noteFailure(data.hint);
-      result = response.isError ? `failed: ${scrub(String(data.error ?? "unknown error"))}` : summarise(data);
+      // Sensor support that was read only in part is marked as an error without naming one: show what was read.
+      const error = response.isError ? data.error : undefined;
+      if (error !== undefined) noteFailure(data.hint);
+      result = error !== undefined ? `failed: ${scrub(String(error))}` : summarise(data);
     } catch (err) {
       noteFailure();
       result = `failed: ${scrub(err instanceof Error ? err.message : String(err))}`;

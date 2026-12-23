@@ -26,7 +26,7 @@ import { SUPPORT_MIDS, supportedMids, isNegative06, describeMid, parseMonitorTes
 import { VERSION } from "./version.js";
 import { SERVER_INSTRUCTIONS } from "./instructions.js";
 import { IMPERIAL_INSTRUCTION, unitSystem, type UnitSystem } from "./units.js";
-import { errorHint } from "./hints.js";
+import { clearingHint, errorHint } from "./hints.js";
 import { findAdapters, type FindAdapterResult } from "./discover.js";
 import { parseConnection, sessionConnectionError } from "./connection.js";
 import type { Transport } from "./transport.js";
@@ -80,8 +80,11 @@ export interface ServerDeps {
 
 const MOCK_NOTE = "Mock vehicle data — no real car is connected.";
 
-/** Limits for watch_live_data: a short look at how values change while parked, not a driving logger. */
-export const WATCH_LIMITS = { maxPids: 4, minSeconds: 5, maxSeconds: 30, minInterval: 1, maxInterval: 5 } as const;
+/**
+ * Limits for watch_live_data: a short look at how values change while parked, not a driving logger.
+ * maxCallSeconds covers the whole call, including the search for the vehicle: MCP clients commonly give up after 60 seconds.
+ */
+export const WATCH_LIMITS = { maxPids: 4, minSeconds: 5, maxSeconds: 30, minInterval: 1, maxInterval: 5, maxCallSeconds: 55 } as const;
 
 /** Switching for use_adapter: the same parsing and validation as the OBD2MCP_CONNECTION setting. */
 function defaultConnect(connection: string, baud?: number) {
@@ -498,7 +501,11 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
     },
     async () => {
       const result = await discoverSupportedPids(session.elm);
-      return { ...wrap(result), ...(!result.complete ? { isError: true } : {}) };
+      // Discovery stops at the first range that fails, so an error in the first one means that nothing was read:
+      // name the cause at the top, as other tools do.
+      const error = result.blocks[0].error;
+      const hint = error && errorHint(error, session.elm.describe());
+      return { ...wrap({ ...(error ? { error } : {}), ...(hint ? { hint } : {}), ...result }), ...(!result.complete ? { isError: true } : {}) };
     }
   );
 
@@ -580,22 +587,26 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
         return fail(new Error(unknown.map(r => unknownPidMessage(r.input, "suggestions" in r.result ? r.result.suggestions : [])).join(" ")));
       }
       const names = [...new Set(resolved.map(r => ("name" in r.result ? r.result.name : r.input)))];
+      const sleep = deps.sleep ?? ((ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms)));
+      const now = deps.now ?? (() => Date.now());
+      const called = now();
       // A sensor whose PID depends on the oxygen sensor numbering is watched only when the vehicle confirms it.
       if (names.some(name => PID_BY_NAME.get(name)!.layout)) {
         const answered = (await readOxygenSensors())?.pid ?? null;
         const refused = names.map(name => oxygenLayoutError(PID_BY_NAME.get(name)!, answered)).filter((e): e is string => e !== null);
         if (refused.length > 0) return fail(new Error(refused.join(" ")));
       }
-      const sleep = deps.sleep ?? ((ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms)));
-      const now = deps.now ?? (() => Date.now());
       const count = Math.floor(seconds / interval_seconds) + 1;
-      const started = now();
+      let started = now();
       const samples: Array<{ t: number; values: Record<string, number | null> }> = [];
       const errors: Record<string, number> = Object.fromEntries(names.map(name => [name, 0]));
       let stopped: string | undefined;
       for (let i = 0; i < count && !stopped; i++) {
-        const target = started + i * interval_seconds * 1000;
-        const wait = target - now();
+        const wait = started + i * interval_seconds * 1000 - now();
+        if (i > 0 && now() + Math.max(wait, 0) - called > WATCH_LIMITS.maxCallSeconds * 1000) {
+          stopped = `One call may take ${WATCH_LIMITS.maxCallSeconds} seconds, which was not enough for all samples.`;
+          break;
+        }
         if (wait > 0) await sleep(wait);
         const values: Record<string, number | null> = {};
         const t = round((now() - started) / 1000);
@@ -614,6 +625,8 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
               break;
             }
           }
+          // The first request after connecting can include the search for the vehicle: count the time from its answer.
+          if (i === 0 && name === names[0] && now() - started > interval_seconds * 1000) started = now();
         }
         samples.push({ t, values });
         // MCP progress, so clients can show it and keep waiting during the watch.
@@ -999,10 +1012,13 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
       try {
         const bytes = await session.elm.obd("0902", "4902");
         requireBytes(bytes, 18, "0902");
-        // Accept the supported CAN-formatted VIN response only. Dropping bytes or
+        // CAN: a data-item count of 1, then 17 characters. Older protocols: 17 characters filled up
+        // to 20 bytes with leading zeros. Accept exactly these two: dropping other bytes or just
         // taking the last 17 characters can turn a mixed response into a false VIN.
-        if (bytes.length !== 18 || bytes[0] !== 0x01) throw new Error("Invalid or ambiguous VIN response");
-        const vin = String.fromCharCode(...bytes.slice(1));
+        const can = bytes.length === 18 && bytes[0] === 0x01;
+        const legacy = bytes.length === 20 && bytes.slice(0, 3).every(b => b === 0x00);
+        if (!can && !legacy) throw new Error("Invalid or ambiguous VIN response");
+        const vin = String.fromCharCode(...bytes.slice(-17));
         if (!/^[A-HJ-NPR-Z0-9]{17}$/.test(vin)) throw new Error("Invalid or incomplete VIN response");
         return wrap({ vin, decoded: decodeVin(vin) });
       } catch (err) {
@@ -1277,7 +1293,10 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
         await session.elm.obd("04", "44");
         return wrap({ cleared: true, note: "DTCs cleared, MIL reset. Readiness monitors will read incomplete until drive cycles complete." });
       } catch (err) {
-        return fail(err);
+        const error = String(err instanceof Error ? err.message : err);
+        const hint = clearingHint(error);
+        if (!hint) return fail(err);
+        return { content: [{ type: "text" as const, text: JSON.stringify({ error, hint }) }], isError: true };
       }
     }
   );

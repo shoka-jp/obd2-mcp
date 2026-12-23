@@ -187,3 +187,18 @@ test('two modules: each keeps its own tests and errors', async t => {
   assert.match(data.modules[1].errors['3D'], /did not answer/);
   assert.equal('errors' in data.modules[0], false);
 });
+
+test('a failed test does not turn into a passed one when its answer lost a byte', async t => {
+  const read = async answer => {
+    const { call } = await session(t, {
+      override: c => ({ '0600': '7E8 06 46 00 00 00 00 01\r', '0620': '7E8 06 46 20 80 00 00 00\r', '0621': answer })[c],
+    });
+    return (await call()).data.modules[0];
+  };
+  // Catalyst bank 1: 0A81 is above the maximum of 0853.
+  assert.equal((await read('7E8 10 0A 46 21 80 06 0A 81\r7E8 21 00 00 08 53 00 00 00\r')).tests[0].result, 'fail');
+  // Without the 81, every later byte moves up and the value seems to be within its limits.
+  const damaged = await read('7E8 10 0A 46 21 80 06 0A\r7E8 21 00 00 08 53 00 00 00\r');
+  assert.deepEqual(damaged.tests, []);
+  assert.match(damaged.errors['21'], /Invalid first frame/);
+});

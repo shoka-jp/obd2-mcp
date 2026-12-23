@@ -6,13 +6,14 @@ import { Elm327 } from '../dist/elm327.js';
 import { MockTransport, mockPidNames } from '../dist/mock.js';
 import { buildServer } from '../dist/server.js';
 
-async function session(t, responses = {}) {
+async function session(t, responses = {}, name) {
   const mock = new MockTransport();
   const commands = [];
   const transport = {
-    describe: () => mock.describe(), open: () => mock.open(), close: () => mock.close(),
+    describe: () => name ?? mock.describe(), open: () => mock.open(), close: () => mock.close(),
     sendRaw: async command => {
       commands.push(command);
+      if (responses[command] instanceof Error) throw responses[command];
       return responses[command] ?? mock.sendRaw(command);
     },
   };
@@ -101,6 +102,32 @@ test('no initial data leaves every sensor unknown, not unsupported', async t => 
   assert.equal(data.blocks[0].supported_pids, null);
   assert.match(data.blocks[0].error, /support is unknown/);
   assert(!commands.includes('0120'));
+});
+
+test('when nothing could be read, the cause and a next step are at the top of the result', async t => {
+  for (const [reply, error] of [['UNABLE TO CONNECT', /UNABLE TO CONNECT/], ['NO DATA', /support is unknown/]]) {
+    const { read } = await session(t, { '0100': reply });
+    const { response, data } = await read();
+    assert.equal(response.isError, true);
+    assert.match(data.error, error);
+    assert.equal(data.error, data.blocks[0].error);
+    assert.match(data.hint, /ignition/i);
+  }
+  // A later range failed: the earlier results count, so there is no error for the whole read.
+  const { read } = await session(t, { '0120': 'UNABLE TO CONNECT' });
+  const { response, data } = await read();
+  assert.equal(response.isError, true);
+  assert.equal('error' in data, false);
+  assert.equal('hint' in data, false);
+  assert.match(data.blocks[1].error, /UNABLE TO CONNECT/);
+});
+
+test('the next step at the top of the result fits the kind of adapter', async t => {
+  const silent = { '0100': new Error('Timeout waiting for adapter response to "0100" (8000 ms)') };
+  for (const [name, hint] of [['ble:d2e2f3010203', /^The Bluetooth LE adapter stopped answering/], ['serial:COM3@38400', /^The adapter stopped answering/]]) {
+    const { read } = await session(t, silent, name);
+    assert.match((await read()).data.hint, hint);
+  }
 });
 
 for (const [label, reply, error] of [

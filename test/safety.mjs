@@ -1,27 +1,37 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import net from 'node:net';
-import { Elm327 } from '../dist/elm327.js';
+import { Elm327, NoDataError } from '../dist/elm327.js';
+import { errorHint } from '../dist/hints.js';
 import { TcpTransport } from '../dist/transport.js';
 import { buildServer } from '../dist/server.js';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { ElicitRequestSchema } from '@modelcontextprotocol/sdk/types.js';
 import { parseDtcPayload } from '../dist/dtc.js';
+import { MockTransport } from '../dist/mock.js';
 
 function adapter(responses = {}) {
   let opens = 0;
+  const sent = [];
   return {
     get opens() { return opens; },
+    sent,
     describe: () => 'test adapter',
     open: async () => { opens++; await new Promise(resolve => setTimeout(resolve, 5)); },
     close: async () => {},
-    sendRaw: async command => responses[command] ?? (command === 'ATZ' ? 'ELM327' : 'OK'),
+    sendRaw: async command => {
+      sent.push(command);
+      return responses[command] ?? (command === 'ATZ' ? 'ELM327' : 'OK');
+    },
   };
 }
 
+/** The requests that went to the vehicle, without the adapter's own AT commands. */
+const requests = car => car.sent.filter(command => !command.startsWith('AT'));
+
 async function clientFor(responses, mock = false, approval) {
-  const elm = new Elm327(adapter(responses));
+  const elm = new Elm327('sendRaw' in responses ? responses : adapter(responses));
   const server = buildServer(elm, mock);
   const client = new Client({ name: 'test', version: '1' }, approval === undefined ? {} : { capabilities: { elicitation: { form: {} } } });
   if (approval !== undefined) client.setRequestHandler(ElicitRequestSchema, async () => approval);
@@ -58,6 +68,72 @@ test('rejects invalid or incomplete ISO-TP frames', async () => {
     const elm = new Elm327(adapter({ '0902': response }));
     await assert.rejects(elm.obd('0902', '4902'));
   }
+});
+
+// A trouble-code answer as an adapter prints it: whole CAN frames, "0:" with 6 bytes and then 7 each, the last one
+// filled up. The frame number is one hex digit. Up to two codes fit into a single line.
+const manyCodes = n => Array.from({ length: n }, (_, i) => `P${String(301 + i).padStart(4, '0')}`);
+function codeRows(prefix, codes, filler) {
+  const bytes = [prefix, codes.length.toString(16).padStart(2, '0'), ...codes.flatMap(c => [c.slice(1, 3), c.slice(3)])];
+  const rows = [bytes.slice(0, 6)];
+  for (let i = 6; i < bytes.length; i += 7) rows.push(bytes.slice(i, i + 7));
+  while (filler && rows.at(-1).length < 7) rows.at(-1).push(filler);
+  return { length: bytes.length.toString(16).toUpperCase().padStart(3, '0'), rows };
+}
+const printed = ({ length, rows }) => `${length}\r` + rows.map((r, i) => `${(i % 16).toString(16).toUpperCase()}: ${r.join(' ')}\r`).join('');
+
+test('reads three and more trouble codes from whole CAN frames with filler', async () => {
+  for (const filler of ['00', 'AA', '55', 'FF', null]) {
+    for (const n of [...Array.from({ length: 18 }, (_, i) => i + 3), 55, 60, 100]) {
+      const codes = manyCodes(n);
+      const { client, server } = await clientFor({
+        '03': printed(codeRows('43', codes, filler)), '07': printed(codeRows('47', codes, filler)), '0A': printed(codeRows('4A', codes, filler)),
+        '0101': `41 01 ${(0x80 + n).toString(16)} 07 65 04`,
+      });
+      try {
+        const label = `${n} codes, filler ${filler}`;
+        const read = await client.callTool({ name: 'read_dtcs', arguments: {} });
+        assert.notEqual(read.isError, true, `${label}: ${read.content[0].text}`);
+        assert.deepEqual(JSON.parse(read.content[0].text).stored_dtcs, codes, label);
+        assert.deepEqual(JSON.parse(read.content[0].text).pending_dtcs, codes, label);
+        const permanent = await client.callTool({ name: 'read_permanent_dtcs', arguments: {} });
+        assert.deepEqual(JSON.parse(permanent.content[0].text).permanent_dtcs, codes, label);
+      } finally { await client.close(); await server.close(); }
+    }
+  }
+});
+
+test('filler does not make up for data that was lost on the way', async () => {
+  const read = answer => new Elm327(adapter({ '03': answer })).obd('03', '43');
+  for (const n of [3, 6, 8, 9, 12]) {
+    const { length, rows } = codeRows('43', manyCodes(n), '00');
+    for (let row = 0; row < rows.length; row++) {
+      const text = rows[row].join('');
+      for (const lost of [1, 2, 3, 4]) { // characters
+        const damaged = rows.map((r, i) => `${i}: ${i === row ? text.slice(0, -lost) : r.join('')}\r`).join('');
+        const used = parseInt(length, 16) - (row === 0 ? 0 : 6 + (row - 1) * 7);
+        // The last line may stop exactly where the message ends: that is an adapter without filler, and nothing is lost.
+        if (row === rows.length - 1 && text.length - lost === used * 2) assert.equal((await read(`${length}\r${damaged}`)).length, 2 * n + 1);
+        else await assert.rejects(read(`${length}\r${damaged}`), /Incomplete multi-frame/, `${n} codes, line ${row}, ${lost} characters lost`);
+      }
+    }
+  }
+  // Six codes whose second line lost its last byte: read as P0600 instead of P0306 if only the total length is checked.
+  await assert.rejects(read('00E\r0: 43 06 03 01 03 02\r1: 03 03 03 04 03 05\r2: 06 00 00 00 00 00 00\r'), /Incomplete multi-frame/);
+  // A line is missing, or there is one more than the length needs.
+  await assert.rejects(read('00E\r0: 43 06 01 33 01 34\r1: 01 35 01 36 01 37 01\r'), /Incomplete multi-frame/);
+  await assert.rejects(read('006\r0: 43 02 01 33 01 34\r1: 01 35 00 00 00 00 00\r'), /Incomplete multi-frame/);
+});
+
+test('the simulated adapter prints whole CAN frames like a real one', async () => {
+  const mock = new MockTransport();
+  await mock.open();
+  const sizes = answer => answer.split('\r').filter(Boolean).map(r => (r.includes(':') ? r.replace(/^.*: /, '').split(' ').length : r));
+  assert.deepEqual(sizes(await mock.sendRaw('0902')), ['014', 6, 7, 7]);
+  assert.deepEqual(sizes(mock.dtcResponse(0x43, manyCodes(4))), ['00A', 6, 7]);
+  assert.equal(mock.dtcResponse(0x43, ['P0420']), '43 01 04 20\r');
+  assert.equal(mock.dtcResponse(0x47, []), '47 00\r');
+  await mock.close();
 });
 
 test('rejects a multi-frame response mixed with extra adapter data', async () => {
@@ -365,4 +441,345 @@ test('a car without PID 41 still returns readiness, with the drive cycle unavail
     assert.equal(data.this_drive_cycle, null);
     assert.match(data.this_drive_cycle_error, /PID 41/);
   } finally { await client.close(); await server.close(); }
+});
+
+test('status text before an answer is not an error, on its own line or joined to the answer', async () => {
+  for (const status of [
+    'SEARCHING...\r', 'BUS INIT: OK\r', 'BUS INIT: ...OK\r', 'SEARCHING...\rBUS INIT: ...OK\r', 'SEARCHING...BUS INIT: OK\r', 'SEARCHING...', 'BUS INIT: ...OK',
+    'searching...\r', 'SEARCHING:\r', 'BUSINIT: OK\r', 'BUS INIT OK\r', 'Bus Init: ...ok\r',
+  ]) {
+    // Code lists and clearing accept no other text beside the answer, and one of them can be the first request.
+    for (const [command, prefix, answer, bytes] of [['0100', '4100', '41 00 BE 3E B8 11', [0xbe, 0x3e, 0xb8, 0x11]], ['0A', '4A', '4A 00', [0]], ['04', '44', '44', []]]) {
+      const read = response => new Elm327(adapter({ [command]: `${status}${response}\r\r` })).obd(command, prefix);
+      assert.deepEqual(await read(answer), bytes, `${command} ${JSON.stringify(status)}`);
+      await assert.rejects(read('NO DATA'), NoDataError, `${command} ${JSON.stringify(status)}`);
+    }
+  }
+});
+
+test('a failed or unfinished bus initialization stays an adapter error with its hint', async () => {
+  for (const response of ['BUS INIT: ...ERROR', 'BUS INIT: ERROR', 'SEARCHING...BUS INIT: ...ERROR', 'BUS INIT: ...', 'BUS INIT: ...\r41 00 BE 3E B8 11']) {
+    const elm = new Elm327(adapter({ '0100': `${response}\r\r` }));
+    await assert.rejects(elm.obd('0100', '4100'), error => {
+      assert.match(error.message, /^Adapter error for "0100": BUS INIT: /, response);
+      assert.match(errorHint(error.message), /ignition ON/, response);
+      return true;
+    });
+  }
+  for (const text of ['BUSINIT: ...ERROR', 'BUS INIT ERROR', 'bus init: ...error', 'BUSINIT:', 'SEARCHING: BUSINIT: ERROR']) {
+    for (const [command, prefix, answer] of [['0A', '4A', '4A 00'], ['04', '44', '44']]) {
+      await assert.rejects(new Elm327(adapter({ [command]: `${text}\r${answer}\r` })).obd(command, prefix), /^Error: (Adapter error|Ambiguous or invalid response)/, `${command} ${text}`);
+    }
+  }
+});
+
+/**
+ * An adapter on a car with one of the older (non-CAN) protocols. `modules` maps a sender address to its answer
+ * lines for each request; with headers on, a line gets three header bytes and a checksum, as on a real adapter.
+ */
+function olderCar(modules, header = '48 6B') {
+  let headers = false;
+  let found = false;
+  const sent = [];
+  return {
+    sent,
+    describe: () => 'test adapter',
+    open: async () => {},
+    close: async () => {},
+    sendRaw: async command => {
+      sent.push(command);
+      if (command === 'ATH1' || command === 'ATH0') headers = command === 'ATH1';
+      if (command === 'ATZ') return 'ELM327 v1.5\r';
+      if (command === 'ATDPN') return found ? 'A3\r' : 'A0\r';
+      if (command.startsWith('AT')) return 'OK\r';
+      const lines = Object.entries(modules).flatMap(([address, answers]) =>
+        (answers[command] ?? []).map(line => (headers ? `${header} ${address} ${line} 5A` : line).replaceAll(' ', '')));
+      const status = found ? '' : 'SEARCHING...\r';
+      found = true;
+      return `${status}${lines.length ? lines.join('\r') : 'NO DATA'}\r\r`;
+    },
+  };
+}
+
+/** Mode 09 on the older protocols: 20 bytes, four per numbered line, the 17 characters behind three zeros. */
+function numberedVinLines(vin, filler = [0, 0, 0]) {
+  const bytes = [...filler, ...Buffer.from(vin, 'ascii')].map(byte => byte.toString(16).padStart(2, '0').toUpperCase());
+  return Array.from({ length: 5 }, (_, i) => `49 02 0${i + 1} ${bytes.slice(i * 4, i * 4 + 4).join(' ')}`);
+}
+
+test('a car on an older protocol: codes, freeze frame, live data, readiness and VIN, with nothing new sent to it', async () => {
+  const car = olderCar({
+    10: {
+      '0101': ['41 01 84 07 65 04'],
+      '03': ['43 01 33 01 34 01 35', '43 01 36 00 00 00 00'],
+      '07': ['47 00 00 00 00 00 00'],
+      '020200': ['42 02 00 01 33'],
+      '020C00': ['42 0C 00 1A F8'],
+      '010C': ['41 0C 1A F8'],
+      '0902': numberedVinLines('1HGFC2F56GA000042'), // fictional test data
+    },
+  });
+  const { client, server } = await clientFor(car);
+  const read = async (name, args = {}) => {
+    const result = await client.callTool({ name, arguments: args });
+    assert.notEqual(result.isError, true, `${name}: ${result.content[0].text}`);
+    return JSON.parse(result.content[0].text);
+  };
+  try {
+    const codes = await read('read_dtcs');
+    assert.equal(codes.mil_on, true);
+    assert.deepEqual(codes.stored_dtcs, ['P0133', 'P0134', 'P0135', 'P0136']);
+    assert.deepEqual(codes.pending_dtcs, []);
+    // Four codes do not fit in one line, so the same request is repeated with headers; one line needs no second read.
+    assert.deepEqual(car.sent.slice(car.sent.indexOf('0101')), ['0101', '03', 'ATH1', '03', 'ATH0', '07']);
+    assert.equal((await read('read_permanent_dtcs')).permanent_dtcs, null, 'no answer is unknown, not an empty list');
+    assert.deepEqual((await read('read_freeze_frame')).freeze_frame, { dtc: 'P0133', conditions: { rpm: { value: 1726, unit: 'rpm' } } });
+    assert.equal((await read('read_live_data', { pids: ['rpm'] })).live_data.rpm.value, 1726);
+    assert.equal((await read('read_readiness')).readiness_monitors.evaporative_system, 'incomplete');
+    assert.equal((await read('read_vin')).vin, '1HGFC2F56GA000042');
+    const modules = await read('read_ecu_info');
+    assert.equal(modules.supported, false);
+    assert.equal(modules.protocol, 'ISO 9141-2');
+    assert.ok(!car.sent.includes('04'));
+  } finally { await client.close(); await server.close(); }
+});
+
+test('stored, pending and permanent codes in several lines are joined, with ISO 9141-2 and KWP headers', async () => {
+  const seven = mode => [`${mode} 04 20 03 01 01 71`, `${mode} 01 33 01 34 01 35`, `${mode} 01 36 00 00 00 00`];
+  const codes = ['P0420', 'P0301', 'P0171', 'P0133', 'P0134', 'P0135', 'P0136'];
+  for (const header of ['48 6B', '87 F1']) {
+    const car = olderCar({ 10: { '0101': ['41 01 87 07 65 04'], '03': seven(43), '07': seven(47), '0A': seven('4A') } }, header);
+    const { client, server } = await clientFor(car);
+    try {
+      const read = async name => JSON.parse((await client.callTool({ name, arguments: {} })).content[0].text);
+      const { stored_dtcs, pending_dtcs } = await read('read_dtcs');
+      assert.deepEqual(stored_dtcs, codes, header);
+      assert.deepEqual(pending_dtcs, codes, header);
+      assert.deepEqual((await read('read_permanent_dtcs')).permanent_dtcs, codes, header);
+    } finally { await client.close(); await server.close(); }
+    // The format byte is the same for both modules; only the third header byte tells them apart.
+    const two = new Elm327(olderCar({ 10: { '07': seven(47) }, 18: { '07': ['47 07 05 00 00 00 00'] } }, header));
+    await assert.rejects(two.obd('07', '47'), /2 control modules answered \(10, 18\)/, header);
+  }
+});
+
+test('trouble codes of two control modules are never combined', async () => {
+  for (const [engine, transmission] of [
+    [['43 01 33 00 00 00 00'], ['43 07 05 00 00 00 00']],
+    [['43 01 33 01 34 01 35'], ['43 07 05 00 00 00 00']], // without headers this looks like one module with four codes
+    [['43 00 00 00 00 00 00'], ['43 00 00 00 00 00 00']],
+  ]) {
+    const elm = new Elm327(olderCar({ 10: { '03': engine }, 18: { '03': transmission } }));
+    await assert.rejects(elm.obd('03', '43'), /^Error: Ambiguous response to "03": 2 control modules answered \(10, 18\)/);
+  }
+  // Two modules answering the status request first: an error for the whole read, not "no codes".
+  const { client, server } = await clientFor(olderCar({ 10: { '0101': ['41 01 00 07 65 00'] }, 18: { '0101': ['41 01 00 04 00 00'] } }));
+  try {
+    const result = await client.callTool({ name: 'read_dtcs', arguments: {} });
+    assert.equal(result.isError, true);
+    assert.match(result.content[0].text, /Ambiguous or invalid response/);
+  } finally { await client.close(); await server.close(); }
+});
+
+test('a second read of trouble codes that does not match the first is an error, not a shorter list', async () => {
+  const first = '43013301340135\r43013600000000\r';
+  for (const second of [
+    'NO DATA\r', '486B10430133013401355A\r', '486B10430133013401355A\r486B10430137000000005A\r', '43013301340135\r43013600000000\r',
+    // The right codes in the right place, but not three header bytes and one checksum byte: the sender may be another byte.
+    '486B1043013301340135\r486B1043013600000000\r', '486B10430133013401355A5A\r486B10430136000000005A5A\r',
+  ]) {
+    const reads = [first, second];
+    const elm = new Elm327({ ...adapter(), sendRaw: async command => (command === '03' ? reads.shift() : 'OK') });
+    await assert.rejects(elm.obd('03', '43'), /^Error: Ambiguous response to "03": a second read with headers did not match/, second);
+  }
+  // Other text between the lines: nothing is read again and nothing is joined.
+  const elm = new Elm327(adapter({ '03': `${first}BUFFER FULL\r` }));
+  await assert.rejects(elm.obd('03', '43'), /Ambiguous or invalid response/);
+});
+
+test('the numbered VIN lines of older protocols are joined only when complete, in order and from one module', async () => {
+  const lines = numberedVinLines('1HGFC2F56GA000042'); // fictional test data
+  for (const wrong of [
+    lines.slice(0, 4),
+    lines.filter((_, i) => i !== 2),
+    [0, 1, 3, 2, 4].map(i => lines[i]), // still 17 valid characters, but a false VIN
+    [0, 1, 1, 3, 4].map(i => lines[i]), // the same with one line lost and one repeated
+    [...lines, ...lines],
+    lines.flatMap(line => [line, line]),
+    numberedVinLines('1HGFC2F56GA000042', [0, 0, 1]),
+  ]) {
+    const car = olderCar({ 10: { '0902': wrong } });
+    const { client, server } = await clientFor(car);
+    try {
+      const result = await client.callTool({ name: 'read_vin', arguments: {} });
+      assert.equal(result.isError, true, wrong.join(' | '));
+      assert.doesNotMatch(result.content[0].text, /1HGFC2F56GA000042/);
+      assert.deepEqual(requests(car), ['0902'], 'only trouble codes are ever read a second time');
+    } finally { await client.close(); await server.close(); }
+  }
+});
+
+/** An adapter on a fake clock: every request to the vehicle takes 12 seconds, long enough for a protocol search. */
+function searchingAdapter(t, answer) {
+  const car = { ...adapter(), clock: 0, sent: [] };
+  t.mock.method(performance, 'now', () => car.clock);
+  car.sendRaw = async command => {
+    car.sent.push(command);
+    if (command.startsWith('AT')) return { ATZ: 'ELM327', ATDPN: 'A0', ATRV: '12.4V' }[command] ?? 'OK';
+    car.clock += 12000;
+    return answer(command);
+  };
+  return car;
+}
+
+test('when the car does not answer, reading many values causes one protocol search, and a later try searches again', async t => {
+  let ignition = false;
+  const car = searchingAdapter(t, () => (ignition ? '41 0C 1A F8\r' : 'SEARCHING...\rUNABLE TO CONNECT\r'));
+  const { client, server } = await clientFor(car);
+  const read = async (name, args = {}) => JSON.parse((await client.callTool({ name, arguments: args })).content[0].text);
+  try {
+    const live = (await read('read_live_data')).live_data;
+    assert.ok(Object.keys(live).length > 5);
+    for (const [sensor, value] of Object.entries(live)) assert.match(value.error, /UNABLE TO CONNECT/, sensor);
+    assert.deepEqual(requests(car), ['010C']);
+    car.clock += 1000;
+    const report = await read('read_diagnostic_report');
+    assert.match(report.sections.read_dtcs.data.error, /UNABLE TO CONNECT/);
+    assert.match(report.sections.read_dtcs.data.hint, /ignition ON/);
+    assert.equal(report.sections.read_readiness.is_error, true);
+    assert.deepEqual(requests(car), ['010C', '0101']);
+    ignition = true;
+    car.clock += 1000;
+    assert.equal((await read('read_live_data', { pids: ['rpm'] })).live_data.rpm.value, 1726);
+  } finally { await client.close(); await server.close(); }
+});
+
+test('after a failed search, adapter commands still work', async t => {
+  const car = searchingAdapter(t, () => 'SEARCHING...\rUNABLE TO CONNECT\r');
+  const { client, server } = await clientFor(car);
+  try {
+    await client.callTool({ name: 'read_dtcs', arguments: {} });
+    const voltage = await client.callTool({ name: 'read_battery_voltage', arguments: {} });
+    assert.equal(JSON.parse(voltage.content[0].text).voltage, 12.4);
+    const from = car.sent.length;
+    const modules = await client.callTool({ name: 'read_ecu_info', arguments: {} });
+    assert.match(modules.content[0].text, /UNABLE TO CONNECT \(not sent/);
+    assert.deepEqual(car.sent.slice(from), ['ATH1', 'ATDPN', 'ATH0']);
+  } finally { await client.close(); await server.close(); }
+});
+
+test('a first request with headers on also gets the time that a protocol search needs', async () => {
+  const limits = {};
+  const elm = new Elm327({ ...adapter(), sendRaw: async (command, limit) => {
+    limits[command] = limit;
+    return command.startsWith('AT') ? 'OK' : '486B104100BE3EB8115A';
+  } });
+  await elm.withHeaders(async send => { await send('ATDPN'); await send('0100'); await send('0900'); });
+  assert.equal(limits['0100'], 30000);
+  assert.equal(limits.ATDPN, undefined);
+  assert.equal(limits['0900'], undefined);
+});
+
+test('text beside the one valid line of a code list is an error: it may be a damaged answer or a list that was cut', async () => {
+  for (const [tool, command, response] of [
+    ['read_permanent_dtcs', '0A', '4A 00\r4A 01 04 20 <RX ERROR'],
+    ['read_permanent_dtcs', '0A', '4A 01 33 01 34 01 35\rBUFFER FULL'],
+    ['read_dtcs', '07', '47 00\r47 01 04 20 <RX ERROR'],
+    ['read_dtcs', '07', 'BUS INIT: ...OK\r47 01 33 01 34 01 35\rBUFFER FULL'],
+    ['read_dtcs', '03', '43 00\rSOME OTHER TEXT'],
+  ]) {
+    const { client, server } = await clientFor({ '0101': '41 01 00 07 65 04', '03': '43 00', '07': '47 00', [command]: `${response}\r` });
+    try {
+      const result = await client.callTool({ name: tool, arguments: {} });
+      assert.equal(result.isError, true, response);
+      assert.match(JSON.parse(result.content[0].text).error, new RegExp(`^Ambiguous or invalid response to "${command}": `), response);
+    } finally { await client.close(); await server.close(); }
+  }
+});
+
+test('for other requests a harmless remark is ignored, but a second answer that arrived damaged is not', async () => {
+  for (const [command, prefix, answer, bytes, damaged] of [
+    ['0101', '4101', '41 01 00 07 65 04', [0x00, 0x07, 0x65, 0x04], '41 01 81 04 00 00 <RX ERROR'], // would read as "no codes, light off"
+    ['020200', '420200', '42 02 00 00 00', [0x00, 0x00], '42 02 00 04 20 <RX ERROR'], // would read as "no freeze frame"
+    ['010C', '410C', '41 0C 1A F8', [0x1a, 0xf8], '410C00?0'],
+  ]) {
+    const read = response => new Elm327(adapter({ [command]: `${response}\r` })).obd(command, prefix);
+    for (const response of [answer, `ADAPTER REMARK\r${answer}`, `${answer}\rADAPTER REMARK`]) assert.deepEqual(await read(response), bytes, response);
+    for (const response of [`${answer}\r${damaged}`, `${damaged}\r${answer}`, damaged]) await assert.rejects(read(response), /^Error: Ambiguous or invalid response/, response);
+  }
+});
+
+test('clearing on a real adapter is done only when 44 is the whole answer, and the request is sent once', async () => {
+  const old = process.env.OBD2MCP_ENABLE_CLEAR;
+  process.env.OBD2MCP_ENABLE_CLEAR = '1';
+  try {
+    const uncertain = /^It is not certain whether the codes were cleared/;
+    for (const [response, hint] of [
+      ['44'],
+      ['BUS INIT: ...OK\r44'],
+      ['BUS INIT: ...ERROR', /ignition ON/], // the request did not reach the car
+      ['44\r7F 04 22 <RX ERROR', uncertain],
+      ['BUS INIT: ...OK\r44\rLV RESET', uncertain],
+      ['44\r44', uncertain],
+      ['44 00 00 00 00 00 00\r44 00 00 00 00 00 00', uncertain], // looks like a code list, but is never read a second time
+      ['44 <DATA ERROR', uncertain],
+      ['STOPPED', uncertain],
+      ['NO DATA', uncertain],
+    ]) {
+      const car = adapter({ '04': `${response}\r` });
+      const { client, server } = await clientFor(car, false, { action: 'accept', content: { approve: true } });
+      try {
+        const result = await client.callTool({ name: 'clear_dtcs', arguments: { confirm: true } });
+        const data = JSON.parse(result.content[0].text);
+        assert.equal(data.cleared === true, hint === undefined, response);
+        assert.equal(result.isError === true, hint !== undefined, response);
+        if (hint) assert.match(data.hint, hint, response);
+        if (hint === uncertain) assert.doesNotMatch(data.hint, /try again/i, response);
+        assert.deepEqual(requests(car), ['04'], response);
+      } finally { await client.close(); await server.close(); }
+    }
+  } finally {
+    if (old === undefined) delete process.env.OBD2MCP_ENABLE_CLEAR;
+    else process.env.OBD2MCP_ENABLE_CLEAR = old;
+  }
+});
+
+test('when the link is lost while codes are being cleared, that is uncertain; reading them again needs a reconnect first', async () => {
+  const old = process.env.OBD2MCP_ENABLE_CLEAR;
+  process.env.OBD2MCP_ENABLE_CLEAR = '1';
+  try {
+    for (const lost of ['Serial adapter connection closed', 'Timeout waiting for adapter response to "04" (8000 ms)']) {
+      let gone = false;
+      const car = { ...adapter(), sendRaw: async command => {
+        if (gone) throw new Error(`Adapter connection is unusable; reconnect (the reconnect tool) or restart the server: ${lost}`);
+        gone = command === '04';
+        if (gone) throw new Error(lost);
+        return command === '0101' ? '41 01 00 07 65 04' : 'OK';
+      } };
+      const { client, server } = await clientFor(car, false, { action: 'accept', content: { approve: true } });
+      try {
+        const call = async (name, args = {}) => JSON.parse((await client.callTool({ name, arguments: args })).content[0].text);
+        const cleared = await call('clear_dtcs', { confirm: true });
+        assert.equal(cleared.error, lost);
+        assert.match(cleared.hint, /^It is not certain whether the codes were cleared/);
+        assert.match((await call('read_dtcs')).hint, /ask Claude to reconnect/);
+      } finally { await client.close(); await server.close(); }
+    }
+  } finally {
+    if (old === undefined) delete process.env.OBD2MCP_ENABLE_CLEAR;
+    else process.env.OBD2MCP_ENABLE_CLEAR = old;
+  }
+});
+
+test('right after a failed search the request to clear codes is not sent', async t => {
+  let ignition = false;
+  const car = searchingAdapter(t, () => (ignition ? '44\r' : 'UNABLE TO CONNECT\r'));
+  const elm = new Elm327(car);
+  await assert.rejects(elm.obd('0101', '4101'), /UNABLE TO CONNECT$/);
+  ignition = true;
+  await assert.rejects(elm.obd('04', '44'), /UNABLE TO CONNECT \(not sent/);
+  assert.deepEqual(requests(car), ['0101']);
+  car.clock += 1000;
+  assert.deepEqual(await elm.obd('04', '44'), []);
+  assert.deepEqual(requests(car), ['0101', '04']);
 });
