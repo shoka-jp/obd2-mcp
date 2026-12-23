@@ -728,7 +728,7 @@ test('clearing on a real adapter is done only when 44 is the whole answer, and t
         assert.equal(result.isError === true, hint !== undefined, response);
         if (hint) assert.match(data.hint, hint, response);
         if (hint === uncertain) assert.doesNotMatch(data.hint, /try again/i, response);
-        assert.deepEqual(requests(car), ['04'], response);
+        assert.deepEqual(requests(car), ['0101', '04'], response); // this car has no answer to 0101, which changes nothing
       } finally { await client.close(); await server.close(); }
     }
   } finally {

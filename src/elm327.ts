@@ -286,8 +286,9 @@ export class Elm327 {
     if (!answers) throw new Error(`Ambiguous response to "${cmd}": the adapter does not name the control modules (${lines.join(" | ")})`);
     if (answers.length === 0) throw new NotSupportedError(cmd, lines.join(" | "));
     this.note(cmd, answers);
-    // On the older protocols nothing shows that a line of a list with several lines is missing, so it is read twice (see askCar).
-    if (CODE_REQUESTS.includes(cmd) && answers.some(({ module, bytes }) => module?.length === 2 && bytes.length > 6)) {
+    // On the older protocols nothing shows that a line of a list is missing, and one line can be all that is left of two.
+    // So a list with codes is read twice (see askCar).
+    if (CODE_REQUESTS.includes(cmd) && answers.some(({ module, bytes }) => module?.length === 2 && bytes.some(byte => byte > 0))) {
       const second = await this.repeat(cmd);
       if (sorted(second) !== sorted(lines)) throw changed(cmd, lines, second);
     }
@@ -308,7 +309,7 @@ export class Elm327 {
     const sizes = answerSizes(first, cmd, prefix);
     // The request to clear codes is never sent twice.
     if (sizes.length < 2 || this.nameless || cmd === "04") return asOne();
-    const older = isOlderCodeLine(first[0], prefix);
+    const older = first.some(l => isOlderCodeLine(l, prefix));
     const { second, answers, agree } = await this.headersOn(async () => {
       const second = await this.repeat(cmd);
       const answers = splitByModule(second, cmd, prefix, this.padded) ?? [];
@@ -318,10 +319,15 @@ export class Elm327 {
       const before = older ? first.map(compact) : sizes.map(String);
       const now = older ? second.map(l => compact(l).slice(6, -2)) : good.map(a => String(prefix.length / 2 + a.bytes.length));
       const list = (items: string[]) => sorted(items.filter(l => !isRefusal(l, cmd)));
+      // A CAN frame shorter than others that are filled up has probably lost data, and filler stands in its place.
+      const whole = this.padded.size === 0 || new Set(second.map(l => compact(l).length)).size === 1;
       // Headers stay on also when a part has changed, but not when these lines are not understood at all.
       this.several = good.length > 1 && before.some(item => now.includes(item));
       if (this.several) this.note(cmd, answers);
-      return { second, answers, agree: list(before) === list(now) };
+      return { second, answers, agree: whole && list(before) === list(now) };
+    }).catch(err => {
+      if (/^Adapter rejected ATH1/.test(err.message)) asOne(); // throws: there are several answers without names
+      throw err;
     });
     if (agree && this.several) return answers;
     // One module: a long list on the older protocols, or it sent the same answer twice, which is an error of its own.

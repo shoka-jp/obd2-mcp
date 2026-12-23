@@ -36,8 +36,9 @@ export function parseDtcPayload(bytes: number[], can?: boolean): string[] {
   if (bytes.length === 0) throw new Error("Incomplete DTC response: no data after the response byte");
   let data = bytes;
   if (data.length % 2 === 1) {
-    // Five bytes can also be a line of an older car that lost one. Most such lines end with the zeros that fill them up.
-    if (bytes.length === 5 && !(can ?? (bytes[3] > 0 || bytes[4] > 0))) throw new Error("Incomplete DTC response: a part of the answer is missing");
+    // On older cars an odd number always means that something is missing. When the kind of car is not known, five bytes
+    // can be such a line, too: most of them end with the zeros that fill them up.
+    if (!(can ?? (bytes.length !== 5 || bytes[3] > 0 || bytes[4] > 0))) throw new Error("Incomplete DTC response: a part of the answer is missing");
     const count = data[0];
     if (data.length - 1 < count * 2) throw new Error(`Incomplete DTC response: expected ${count} codes`);
     const rest = data.slice(1 + count * 2);

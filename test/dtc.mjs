@@ -44,6 +44,8 @@ test('a code list that lost a byte on the way is an error, never a different cod
   for (const list of [[0x01, 0x71, 0, 0, 0, 0], [0x00, 0x11, 0, 0, 0, 0], [0x02, 0x01, 0x03, 0x01, 0, 0], [0x02, 0x01, 0x07, 0x05, 0x01, 0x20]]) {
     eachWithout(list, (bytes, what) => assert.throws(() => parseDtcPayload(bytes, false), /DTC response/, what));
   }
+  // The same when the end is cut off: P0171 and P0300 looked like C3103, and P0011 like no codes at all.
+  for (const bytes of [[0x01, 0x71, 0x03], [0x00]]) assert.throws(() => parseDtcPayload(bytes, false), /Incomplete DTC response/, `${bytes}`);
   // When the adapter does not name the protocol: an error, or still the codes the car sent (a list without its count).
   for (const list of [[1, 0x04, 0x20], [1, 0x01, 0x71], [2, 0x04, 0x20, 0x04, 0x55], [0x01, 0x71, 0, 0, 0, 0], [0x02, 0x01, 0, 0, 0, 0], [0x04, 0x20, 0x01, 0x71, 0, 0]]) {
     const codes = parseDtcPayload(list);

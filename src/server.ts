@@ -1419,6 +1419,9 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
         if (session.elm !== elm) return fail("Not cleared: the adapter connection was changed while the question was open.");
       }
       try {
+        // Every module answers 0101, so afterwards it is known who has to confirm, also when no codes were read before.
+        // If this read fails, 04 is sent all the same.
+        await elm.answers("0101", "4101").catch(() => undefined);
         const answers = await elm.answers("04", "44");
         // Every module that reports codes has to confirm: a refusal or silence of one is not hidden by the others.
         const confirmed = answers.flatMap(a => (a.module === null || a.error ? [] : a.module));

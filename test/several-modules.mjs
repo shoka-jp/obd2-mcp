@@ -106,7 +106,8 @@ for (const [label, [first, second, third], can] of [
     const permanent = await call('read_permanent_dtcs');
     assert.deepEqual([permanent.permanent_dtcs, permanent.modules.map(m => m.permanent_dtcs)], [['P0420', 'P0730'], [['P0420'], ['P0730'], ...(third ? [[]] : [])]]);
     // One request more than for a car with one module: the first is repeated, and headers stay on from then on.
-    assert.deepEqual(car.sent.slice(car.sent.indexOf('0101')), ['0101', 'ATH1', '0101', '03', '07', '0A']);
+    // On the older protocols, a list with codes is read twice as well.
+    assert.deepEqual(car.sent.slice(car.sent.indexOf('0101')), ['0101', 'ATH1', '0101', ...['03', '07', '0A'].flatMap(list => (can ? [list] : [list, list]))]);
   });
 }
 
@@ -151,7 +152,7 @@ test('an answer that cannot be used is an error of its module, and the others st
   assert.match(unnamed.hint, /lost on the way/);
 });
 
-test('an older car: a list with several lines is read twice for every module, and a line that is missing once is an error', async t => {
+test('an older car: a list with codes is read twice for every module, and a line that is missing once is an error', async t => {
   const stored = ['P0420', 'P0171', 'P0301', 'P0455', 'P0128', 'P0300', 'P0113'];
   const lines = listOf('43', stored, false);
   const engine = says({ stored, can: false });
@@ -159,11 +160,18 @@ test('an older car: a list with several lines is read twice for every module, an
   const codes = await (await session(t, car))('read_dtcs');
   assert.deepEqual(codes.modules.map(m => m.stored_dtcs), [stored, ['P0730']]);
   assert.deepEqual(requests(car), ['0101', '0101', '03', '03', '07']);
+  // Another module's refusal says nothing about the list, also when it comes first.
+  const refusing = carWith({ 10: engine, 18: { '0101': '7F0111', '03': '7F0311', '07': '7F0711' } }, { reversed: () => true });
+  assert.deepEqual((await (await session(t, refusing))('read_dtcs')).stored_dtcs, stored);
   for (const lost of [1, 2]) {
     const read = await (await session(t, carWith({ 10: { ...engine, '03': n => (n === lost ? lines.slice(1) : lines), '0101': '410100076504' }, 18: says({ stored: ['P0730'], can: false }) })))('read_dtcs');
     assert.match(read.error ?? '', /^Ambiguous response to "03": a second read with headers did not match/, `read ${lost}`);
     assert.match(read.hint, /did not give the same answer twice/);
   }
+  // Of two lines, one that is left looks like a complete list of one code.
+  const four = listOf('43', stored.slice(0, 4), false);
+  const half = await (await session(t, carWith({ 10: { ...says({ stored: [], can: false }), '03': n => (n === 1 ? four.slice(1) : four), '0101': '410100076504' }, 18: says({ can: false }) })))('read_dtcs');
+  assert.match(half.error ?? '', /^Ambiguous response to "03": a second read with headers did not match/);
   // Which modules the car has is known even when the two reads differ: a silent one is then unknown, not "no codes".
   const call = await session(t, carWith({ 10: { ...engine, '0101': '410100076504', '03': n => (n === 1 ? lines.slice(1) : lines) }, 18: { ...says({ stored: ['P0730'], can: false }), '0101': undefined, '07': undefined } }));
   assert.match((await call('read_dtcs')).error, /did not match/);
@@ -281,19 +289,40 @@ test('when it is not clear which module is the engine, single values are not cho
   }
 });
 
-test('an adapter that accepts ATH1 but shows no headers: an error as before, and not every request is sent twice', async t => {
-  const car = carWith({ '7E8': { ...says({ stored: ['P0420'] }), ...ENGINE }, '7E9': { ...says({}), ...GEARBOX } }, { ignoresHeaders: true });
-  const call = await session(t, car);
-  for (let i = 0; i < 2; i++) {
-    const codes = await call('read_dtcs');
-    assert.match(codes.error, /^Ambiguous or invalid response to "0101": 410181076504 \| 410100076504$/);
-    assert.match(codes.hint, /More than one control module.*does not show which line is whose/);
+test('the first read with headers: a frame that lost characters is an error, not another value or "no codes"', async t => {
+  for (const [tool, args, command, module, damaged, values] of [
+    ['read_permanent_dtcs', {}, '0A', '7E9', '7E9044A0107AA', result => result.permanent_dtcs], // P0730 would become P07AA
+    ['read_permanent_dtcs', {}, '0A', '7E8', '7E8044A010000', result => result.permanent_dtcs], // P0420 would become an empty list
+    ['read_live_data', { pids: ['rpm'] }, '010C', '7E8', '7E804410C0BAA', result => result.live_data?.rpm.value], // 750 rpm would become 746.5
+  ]) {
+    const modules = { '7E8': { ...ENGINE, ...says({ permanent: ['P0420'] }) }, '7E9': { ...ENGINE, ...says({ permanent: ['P0730'] }) } };
+    const whole = modules[module][command];
+    modules[module][command] = read => (read === 2 ? { raw: [damaged] } : whole);
+    const call = await session(t, carWith(modules));
+    const first = await call(tool, args);
+    assert.equal(values(first), undefined, damaged);
+    assert.match(first.error ?? first.live_data.rpm.error, /a second read with headers did not match/, damaged);
+    assert.deepEqual(values(await call(tool, args)), command === '0A' ? ['P0420', 'P0730'] : 750);
   }
-  const live = (await call('read_live_data', { pids: ['rpm', 'coolant_temp'] })).live_data;
-  assert.equal(live.rpm.value, 750);
-  assert.match(live.coolant_temp.error, /^Ambiguous or invalid response to "0105"/);
-  assert.deepEqual(requests(car), ['0101', '0101', '0101', '010C', '0105']);
-  assert.equal(car.sent.at(-1), '0105', 'headers were turned off again');
+});
+
+test('an adapter that shows no headers, or does not know ATH1: an error as before, and not every request is sent twice', async t => {
+  for (const [answer, expected] of [['OK\r', ['0101', '0101', '0101', '010C', '0105']], ['?\r', ['0101', '0101', '010C', '0105']]]) {
+    const car = carWith({ '7E8': { ...says({ stored: ['P0420'] }), ...ENGINE }, '7E9': { ...says({}), ...GEARBOX } }, { ignoresHeaders: true });
+    const send = car.sendRaw;
+    car.sendRaw = async command => { const usual = await send(command); return command === 'ATH1' ? answer : usual; };
+    const call = await session(t, car);
+    for (let i = 0; i < 2; i++) {
+      const codes = await call('read_dtcs');
+      assert.match(codes.error, /^Ambiguous or invalid response to "0101": 410181076504 \| 410100076504$/);
+      assert.match(codes.hint, /More than one control module.*does not show which line is whose/);
+    }
+    const live = (await call('read_live_data', { pids: ['rpm', 'coolant_temp'] })).live_data;
+    assert.equal(live.rpm.value, 750);
+    assert.match(live.coolant_temp.error, /^Ambiguous or invalid response to "0105"/);
+    assert.deepEqual(requests(car), expected);
+    assert.deepEqual([...new Set(car.sent.slice(car.sent.indexOf('ATH1')).filter(command => /^ATH/.test(command)))], answer === '?\r' ? ['ATH1'] : ['ATH1', 'ATH0'], 'headers are turned off again');
+  }
 });
 
 test('after the adapter has restarted, headers are turned on again', async t => {
@@ -321,18 +350,26 @@ test('codes are cleared only when every module confirms it, and the request is n
   const old = process.env.OBD2MCP_ENABLE_CLEAR;
   process.env.OBD2MCP_ENABLE_CLEAR = '1';
   t.after(() => { if (old === undefined) delete process.env.OBD2MCP_ENABLE_CLEAR; else process.env.OBD2MCP_ENABLE_CLEAR = old; });
-  for (const [answer, error, before] of [
+  const silent = /^Not every control module confirmed "04": no answer from 7E9; confirmed by 7E8$/;
+  // Which modules there are is asked right before (0101), so it does not matter what was read until then.
+  for (const [answer, error, before = call => call('read_dtcs')] of [
     ['44', null],
-    [undefined, /^Not every control module confirmed "04": no answer from 7E9; confirmed by 7E8$/],
+    [undefined, silent],
     ['7F0422', /^Not every control module confirmed "04": Unexpected answer from 7E9: 7F0422; confirmed by 7E8$/],
     ['7F0411', /Unexpected answer from 7E9: 7F0411/],
-    ['44', /^Ambiguous response to "04": the adapter does not name the control modules/, car => { car.headers = false; }],
-    ['44', /^Ambiguous or invalid response to "04": 44 \| 44$/, null], // nothing was read before, so nobody knows which modules there are
+    ['44', null, () => {}],
+    [undefined, silent, () => {}],
+    [undefined, silent, call => call('read_live_data', { pids: ['rpm'] })],
+    ['44', null, async (call, car) => { await call('read_dtcs'); car.headers = false; }], // the adapter has restarted
+    ['44', /^Ambiguous response to "04": the adapter does not name the control modules/, (call, car) => { // it restarts right before 04
+      const send = car.sendRaw;
+      car.sendRaw = command => { if (command === '04') car.headers = false; return send(command); };
+    }],
+    ['44', /^Ambiguous or invalid response to "04": 44 \| 44$/, (call, car) => { car.modules['7E8']['0101'] = car.modules['7E9']['0101'] = undefined; }],
   ]) {
-    const car = carWith({ '7E8': { ...says({ stored: ['P0420'] }), '04': '44' }, '7E9': { ...says({ stored: ['P0730'] }), '04': answer } });
+    const car = carWith({ '7E8': { ...says({ stored: ['P0420'] }), '010C': ENGINE['010C'], '04': '44' }, '7E9': { ...says({ stored: ['P0730'] }), '010C': ENGINE['010C'], '04': answer } });
     const call = await session(t, car, true);
-    if (before !== null) await call('read_dtcs');
-    before?.(car);
+    await before(call, car);
     const cleared = await call('clear_dtcs', { confirm: true });
     assert.equal(cleared.cleared, error ? undefined : true, cleared.error);
     if (error) {
