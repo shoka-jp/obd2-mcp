@@ -783,3 +783,31 @@ test('right after a failed search the request to clear codes is not sent', async
   assert.deepEqual(await elm.obd('04', '44'), []);
   assert.deepEqual(requests(car), ['0101', '04']);
 });
+
+test('a car that refuses a request as not supported does not lose what it did answer', async t => {
+  // KWP2000 cars refuse with 7F, the mode and a reason, where CAN cars stay silent.
+  const refused = { '07': '7F 07 11', '0A': '7F 0A 11', '020B00': '7F 02 12', '0110': '7F 01 12' };
+  const { client, server } = await clientFor({
+    '0101': '41 01 82 07 65 04', '03': '43 04 20 01 71 00 00', '020200': '42 02 00 04 20', '020500': '42 05 00 7B', '010C': '41 0C 0B B8', ...refused,
+    ...Object.fromEntries(['04', '06', '07', '0C', '0D'].map(pid => [`02${pid}00`, 'NO DATA'])),
+  });
+  t.after(async () => { await client.close(); await server.close(); });
+  const call = async (name, args = {}) => JSON.parse((await client.callTool({ name, arguments: args })).content[0].text);
+  const codes = await call('read_dtcs');
+  assert.deepEqual([codes.stored_dtcs, codes.pending_dtcs], [['P0420', 'P0171'], null]);
+  assert.match((await call('read_permanent_dtcs')).note, /reported Mode 0A \(permanent codes\) as unsupported/);
+  assert.deepEqual((await call('read_freeze_frame')).freeze_frame, { dtc: 'P0420', conditions: { coolant_temp: { value: 83, unit: 'degC' } } });
+  const live = (await call('read_live_data', { pids: ['rpm', 'maf'] })).live_data;
+  assert.equal(live.rpm.value, 750);
+  assert.match(live.maf.error, /^No data/);
+});
+
+test('one module refusing a request does not hide the answer of another; other refusals stay errors', async () => {
+  const beside = new Elm327(adapter({ '0101': '41 01 82 07 65 04\r7F 01 11', '03': '7F 03 12\r43 04 20 01 71 00 00' }));
+  assert.deepEqual(await beside.obd('0101', '4101'), [0x82, 0x07, 0x65, 0x04]);
+  assert.deepEqual(parseDtcPayload(await beside.obd('03', '43')), ['P0420', 'P0171']);
+  // 21 (busy), 22 (conditions not correct) and 78 (answer follows) do not mean "not supported".
+  for (const code of ['21', '22', '78']) await assert.rejects(new Elm327(adapter({ '07': `7F 07 ${code}` })).obd('07', '47'), /Unexpected response to "07"/);
+  await assert.rejects(new Elm327(adapter({ '04': '7F 04 11' })).obd('04', '44'), /Unexpected response to "04"/);
+  await assert.rejects(new Elm327(adapter({ '04': '44\r7F 04 11' })).obd('04', '44'), /Ambiguous/);
+});

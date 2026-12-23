@@ -1,6 +1,6 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
-import { Elm327, NoDataError } from "./elm327.js";
+import { Elm327, NoDataError, NotSupportedError } from "./elm327.js";
 import { parseDtcPayload, decodeDtcPair } from "./dtc.js";
 import { codeInfo } from "./dtc-info.js";
 import { PIDS, PID_BY_NAME, DEFAULT_PIDS, FREEZE_PIDS, oxygenLayoutError, resolvePidName, unknownPidMessage } from "./pids.js";
@@ -465,10 +465,10 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
       try {
         permanent = parseDtcPayload(await session.elm.obd("0A", "4A"));
       } catch (e) {
-        if (e instanceof NoDataError) {
-          note = "No answer to Mode 0A: the vehicle may not support permanent codes (common before about 2010), or the ignition is off. This is not a confirmed empty list.";
-        } else if (e instanceof Error && /Unexpected response to "0A": 7F\s?0A/i.test(e.message)) {
+        if (e instanceof NotSupportedError || (e instanceof Error && /Unexpected response to "0A": 7F\s?0A/i.test(e.message))) {
           note = "The vehicle reported Mode 0A (permanent codes) as unsupported. This is not a confirmed empty list.";
+        } else if (e instanceof NoDataError) {
+          note = "No answer to Mode 0A: the vehicle may not support permanent codes (common before about 2010), or the ignition is off. This is not a confirmed empty list.";
         } else {
           throw e;
         }

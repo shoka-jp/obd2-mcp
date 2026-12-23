@@ -6,6 +6,17 @@ export class NoDataError extends Error {
   }
 }
 
+/**
+ * The vehicle refused the request as not supported: 7F, the mode, then 11, 12 or 31. Older cars (KWP2000) answer
+ * this way where others stay silent, so callers can treat it like no data.
+ */
+export class NotSupportedError extends NoDataError {
+  constructor(cmd: string, answer: string) {
+    super(cmd);
+    this.message = `The vehicle answered that it does not support "${cmd}" (${answer})`;
+  }
+}
+
 const FATAL_PATTERNS = ["UNABLE TO CONNECT", "CAN ERROR", "BUS INIT", "BUS ERROR", "BUS BUSY", "FB ERROR", "STOPPED", "DATA ERROR"];
 
 /**
@@ -195,7 +206,11 @@ export class Elm327 {
 
   private async obdUnlocked(cmd: string, expectPrefix: string): Promise<number[]> {
     await this.ensureInit();
-    const lines = await this.lines(cmd);
+    const answer = await this.lines(cmd);
+    // Beside another module's answer, a refusal says nothing about that answer. Clearing codes (04) keeps every line.
+    const refusal = new RegExp(`^7F${cmd.slice(0, 2)}(?:11|12|31)$`);
+    const lines = cmd === "04" ? answer : answer.filter(l => !refusal.test(compact(l)));
+    if (answer.length > 0 && lines.length === 0) throw new NotSupportedError(cmd, answer.join(" | "));
     // Reassemble hex. In multi-frame (ISO-TP) responses the adapter prints a
     // bare length line ("014") followed by "0: …", "1: …" frame lines — drop
     // the length line, strip the frame indices, and concatenate the rest.
