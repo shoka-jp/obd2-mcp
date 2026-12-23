@@ -2,6 +2,10 @@
 export const CONNECT_FIRST =
   "Before the first reading, call connection_status. If it shows simulated: true and the user means a real car, say in one sentence that the simulated car is in use, offer to connect first (find_adapter, then use_adapter), and read the simulated car only if the user wants to practise.";
 
+/** Has to be said before the user joins the adapter's network: afterwards Claude may be out of reach. */
+export const WIFI_FIRST =
+  "The network of a WiFi adapter usually has no internet, and Claude cannot answer without it. Before the user joins that network, say that a second internet connection is needed at the same time, for example a phone connected by USB cable (this has not been tested).";
+
 /**
  * Server-level guidance sent to MCP clients at initialization. Clients that
  * support it (for example Claude) use it to decide how to call the tools.
@@ -10,7 +14,7 @@ export const CONNECT_FIRST =
 export const SERVER_INSTRUCTIONS = `obd2-mcp reads OBD-II data from a vehicle through an ELM327-compatible adapter, or from a simulated vehicle.
 
 - By default the server starts with a simulated car. Results with "simulated": true come from it, not from the user's car; say so whenever you use them. ${CONNECT_FIRST}
-- To connect a real adapter, do not ask the user for a port name. For a USB or Bluetooth adapter, call find_adapter; if it finds one, ask the user and then call use_adapter with its connection value. For a WiFi adapter, ask the user to join the adapter's WiFi network, then call find_adapter with include_wifi true. use_adapter lasts until the server restarts; to keep it, the user sets Adapter connection in the Claude Desktop extension settings (or OBD2MCP_CONNECTION). list_serial_ports shows all ports if find_adapter finds nothing.
+- To connect a real adapter, do not ask the user for a port name: call find_adapter, and if it finds one, ask the user and then call use_adapter with its connection value. USB or classic Bluetooth is the better choice. ${WIFI_FIRST} Once they have joined it, call find_adapter with include_wifi true. use_adapter lasts until the server restarts; to keep it, the user sets Adapter connection in the Claude Desktop extension settings (or OBD2MCP_CONNECTION). list_serial_ports shows all ports if find_adapter finds nothing.
 - For a general check, call read_diagnostic_report. Before choosing live sensors, call read_supported_pids and pass only supported names. To see how values change, for example coolant temperature while the engine warms up or idle rpm stability, use watch_live_data (parked only, up to 30 seconds).
 - read_permanent_dtcs (also part of read_diagnostic_report) lists codes that survive a scan-tool clear and a battery disconnect until the car confirms the repair by itself during normal driving. If read_dtcs shows no codes while permanent codes remain, several readiness monitors are incomplete, or the live values warmups_since_clear and distance_since_clear are small, codes may have been cleared recently (by a scan tool, a battery disconnect or a repair): present that as a question to ask (for example, a used-car seller), not as proof. After a repair, a remaining permanent code means the fix is not yet confirmed, not that the repair failed. A null list means unsupported or no answer.
 - Many users are not technical. When a result has a hint, explain it in plain words and give one next step at a time (for example, turn the ignition on), instead of repeating the raw error.

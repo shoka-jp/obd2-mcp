@@ -204,11 +204,13 @@ test('WiFi addresses are tried only when asked, with ATZ only', async t => {
 
 test('find_adapter passes include_wifi and suggests the WiFi step', async t => {
   const seen = [];
-  const { call } = await session(t, { findAdapters: async options => { seen.push(options); return { found: [], checked: [], skipped: [] }; } });
+  const { client, call } = await session(t, { findAdapters: async options => { seen.push(options); return { found: [], checked: [], skipped: [] }; } });
   await call('find_adapter');
   const { data } = await call('find_adapter', { include_wifi: true });
   assert.deepEqual(seen, [{ wifi: false }, { wifi: true }]);
-  assert.match(data.next_step, /call find_adapter with include_wifi true/);
+  assert.match(data.next_step, /Before the user joins that network, say that a second internet connection is needed.*call find_adapter with include_wifi true/);
+  const { description } = (await client.listTools()).tools.find(tool => tool.name === 'find_adapter');
+  assert.match(description, /say that a second internet connection is needed.*Once they have joined it, call this with include_wifi true/);
 });
 
 test('find_adapter passes include_ble and explains unrecognized devices', async t => {

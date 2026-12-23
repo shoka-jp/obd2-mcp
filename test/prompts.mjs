@@ -53,7 +53,7 @@ test('the server instructions begin with the connection, so that it survives whe
   await withClient(async client => {
     const start = client.getInstructions().slice(0, 1700);
     assert.match(start, /By default the server starts with a simulated car\..*say so whenever you use them\. Before the first reading, call connection_status\..*offer to connect first/);
-    assert.match(start, /To connect a real adapter, do not ask the user for a port name/);
+    assert.match(start, /USB or classic Bluetooth is the better choice\..*Before the user joins that network, say that a second internet connection is needed.*call find_adapter with include_wifi true/);
   });
 });
 
@@ -107,6 +107,7 @@ test('workshop_handover excludes identifying data and connect_adapter finds the 
     assert.ok(connect.indexOf('use_adapter') < connect.indexOf('read_supported_pids'), 'switch before reading');
     assert.match(connect, /do not ask for a port name/);
     assert.match(connect, /OBD2MCP_CONNECTION/);
+    assert.match(connect, /For a WiFi adapter, first see whether the user also has a USB or classic Bluetooth one.*usually has no internet.*Before the user joins that network, say that a second internet connection is needed.*Once they have joined it.*include_wifi true/);
   });
 });
 
