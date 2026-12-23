@@ -115,6 +115,7 @@ In short, for the `read_diagnostic_report` entries that follow: with the default
 - More adapters can be used, above all older and low-cost ones:
   - An adapter that does not know `ATE0`, `ATL0` or `ATS0` is no longer refused (`Adapter rejected ATS0: ?`). These commands turn off the echo, line feeds and spaces, and answers are understood either way; `ATS0`, for example, came with ELM327 v1.3. `ATH0` (headers off) and `ATSP0` (automatic protocol) are still needed, because the readings depend on them. An adapter that prints the echo of `ATE0` and `OK` on one line is accepted as well.
   - NUL bytes in what the adapter sends are left out, on every kind of connection. According to the ELM327 data sheet, the chip can insert them for no reason; before, one of them made a reading or the whole start an error. Within a list, such as trouble codes or monitor tests, such a byte can also stand for lost characters, so there it remains an error: read again.
+  - `find_adapter` no longer says that no adapter answered when one answers under a name it does not know, such as `OBDII v1.5`. Such an adapter has the new status `elm327_like`, and the next step is to ask the user and then to try `use_adapter`. It is told from other devices by the form of its answer; as before, nothing but `ATZ` is sent to any of them. `obd2-mcp --check` names it as well.
 
   Nothing new is sent to the car. Checked with simulated adapters only, not with a real one.
 

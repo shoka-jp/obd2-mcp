@@ -178,6 +178,38 @@ test('findAdapters identifies an ELM327, retries USB ports at other speeds, and 
   assert.deepEqual([...closed].sort(), [...opened].sort(), 'every opened port is closed');
 });
 
+test('find_adapter tells an adapter under another name from other devices by the form of its answer, and sends only ATZ', async () => {
+  const sent = [];
+  const check = async (reply, silentAt) => {
+    const open = (_, baud) => ({
+      describe: () => 'test', open: async () => {}, close: async () => {},
+      sendRaw: async command => { sent.push(command); if (baud === silentAt) throw new Error('Timeout waiting for adapter response to "ATZ" (10 ms)'); return reply; },
+    });
+    const { found, checked: [result] } = await findAdapters({ list: async () => [port('COM5', { usb_serial_chip: 'CH340/CH341' })], open, timeoutMs: 10 });
+    assert.deepEqual(found, []);
+    return [result.status, result.adapter, result.baud];
+  };
+  assert.deepEqual(await check('ATZ\r\r\rOBDII v1.5\r\r'), ['elm327_like', 'OBDII v1.5', 38400]);
+  assert.deepEqual(await check('\r\rCarista \r\r', 38400), ['elm327_like', 'Carista', 115200], 'without echo, and at another speed');
+  assert.deepEqual(await check('ATZ\r\r\n\r\nLM327 v1.5\r\n\r\n'), ['elm327_like', 'LM327 v1.5', 38400], 'with line feeds');
+  for (const other of [
+    'ATZ\r\r\rOK\r\r', 'ATZ\r\r\r?\r\r', 'ATZ\r\r', // no name
+    'ATZ\r\nOK\r\n', // a modem
+    'RPV00002+3780657-1220273015126;ID=1234;*7F<\r\n', // a GPS receiver whose messages begin with >
+    'ATZ\r\nUnknown command\r\n\r\n', "ATZ\r\nstdin:1: unexpected symbol near '<eof>'\r\n", '\r\n\r\n1) Start\r\n2) Stop\r\n\r\n', '\r\n\r\nready\r\n', '\r\n\r\nready\r\n\r\nSwitch', // consoles
+  ]) assert.deepEqual(await check(other), ['not_elm327', undefined, undefined], other);
+  assert.deepEqual([...new Set(sent)], ['ATZ']);
+});
+
+test('an adapter under another name is not called found; the user is asked before use_adapter tries it', async t => {
+  const like = { connection: 'serial:COM5', description: null, reason: 'test', status: 'elm327_like', adapter: 'OBDII v1.5', baud: 115200 };
+  let found = [];
+  const { call } = await session(t, { findAdapters: async () => ({ found, checked: [like, ...found], skipped: [] }) });
+  assert.match((await call('find_adapter')).data.next_step, /^serial:COM5 answers like an ELM327 adapter, but under a name that is not known \(adapter in checked\)\. Ask the user whether it is theirs; if so, call use_adapter with connection serial:COM5 and baud 115200\. Otherwise no adapter answered\. Check that/);
+  found = [{ ...like, connection: 'serial:COM7', status: 'elm327_found', adapter: 'ELM327 v1.5', baud: 38400 }];
+  assert.equal((await call('find_adapter')).data.next_step, 'Found 1 adapter(s). Ask the user, then call use_adapter with connection serial:COM7.');
+});
+
 test('use_adapter only accepts serial port names and local-network WiFi addresses', async t => {
   const { call } = await session(t);
   for (const [connection, pattern] of [

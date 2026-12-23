@@ -1,6 +1,6 @@
 import { BLE_IN_USE, BleTransport, scanBleDevices, type BleDeviceSummary } from "./ble.js";
 import { listSerialPorts, type SerialPortSummary } from "./ports.js";
-import { SerialTransport, TcpTransport } from "./transport.js";
+import { isName, SerialTransport, TcpTransport } from "./transport.js";
 import type { Transport } from "./transport.js";
 
 /**
@@ -12,8 +12,11 @@ import type { Transport } from "./transport.js";
  * usual WiFi addresses, and nearby Bluetooth LE devices named like an adapter.
  */
 
-/** in_use: the adapter this session is already connected to; it is reported but not contacted. */
-export type ProbeStatus = "elm327_found" | "in_use" | "no_answer" | "not_elm327" | "error";
+/**
+ * elm327_like: it answers in the form of an ELM327, but under a name that is not known; use_adapter shows whether it is one.
+ * in_use: the adapter this session is already connected to; it is reported but not contacted.
+ */
+export type ProbeStatus = "elm327_found" | "elm327_like" | "in_use" | "no_answer" | "not_elm327" | "error";
 
 export interface ProbeResult {
   connection: string;
@@ -77,6 +80,11 @@ const BLE_LAST_START_MS = 33000;
 export const NOT_CHECKED = "(not checked, the search took too long)";
 
 const IDENTITY = /ELM\s?327[^\r\n>]*|OBDLink[^\r\n>]*|STN\d{4}[^\r\n>]*|v-?Link[^\r\n>]*/i;
+/**
+ * A copy can have any name, but it answers ATZ in the same form: the echo, if that is on, an empty line, the name, another
+ * empty line and ">" right behind it. A console has a prompt as well, but does not print one line between empty ones.
+ */
+const OTHER_NAME = /^(?:ATZ)?(?:\r\n|\r(?!\n)|\n){2,}([ -~]{2,40})(?:\r\n|\r(?!\n)|\n){2,}$/;
 const NOT_AN_ADAPTER = /incoming|debug-console|wlan-debug|modem|^\/dev\/ttyS\d+$/i;
 const BLUETOOTH = /bluetooth|rfcomm|obd|elm|v-?link|vgate|icar|spp/i;
 /** USB adapters are usually set to 38400 baud; some low-cost ones use 115200 or 9600. */
@@ -131,7 +139,10 @@ async function probe(name: string, transport: Transport, timeoutMs: number, open
     await withTimeout(transport.open(), openTimeoutMs, `Opening ${name} took too long`);
     const reply = await transport.sendRaw("ATZ", timeoutMs);
     const identity = IDENTITY.exec(reply)?.[0].trim();
-    return identity ? { status: "elm327_found" as const, adapter: identity } : { status: "not_elm327" as const, detail: reply.trim().slice(0, 80) };
+    if (identity) return { status: "elm327_found" as const, adapter: identity };
+    const other = OTHER_NAME.exec(reply)?.[1].trim();
+    if (other && isName(other)) return { status: "elm327_like" as const, adapter: other };
+    return { status: "not_elm327" as const, detail: reply.trim().slice(0, 80) };
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     if (message === BLE_IN_USE) return { status: "in_use" as const }; // the session began to connect to it during the search
@@ -170,7 +181,7 @@ export async function findAdapters(deps: DiscoverDeps = {}): Promise<FindAdapter
     let result: ProbeResult = { connection: port.connection, description: port.description, reason, status: "no_answer" };
     for (const rate of bauds) {
       const outcome = await probe(port.path, open(port.path, rate), timeoutMs);
-      result = { connection: port.connection, description: port.description, reason, ...outcome, ...(outcome.status === "elm327_found" ? { baud: rate } : {}) };
+      result = { connection: port.connection, description: port.description, reason, ...outcome, ...("adapter" in outcome ? { baud: rate } : {}) };
       // Only a silent port is worth retrying at another speed.
       if (outcome.status !== "no_answer") break;
     }

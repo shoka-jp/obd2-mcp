@@ -455,6 +455,13 @@ test('find_adapter looks for BLE adapters only when asked, and contacts only lik
   assert.equal(adapter.state, 'disconnected');
 });
 
+test('a BLE adapter under another name is reported like one on a serial port', async t => {
+  const adapter = device({ name: 'OBDII', answer: () => '\r\rOBDII v1.5\r\r>' });
+  const { found, checked } = await search(central([adapter]));
+  assert.deepEqual([found, checked.map(c => [c.connection, c.status, c.adapter])], [[], [[`ble:${ID}`, 'elm327_like', 'OBDII v1.5']]]);
+  assert.deepEqual(adapter.writer.writes.map(w => w.text), ['ATZ\r']);
+});
+
 test('an adapter that loses the first ATZ of every connection is found and can be used', async t => {
   const pass = clock(t);
   let count = 0;
