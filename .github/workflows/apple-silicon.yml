@@ -1,12 +1,13 @@
 name: Apple silicon Mac
 
-# The tests of the "desktop" job in ci.yml on Apple silicon, which most Macs in
-# use have. Pull requests run them on an Intel Mac instead: from Tuesday to
+# The tests of the "desktop" job in ci.yml on Apple silicon, which all new Macs
+# have. Pull requests run them on an Intel Mac instead: from Tuesday to
 # Thursday, GitHub often has no Apple silicon Mac to give (24 runs of ci.yml
-# failed for that from 2026-11-27 to 12-23, none of the 195 from Friday to
-# Monday). So this runs on Sundays, for new dependencies, and by hand before a
-# release. "Cancelled" after 15 minutes means that there was no machine: start
-# it again later. Merging does not wait for it.
+# failed for that from 2026-11-27 to 12-23, UTC, none of the 195 from Friday to
+# Monday). So this runs on Sundays, for new dependencies, for each release (its
+# version stands in package-lock.json too), and by hand. Without a machine, the
+# job is "cancelled" after 15 minutes in the queue and the run counts as failed:
+# start it again later. Merging does not wait for it.
 
 on:
   schedule:
@@ -38,7 +39,12 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci --ignore-scripts --no-audit --no-fund
+      # With a limit of its own, a test that hangs fails. At the limit of the job
+      # it would be "cancelled", as if there had been no machine.
       - run: npm test
+        timeout-minutes: 5
       - run: npm run test:package
+        timeout-minutes: 5
       - name: Load serialport and list ports
         run: node dist/index.js --list-ports
+        timeout-minutes: 2
