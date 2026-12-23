@@ -11,6 +11,10 @@ type Block = {
 
 const hex = (value: number) => value.toString(16).toUpperCase().padStart(2, "0");
 
+/** The request (0100, 0120 ...) whose answer says whether a car has this PID: 32 PIDs per answer, one bit each. */
+export const supportRequest = (pid: number) => `01${hex((pid - 1) & 0xe0)}`;
+export const advertises = (bitmap: number[], pid: number) => (bitmap[((pid - 1) & 0x1f) >> 3] & (0x80 >> ((pid - 1) & 0x07))) !== 0;
+
 /** The support ranges (0100, 0120, …) up to the highest PID this server reads. */
 const BASES = Array.from({ length: Math.floor(Math.max(...PIDS.map(p => parseInt(p.pid, 16) - 1)) / 32) + 1 }, (_, i) => i * 32);
 export const PID_RANGE = `01-${hex(BASES.at(-1)! + 32)}`;
@@ -34,11 +38,11 @@ export async function discoverSupportedPids(elm: Pick<Elm327, "answers" | "engin
       module = answer.module;
       if (bytes.length !== 4) throw new Error(`Invalid support bitmap for ${request}: expected 4 bytes, received ${bytes.length}`);
       const supported: string[] = [];
-      // A7 represents base + 1; D0 represents base + 32 (the next support query).
-      for (let bit = 0; bit < 32; bit++) {
-        const present = (bytes[Math.floor(bit / 8)] & (0x80 >> (bit % 8))) !== 0;
-        support.set(base + bit + 1, present ? "supported" : "not_advertised");
-        if (present) supported.push(hex(base + bit + 1));
+      // The last one (base + 32) is the next support query.
+      for (let pid = base + 1; pid <= base + 32; pid++) {
+        const present = advertises(bytes, pid);
+        support.set(pid, present ? "supported" : "not_advertised");
+        if (present) supported.push(hex(pid));
       }
       blocks.push({ request, supported_pids: supported });
       advertised = support.get(base + 32) === "supported";

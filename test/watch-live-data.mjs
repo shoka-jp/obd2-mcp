@@ -8,7 +8,7 @@ import { buildServer } from '../dist/server.js';
 
 // A fake clock: sleep advances time instantly, so the tests do not wait. The first request to the
 // vehicle can take `search` ms, as when the adapter has to find it, and every later one `read` ms.
-async function session(t, { scenario = 'catalyst', failAfter, search = 0, read = 0 } = {}) {
+async function session(t, { scenario = 'catalyst', failAfter, search = 0, read = 0, answers = {} } = {}) {
   const mock = new MockTransport(scenario);
   const commands = [];
   let clock = 1_000_000;
@@ -23,7 +23,7 @@ async function session(t, { scenario = 'catalyst', failAfter, search = 0, read =
         clock += found ? read : search;
         found = true;
       }
-      return mock.sendRaw(command);
+      return answers[command] ?? mock.sendRaw(command);
     },
   };
   const server = buildServer(new Elm327(transport), true, {
@@ -196,4 +196,17 @@ test('a sensor that two control modules answer costs only its own values, and th
   assert.deepEqual([data.summary.rpm.readings, data.summary.coolant_temp.readings, data.summary.coolant_temp.failed], [6, 0, 6]);
   assert.match(data.summary.coolant_temp.error, /^Ambiguous or invalid response to "0105"/);
   assert.match(data.hint, /More than one control module/);
+});
+
+test('the scale that a car states for itself is asked for once; when it cannot be read, only that sensor has no values', async t => {
+  const answers = { '0140': '41 40 7E D1 0C 01', '0110': '41 10 10 00', '0150': '41 50 64 00 00 00' }; // air flow up to 1000 g/s
+  const { call, commands } = await session(t, { answers });
+  const { data } = await call({ pids: ['maf', 'rpm'], seconds: 6, interval_seconds: 2 });
+  assert.deepEqual([data.summary.maf.min, data.summary.maf.max, data.summary.maf.readings], [62.5, 62.5, 4]);
+  assert.deepEqual(['0140', '0150'].map(command => commands.filter(c => c === command).length), [1, 1]);
+  answers['0150'] = 'NO DATA\r';
+  const other = await session(t, { answers });
+  const { data: partly } = await other.call({ pids: ['maf', 'rpm'], seconds: 6, interval_seconds: 2 });
+  assert.deepEqual([partly.summary.maf.readings, partly.summary.maf.failed, partly.summary.rpm.readings, partly.stopped_early], [0, 4, 4, undefined]);
+  assert.match(partly.summary.maf.error, /^Read, but not shown.*PID 50/);
 });

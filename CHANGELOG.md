@@ -11,6 +11,13 @@
 
   All of this was checked with simulated cars and adapters only, not with real ones.
 
+- Intake pressure, air flow and lambda of cars that state their own scale for them (PID 4F and 50). The raw numbers of such a car mean something else, but were read with the usual scale: a turbocharged engine could show 100 kPa instead of 137, or lambda 0.5 instead of 1.0. The car's scale is now used in live data, `watch_live_data`, the freeze frame and the report (PIDs 0B, 10, 24, 26, 28, 34, 36, 38 and 44).
+  - If the car lists the scale but it cannot be read, the value is left out and the reason given, because the number could be wrong by a factor.
+  - A car that is asked for one of these values gets one more read-only request (`0140`), which shows whether it has such a scale, and only then the one for the scale. Both are sent once, and again after a pause of 10 seconds, because a USB adapter can go from car to car without a new connection.
+  - Reports of such a car that were saved before still hold the old numbers.
+
+  This follows SAE J1979 as remembered, not checked against its text. Tested with simulated cars only.
+
 ## [0.10.0] - 2026-12-23
 
 Reads cars that v0.9.0 could not. On cars with CAN (most cars since about 2008), v0.9.0 usually showed an error instead of the trouble codes when there were three or more, and it could fail to connect to older cars with a K-line connection (many Japanese cars from before about 2008), or connect without showing their codes. On cars on which several control modules answer, for example the engine and an automatic transmission, it showed an error; now the codes of all of them are read. The first connection fails less often, more adapters can be used, and Claude is now told to say first when it is reading the simulated car and not yours. New: the diagnostic report reads a few related sensors when certain codes are present; 63 live sensors instead of 38; the region, the maker and the possible model years that the VIN itself gives; the fuel type and the fitted oxygen sensors that the car reports; next steps that fit the error; and, as an experiment, adapters with Bluetooth LE only. Checked with simulated cars and adapters only, not with real ones.

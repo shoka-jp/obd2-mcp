@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { PID_BY_CODE, PIDS } from '../dist/pids.js';
+import { decodeSensor, PID_BY_CODE, PIDS } from '../dist/pids.js';
 
 const hexBytes = (hex) => hex.trim().split(/\s+/).map((b) => parseInt(b, 16));
 
@@ -80,6 +80,17 @@ test('parse converts explicit Mode 01 byte fixtures accurately', () => {
       `${name} (${code}) [${bytesHex}]: expected ${expected}, got ${actual}`,
     );
   }
+});
+
+test('with a maximum of the car itself, the highest raw number stands for it; 0 keeps the usual scale', () => {
+  const read = (code, bytesHex, max) => Math.round(decodeSensor(PID_BY_CODE.get(code), hexBytes(bytesHex), max) * 1000) / 1000;
+  for (const [code, bytesHex, max, expected] of [
+    ['0B', 'FF', 350, 350], ['0B', '64', 350, 137.255], ['0B', '64', 0, 100],
+    ['10', 'FF FF', 1000, 1000], ['10', '10 00', 1000, 62.501], ['10', '10 00', 0, 40.96],
+    ...['24', '26', '28', '34', '36', '38'].flatMap(code => [[code, 'FF FF 00 00', 4, 4], [code, '40 00 12 34', 4, 1], [code, '40 00 12 34', 0, 0.5]]),
+    ['44', '40 00', 4, 1], ['44', '40 00', 0, 0.5],
+  ]) assert.equal(read(code, bytesHex, max), expected, `${code} ${bytesHex}, maximum ${max}`);
+  assert.deepEqual(PIDS.filter(p => p.max).map(p => p.pid), ['0B', '10', '24', '26', '28', '34', '36', '38', '44']);
 });
 
 test('every PID encode stays in 0-255 and round-trips within one resolution step', () => {

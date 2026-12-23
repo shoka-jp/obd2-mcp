@@ -472,3 +472,32 @@ test('one module that sends its answer twice, or an adapter whose headers look d
     assert.equal(car.sent.at(-2), 'ATH0');
   }
 });
+
+test('a scale that a car states for itself (PID 4F, 50) is that of the module which gave the value', async t => {
+  const [with4F, without] = ['4140FED38C01', '41407ED08C01'];
+  const turbo = { '0140': with4F, '0110': '41101000', '010B': '410B64', '014F': '414F04088023', '0150': '415064000000' };
+  const read = async (modules, options) => {
+    const car = carWith(modules, options);
+    const call = await session(t, car);
+    return { car, call, live: (await call('read_live_data', { pids: ['maf', 'intake_map'] })).live_data };
+  };
+  // Several modules answer only the second request. So the first one is sent again, to learn whose value it was.
+  const engine = await read({ '7E8': turbo, '7E9': { '0140': without } });
+  assert.deepEqual(engine.live, { maf: { value: 62.5, unit: 'g/s', module: '7E8' }, intake_map: { value: 137.25, unit: 'kPa', module: '7E8' } });
+  assert.deepEqual(requests(engine.car), ['0110', '0140', '0140', '0150', '0110', '010B', '014F']);
+  // The scale of another module is not used, also when the addresses do not show which one is the engine.
+  const plain = { '0140': without, '0110': '41101000', '010B': '410B64' };
+  for (const [first, second] of [['7E8', '7E9'], ['7EA', '7EB']]) {
+    const { car, live } = await read({ [first]: plain, [second]: { '0140': with4F, '014F': turbo['014F'], '0150': turbo['0150'] } });
+    assert.deepEqual([live.maf, live.intake_map], [{ value: 40.96, unit: 'g/s', module: first }, { value: 100, unit: 'kPa', module: first }]);
+    assert.deepEqual(requests(car), ['0110', '0140', '0140', '0150', '0110', '010B'], 'for the second value it is known that its module has none');
+  }
+  // When no module has its own scale, nobody has to ask whose value it is.
+  assert.deepEqual(requests((await read({ '7E8': plain, '7E9': { '0140': without } })).car), ['0110', '0140', '0140', '010B']);
+  // An adapter that shows no headers: the list of two modules cannot be read, but the scale can.
+  const [own, usual] = [await read({ '7E8': turbo, '7E9': { '0140': without } }, { ignoresHeaders: true }), await read({ '7E8': plain, '7E9': { '0140': without } }, { ignoresHeaders: true })];
+  assert.deepEqual([own.live.maf.value, own.live.intake_map.value, usual.live.maf.value, usual.live.intake_map.value], [62.5, 137.25, 40.96, 100]);
+  const from = usual.car.sent.length;
+  await usual.call('read_live_data', { pids: ['maf', 'intake_map'] });
+  assert.deepEqual(usual.car.sent.slice(from), ['0110', '010B'], 'and it is asked for only once');
+});

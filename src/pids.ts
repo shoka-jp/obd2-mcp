@@ -15,6 +15,17 @@ export interface PidDef {
    * sensor, so it is read only after the layout has been confirmed.
    */
   layout?: "13" | "1D";
+  /**
+   * The car can state its own maximum for this value: `byte` of the answer to this PID, in steps of `times`. The highest raw
+   * number then stands for that maximum. 0 there, or a car without this PID, means the usual scale.
+   */
+  max?: { pid: "4F" | "50"; byte: number; times: number };
+}
+
+/** A value in its unit. `max` is the car's own maximum for it, 0 for the usual scale. */
+export function decodeSensor(def: PidDef, b: number[], max: number): number {
+  if (max === 0) return def.parse(b);
+  return (def.bytes === 1 ? b[0] / 0xff : word(b) / 0xffff) * max;
 }
 
 const pct = (a: number) => (a * 100) / 255;
@@ -27,6 +38,9 @@ const word = (b: number[]) => b[0] * 256 + b[1];
 const wordEnc = (raw: number): number[] => [Math.floor(raw / 256) & 0xff, raw & 0xff];
 // Wide-range oxygen sensor PIDs carry two values in four bytes. Only the first two (lambda) are used.
 const lambda = (b: number[]) => (word(b) * 2) / 65536;
+const MAX_LAMBDA = { pid: "4F", byte: 0, times: 1 } as const;
+const MAX_INTAKE_PRESSURE = { pid: "4F", byte: 3, times: 10 } as const; // kPa
+const MAX_AIR_FLOW = { pid: "50", byte: 0, times: 10 } as const; // g/s
 const lambdaEnc = (v: number, rest: number[]) => [...wordEnc(Math.min(0xffff, Math.round((v * 65536) / 2))), ...rest];
 
 export const PIDS: PidDef[] = [
@@ -37,12 +51,12 @@ export const PIDS: PidDef[] = [
   { pid: "08", name: "stft_b2", desc: "Short term fuel trim, bank 2", bytes: 1, unit: "%", parse: b => trim(b[0]), encode: trimEnc },
   { pid: "09", name: "ltft_b2", desc: "Long term fuel trim, bank 2", bytes: 1, unit: "%", parse: b => trim(b[0]), encode: trimEnc },
   { pid: "0A", name: "fuel_pressure", desc: "Fuel pressure (gauge)", bytes: 1, unit: "kPa", parse: b => b[0] * 3, encode: v => [Math.round(v / 3)] },
-  { pid: "0B", name: "intake_map", desc: "Intake manifold absolute pressure", bytes: 1, unit: "kPa", parse: b => b[0], encode: v => [Math.round(v)] },
+  { pid: "0B", name: "intake_map", desc: "Intake manifold absolute pressure", bytes: 1, unit: "kPa", parse: b => b[0], encode: v => [Math.round(v)], max: MAX_INTAKE_PRESSURE },
   { pid: "0C", name: "rpm", desc: "Engine RPM", bytes: 2, unit: "rpm", parse: b => word(b) / 4, encode: v => wordEnc(Math.round(v * 4)) },
   { pid: "0D", name: "vehicle_speed", desc: "Vehicle speed", bytes: 1, unit: "km/h", parse: b => b[0], encode: v => [Math.round(v)] },
   { pid: "0E", name: "timing_advance", desc: "Timing advance before TDC", bytes: 1, unit: "deg", parse: b => b[0] / 2 - 64, encode: v => [Math.round((v + 64) * 2)] },
   { pid: "0F", name: "intake_air_temp", desc: "Intake air temperature", bytes: 1, unit: "degC", parse: b => temp(b[0]), encode: tempEnc },
-  { pid: "10", name: "maf", desc: "Mass air flow rate", bytes: 2, unit: "g/s", parse: b => word(b) / 100, encode: v => wordEnc(Math.round(v * 100)) },
+  { pid: "10", name: "maf", desc: "Mass air flow rate", bytes: 2, unit: "g/s", parse: b => word(b) / 100, encode: v => wordEnc(Math.round(v * 100)), max: MAX_AIR_FLOW },
   { pid: "11", name: "throttle", desc: "Throttle position", bytes: 1, unit: "%", parse: b => pct(b[0]), encode: pctEnc },
   { pid: "14", name: "o2_b1s1_voltage", desc: "O2 sensor bank 1 sensor 1 voltage", bytes: 2, unit: "V", parse: b => b[0] / 200, encode: v => [Math.round(v * 200), 0xff] },
   { pid: "15", name: "o2_b1s2_voltage", desc: "O2 sensor bank 1 sensor 2 voltage", bytes: 2, unit: "V", parse: b => b[0] / 200, encode: v => [Math.round(v * 200), 0xff] },
@@ -53,9 +67,9 @@ export const PIDS: PidDef[] = [
   { pid: "1F", name: "run_time", desc: "Run time since engine start", bytes: 2, unit: "s", parse: word, encode: v => wordEnc(Math.round(v)) },
   { pid: "21", name: "distance_with_mil", desc: "Distance travelled with MIL on", bytes: 2, unit: "km", parse: word, encode: v => wordEnc(Math.round(v)) },
   { pid: "23", name: "fuel_rail_pressure", desc: "Fuel rail pressure (gauge)", bytes: 2, unit: "kPa", parse: b => word(b) * 10, encode: v => wordEnc(Math.round(v / 10)) },
-  { pid: "24", name: "o2_b1s1_lambda", desc: "Wide-range O2 sensor bank 1 sensor 1 measured air-fuel equivalence ratio (lambda), from PID 24", bytes: 4, unit: "lambda", parse: lambda, encode: v => lambdaEnc(v, [0x30, 0x00]) },
-  { pid: "26", name: "o2_b2s1_lambda_pid26", desc: "Wide-range O2 sensor bank 2 sensor 1 measured air-fuel equivalence ratio (lambda), from PID 26 (only on vehicles that list their oxygen sensors with PID 1D)", bytes: 4, unit: "lambda", parse: lambda, encode: v => lambdaEnc(v, [0x30, 0x00]), layout: "1D" },
-  { pid: "28", name: "o2_b2s1_lambda", desc: "Wide-range O2 sensor bank 2 sensor 1 measured air-fuel equivalence ratio (lambda), from PID 28 (only on vehicles that list their oxygen sensors with PID 13)", bytes: 4, unit: "lambda", parse: lambda, encode: v => lambdaEnc(v, [0x30, 0x00]), layout: "13" },
+  { pid: "24", name: "o2_b1s1_lambda", desc: "Wide-range O2 sensor bank 1 sensor 1 measured air-fuel equivalence ratio (lambda), from PID 24", bytes: 4, unit: "lambda", parse: lambda, encode: v => lambdaEnc(v, [0x30, 0x00]), max: MAX_LAMBDA },
+  { pid: "26", name: "o2_b2s1_lambda_pid26", desc: "Wide-range O2 sensor bank 2 sensor 1 measured air-fuel equivalence ratio (lambda), from PID 26 (only on vehicles that list their oxygen sensors with PID 1D)", bytes: 4, unit: "lambda", parse: lambda, encode: v => lambdaEnc(v, [0x30, 0x00]), layout: "1D", max: MAX_LAMBDA },
+  { pid: "28", name: "o2_b2s1_lambda", desc: "Wide-range O2 sensor bank 2 sensor 1 measured air-fuel equivalence ratio (lambda), from PID 28 (only on vehicles that list their oxygen sensors with PID 13)", bytes: 4, unit: "lambda", parse: lambda, encode: v => lambdaEnc(v, [0x30, 0x00]), layout: "13", max: MAX_LAMBDA },
   { pid: "2C", name: "commanded_egr", desc: "Commanded EGR", bytes: 1, unit: "%", parse: b => pct(b[0]), encode: pctEnc },
   { pid: "2D", name: "egr_error", desc: "EGR error (difference between commanded and actual EGR)", bytes: 1, unit: "%", parse: b => trim(b[0]), encode: trimEnc },
   { pid: "2E", name: "evap_purge", desc: "Commanded evaporative purge", bytes: 1, unit: "%", parse: b => pct(b[0]), encode: pctEnc },
@@ -65,16 +79,16 @@ export const PIDS: PidDef[] = [
   // Signed 16-bit value, 0.25 Pa per bit: negative while the tank is under vacuum (for example during a leak test).
   { pid: "32", name: "evap_vapor_pressure", desc: "Evaporative system vapor pressure (gauge; negative means vacuum)", bytes: 2, unit: "Pa", parse: b => (word(b) > 0x7fff ? word(b) - 0x10000 : word(b)) / 4, encode: v => wordEnc(Math.max(-0x8000, Math.min(0x7fff, Math.round(v * 4))) & 0xffff) },
   { pid: "33", name: "baro", desc: "Barometric pressure", bytes: 1, unit: "kPa", parse: b => b[0], encode: v => [Math.round(v)] },
-  { pid: "34", name: "o2_b1s1_lambda_pid34", desc: "Wide-range O2 sensor bank 1 sensor 1 measured air-fuel equivalence ratio (lambda), from PID 34 (cars that report sensor current instead of voltage)", bytes: 4, unit: "lambda", parse: lambda, encode: v => lambdaEnc(v, [0x80, 0x00]) },
-  { pid: "36", name: "o2_b2s1_lambda_pid36", desc: "Wide-range O2 sensor bank 2 sensor 1 measured air-fuel equivalence ratio (lambda), from PID 36 (cars that report sensor current instead of voltage; only on vehicles that list their oxygen sensors with PID 1D)", bytes: 4, unit: "lambda", parse: lambda, encode: v => lambdaEnc(v, [0x80, 0x00]), layout: "1D" },
-  { pid: "38", name: "o2_b2s1_lambda_pid38", desc: "Wide-range O2 sensor bank 2 sensor 1 measured air-fuel equivalence ratio (lambda), from PID 38 (cars that report sensor current instead of voltage; only on vehicles that list their oxygen sensors with PID 13)", bytes: 4, unit: "lambda", parse: lambda, encode: v => lambdaEnc(v, [0x80, 0x00]), layout: "13" },
+  { pid: "34", name: "o2_b1s1_lambda_pid34", desc: "Wide-range O2 sensor bank 1 sensor 1 measured air-fuel equivalence ratio (lambda), from PID 34 (cars that report sensor current instead of voltage)", bytes: 4, unit: "lambda", parse: lambda, encode: v => lambdaEnc(v, [0x80, 0x00]), max: MAX_LAMBDA },
+  { pid: "36", name: "o2_b2s1_lambda_pid36", desc: "Wide-range O2 sensor bank 2 sensor 1 measured air-fuel equivalence ratio (lambda), from PID 36 (cars that report sensor current instead of voltage; only on vehicles that list their oxygen sensors with PID 1D)", bytes: 4, unit: "lambda", parse: lambda, encode: v => lambdaEnc(v, [0x80, 0x00]), layout: "1D", max: MAX_LAMBDA },
+  { pid: "38", name: "o2_b2s1_lambda_pid38", desc: "Wide-range O2 sensor bank 2 sensor 1 measured air-fuel equivalence ratio (lambda), from PID 38 (cars that report sensor current instead of voltage; only on vehicles that list their oxygen sensors with PID 13)", bytes: 4, unit: "lambda", parse: lambda, encode: v => lambdaEnc(v, [0x80, 0x00]), layout: "13", max: MAX_LAMBDA },
   { pid: "3C", name: "catalyst_temp_b1s1", desc: "Catalyst temperature bank 1 sensor 1", bytes: 2, unit: "degC", parse: b => word(b) / 10 - 40, encode: v => wordEnc(Math.round((v + 40) * 10)) },
   { pid: "3D", name: "catalyst_temp_b2s1", desc: "Catalyst temperature bank 2 sensor 1", bytes: 2, unit: "degC", parse: b => word(b) / 10 - 40, encode: v => wordEnc(Math.round((v + 40) * 10)) },
   { pid: "3E", name: "catalyst_temp_b1s2", desc: "Catalyst temperature bank 1 sensor 2", bytes: 2, unit: "degC", parse: b => word(b) / 10 - 40, encode: v => wordEnc(Math.round((v + 40) * 10)) },
   { pid: "3F", name: "catalyst_temp_b2s2", desc: "Catalyst temperature bank 2 sensor 2", bytes: 2, unit: "degC", parse: b => word(b) / 10 - 40, encode: v => wordEnc(Math.round((v + 40) * 10)) },
   { pid: "42", name: "module_voltage", desc: "Control module voltage", bytes: 2, unit: "V", parse: b => word(b) / 1000, encode: v => wordEnc(Math.round(v * 1000)) },
   { pid: "43", name: "absolute_load", desc: "Absolute load value", bytes: 2, unit: "%", parse: b => (word(b) * 100) / 255, encode: v => wordEnc(Math.round((v * 255) / 100)) },
-  { pid: "44", name: "commanded_lambda", desc: "Commanded air-fuel equivalence ratio (lambda)", bytes: 2, unit: "lambda", parse: b => (word(b) * 2) / 65536, encode: v => wordEnc(Math.round((v * 65536) / 2)) },
+  { pid: "44", name: "commanded_lambda", desc: "Commanded air-fuel equivalence ratio (lambda)", bytes: 2, unit: "lambda", parse: b => (word(b) * 2) / 65536, encode: v => wordEnc(Math.round((v * 65536) / 2)), max: MAX_LAMBDA },
   { pid: "45", name: "relative_throttle", desc: "Relative throttle position", bytes: 1, unit: "%", parse: b => pct(b[0]), encode: pctEnc },
   { pid: "46", name: "ambient_temp", desc: "Ambient air temperature", bytes: 1, unit: "degC", parse: b => temp(b[0]), encode: tempEnc },
   { pid: "47", name: "throttle_b", desc: "Absolute throttle position B", bytes: 1, unit: "%", parse: b => pct(b[0]), encode: pctEnc },

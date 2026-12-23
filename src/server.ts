@@ -4,6 +4,7 @@ import { Elm327, NoDataError, NotSupportedError } from "./elm327.js";
 import { parseDtcPayload, decodeDtcPair } from "./dtc.js";
 import { codeInfo } from "./dtc-info.js";
 import { PIDS, PID_BY_NAME, DEFAULT_PIDS, FREEZE_PIDS, oxygenLayoutError, resolvePidName, unknownPidMessage } from "./pids.js";
+import { NotShownError, requireBytes, sensorReader } from "./sensors.js";
 import { discoverSupportedPids } from "./supported-pids.js";
 import { allCodes, anyOn, decodeAnswers, moduleName, type ModuleAnswer, type ModuleValue } from "./modules.js";
 import { listSerialPorts } from "./ports.js";
@@ -296,8 +297,7 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
     return { mil_on: (b[0] & 0x80) !== 0, dtc_count: b[0] & 0x7f, reports_monitors: (b[1] & 0x07) !== 0 || b[2] !== 0 };
   };
 
-  /** One value: the engine module's, or that of another module which is then named, if only that one answers. */
-  const readValue = async (cmd: string, prefix: string) => session.elm.engineAnswer(cmd, await session.elm.answers(cmd, prefix), true);
+  const sensors = sensorReader(() => session.elm);
 
   server.registerTool(
     "connection_status",
@@ -340,6 +340,7 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
       const { elm } = session;
       try {
         const identity = await elm.reconnect();
+        sensors.forget(); // it can be another car
         return wrap({
           reconnected: true,
           connection: session.elm.describe(),
@@ -644,9 +645,7 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
             continue;
           }
         }
-        const { bytes, module } = await readValue(`01${def.pid}`, `41${def.pid}`);
-        requireBytes(bytes, def.bytes, `01${def.pid}`);
-        values[name] = { value: round(def.parse(bytes)), unit: def.unit, ...(module ? { module } : {}) };
+        values[name] = await sensors.read(def);
       } catch (err) {
         values[name] = { error: err instanceof NoDataError ? "No data: the PID may be unsupported, the ignition may be off, or the vehicle may not have responded." : String(err instanceof Error ? err.message : err) };
       }
@@ -712,10 +711,9 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
         for (const name of names) {
           const def = PID_BY_NAME.get(name)!;
           try {
-            const { bytes, module } = await readValue(`01${def.pid}`, `41${def.pid}`);
-            requireBytes(bytes, def.bytes, `01${def.pid}`);
+            const { value, module } = await sensors.read(def);
             if (module) (sources[name] ??= new Set()).add(module);
-            values[name] = round(def.parse(bytes));
+            values[name] = value;
           } catch (err) {
             values[name] = null;
             errors[name]++;
@@ -723,7 +721,7 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
               const reason = String(err instanceof Error ? err.message : err);
               // An answer that cannot be used, for example because two control modules answer, costs only its own value.
               // A lost connection will not recover by asking again; stop and return what was read.
-              if (!/^(?:Incomplete|Ambiguous|Unexpected|Invalid)\b/.test(reason)) {
+              if (!(err instanceof NotShownError) && !/^(?:Incomplete|Ambiguous|Unexpected|Invalid)\b/.test(reason)) {
                 stopped = reason;
                 break;
               }
@@ -791,15 +789,14 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
       const from = module ? { module } : {};
       // With several modules the note names those that say so: a silent one may still have a frame.
       if (!dtc) return wrap({ freeze_frame: null, ...from, ...more(), note: `No freeze frame stored${none.length ? ` in control module ${none.join(", ")}` : ""}.${others.length ? " See other_modules." : ""}` });
-      const conditions: Record<string, { value: number; unit: string }> = {};
+      const conditions: Record<string, { value: number; unit: string } | { error: string }> = {};
       for (const name of FREEZE_PIDS) {
-        const def = PID_BY_NAME.get(name)!;
         try {
-          const bytes = await elm.obd(`02${def.pid}00`, `42${def.pid}00`);
-          requireBytes(bytes, def.bytes, `02${def.pid}00`);
-          conditions[name] = { value: round(def.parse(bytes)), unit: def.unit };
+          const { value, unit } = await sensors.read(PID_BY_NAME.get(name)!, "02");
+          conditions[name] = { value, unit };
         } catch (err) {
-          if (!(err instanceof NoDataError)) throw err;
+          if (err instanceof NotShownError) conditions[name] = { error: err.message };
+          else if (!(err instanceof NoDataError)) throw err;
         }
       }
       const codes = [dtc, ...others.flatMap(f => f.dtc ?? [])];
@@ -1465,9 +1462,4 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
 
 function round(n: number): number {
   return Math.round(n * 100) / 100;
-}
-
-function requireBytes(bytes: number[], count: number, command: string): void {
-  if (bytes.length < count) throw new Error(`Incomplete response to "${command}": expected ${count} bytes, got ${bytes.length}`);
-  if (command !== "0902" && bytes.length !== count) throw new Error(`Ambiguous response to "${command}": expected ${count} bytes, got ${bytes.length}`);
 }
