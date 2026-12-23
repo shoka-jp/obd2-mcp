@@ -12,7 +12,7 @@ export interface Transport {
 /** Time limit of a normal request, in milliseconds. */
 export const DEFAULT_TIMEOUT = 8000;
 
-abstract class StreamTransport implements Transport {
+export abstract class StreamTransport implements Transport {
   protected buffer = "";
   private queue: Promise<unknown> = Promise.resolve();
   private waiter: { resolve: (s: string) => void; reject: (e: Error) => void; timer: NodeJS.Timeout } | null = null;

@@ -1,8 +1,12 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
+import { once } from "node:events";
 import { readFileSync } from "node:fs";
+import net from "node:net";
+import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
+import { ID } from "./ble-fakes.mjs";
 
 const entry = fileURLToPath(new URL("../dist/index.js", import.meta.url));
 
@@ -80,4 +84,84 @@ test("unknown arguments stop startup instead of silently using the mock vehicle"
   const positional = run(["serial:COM3", "extra"]);
   assert.equal(positional.status, 1);
   assert.match(positional.stderr, /Unknown arguments: serial:COM3 extra/);
+});
+
+/** Starts the server as an MCP client does. `lines` collects everything it writes to stdout. */
+async function startServer(t, connection, nodeOptions = []) {
+  const child = spawn(process.execPath, [...nodeOptions, entry], { env: { ...process.env, OBD2MCP_CONNECTION: connection } });
+  t.after(() => child.kill("SIGKILL"));
+  child.stdin.on("error", () => undefined); // the server may leave before it has read everything
+  const lines = [];
+  const waiting = new Map();
+  createInterface({ input: child.stdout }).on("line", line => {
+    lines.push(line);
+    try {
+      const { id } = JSON.parse(line);
+      waiting.get(id)?.(line);
+    } catch {
+      // Not a message; the test looks at `lines`.
+    }
+  });
+  let stderr = "";
+  child.stderr.on("data", chunk => { stderr += chunk; });
+  child.once("close", () => { for (const resolve of waiting.values()) resolve(); }); // no more answers
+  let id = 0;
+  const send = message => child.stdin.write(JSON.stringify({ jsonrpc: "2.0", ...message }) + "\n");
+  const request = (method, params) => {
+    send({ id: ++id, method, params });
+    return new Promise(resolve => waiting.set(id, resolve));
+  };
+  const call = (name, args = {}) => request("tools/call", { name, arguments: args });
+  const soon = () => ({ signal: AbortSignal.timeout(10000) });
+  const logged = async text => { while (!stderr.includes(text)) await once(child.stderr, "data", soon()); };
+  const left = async () => (await once(child, "close", soon()))[0];
+  const started = await request("initialize", { protocolVersion: "2024-11-05", capabilities: {}, clientInfo: { name: "cli-test", version: "0" } });
+  assert.ok(started, `the server did not start: ${stderr}`);
+  send({ method: "notifications/initialized" });
+  return { child, lines, send, call, logged, left, stderr: () => stderr };
+}
+
+const bluetooth = ["--import", new URL("./ble-library.mjs", import.meta.url).href];
+
+for (const [how, leave] of [
+  ["closes stdin", ({ child }) => child.stdin.end()],
+  ["dies", ({ child }) => { child.stdin.destroy(); child.stdout.destroy(); }],
+  // Only an answer that cannot be written shows this one.
+  ["stops reading", ({ child, send }) => { child.stdout.destroy(); send({ id: 99, method: "ping" }); }],
+  // The SDK closes the connection itself.
+  ["sends more than the SDK accepts", ({ child }) => child.stdin.write("x".repeat(11 * 1024 * 1024))],
+]) {
+  test(`when the client ${how} during a call, the server drops it, closes the adapter and leaves`, async t => {
+    const server = await startServer(t, "mock", bluetooth);
+    void server.call("use_adapter", { connection: "ble:000000000002" }); // would wait 12 s for an answer
+    await server.logged("fake 000000000002: connect\n");
+    leave(server);
+    assert.equal(await server.left(), 0);
+    assert.match(server.stderr(), /fake 000000000002: disconnect\n/);
+  });
+}
+
+test("an open WiFi connection does not keep the server running without a client", async t => {
+  const adapter = net.createServer(socket => socket.on("error", () => undefined)).listen(0, "127.0.0.1");
+  t.after(() => adapter.close());
+  await once(adapter, "listening");
+  const server = await startServer(t, `tcp:127.0.0.1:${adapter.address().port}`);
+  void server.call("connection_status"); // this adapter never answers either
+  await once(adapter, "connection", { signal: AbortSignal.timeout(10000) });
+  server.child.stdin.end();
+  assert.equal(await server.left(), 0);
+});
+
+test("with the Bluetooth library, stdout carries MCP messages only, and the server closes the adapter and leaves", async t => {
+  const server = await startServer(t, `ble:${ID}`, bluetooth);
+  assert.match(await server.call("connection_status"), /ELM327 v2\.3/);
+  // A client that keeps stdin open is served for as long as it likes.
+  await new Promise(resolve => setTimeout(resolve, 300));
+  assert.equal(server.child.exitCode, null);
+  server.child.stdin.end();
+  assert.equal(await server.left(), 0);
+  assert.equal(server.lines.length, 2);
+  for (const line of server.lines) assert.equal(JSON.parse(line).jsonrpc, "2.0", line);
+  assert.match(server.stderr(), /noble warning: adapter state unauthorized/);
+  assert.match(server.stderr(), new RegExp(`fake ${ID}: disconnect\n`));
 });

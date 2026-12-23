@@ -14,10 +14,24 @@ obd2-mcp se comunica con adaptadores **compatibles con ELM327**, el tipo económ
 |---|---|---|
 | **Cable USB** | Sí | La opción más sencilla. El ordenador puede necesitar un controlador para el chip USB del adaptador (a menudo CH340, FTDI, PL2303 o CP210x); Windows suele instalarlo automáticamente. |
 | **Bluetooth «clásico» (SPP)** | Sí | Primero hay que emparejarlo en los ajustes de Bluetooth del ordenador. La descripción suele decir que es compatible con Windows o Android. En Linux, emparejarlo no crea por sí solo un puerto serie; hay que asignarlo con `rfcomm` como explica la [solución de problemas](./troubleshooting.md#bluetooth-adapters) (en inglés y japonés; no probado con un adaptador real). |
-| **Solo Bluetooth LE** (a menudo indicado como «BLE» o «Bluetooth 4.0» y vendido para iPhone) | **No** | No aparece como puerto serie en el ordenador, así que obd2-mcp no puede usarlo. Algunos adaptadores admiten los dos tipos de Bluetooth; comprueba que la descripción mencione también Windows o Android. |
+| **Solo Bluetooth LE** (a menudo indicado como «BLE» o «Bluetooth 4.0» y vendido para iPhone) | **Experimental** | No aparece como puerto serie en el ordenador. La rama `main` puede conectarse a él con un paquete adicional, aún sin probar con un adaptador real ([detalles](#adaptadores-solo-bluetooth-le-experimental)); las versiones publicadas y la extensión de Claude Desktop no pueden. Algunos adaptadores admiten los dos tipos de Bluetooth; comprueba que la descripción mencione también Windows o Android. |
 | **WiFi** | Sí | El ordenador se conecta a la red WiFi del propio adaptador, por lo que internet puede dejar de funcionar mientras tanto. La dirección suele ser `192.168.0.10`, puerto `35000`; consulta el manual. |
 
 Las copias muy baratas a veces se comportan de forma poco fiable. Si la conexión sigue fallando incluso con el contacto puesto, la causa puede ser el propio adaptador.
+
+### Adaptadores solo Bluetooth LE (experimental)
+
+Solo en la rama `main`, todavía no en una versión publicada. **Se ha comprobado únicamente con dispositivos Bluetooth simulados, no con un adaptador real.**
+
+1. Añade la biblioteca de Bluetooth, que no se instala con obd2-mcp. Ejecuta esto en tu clon del repositorio y reinicia después el servidor:
+   - Windows y macOS: `npm install --no-save @stoprocent/noble`
+   - Linux: `npm install --no-save @stoprocent/noble dbus-next`, los dos paquetes en un solo comando. Define además la variable de entorno `NOBLE_BINDINGS=dbus` en el mismo lugar que `OBD2MCP_CONNECTION` (en una terminal: `NOBLE_BINDINGS=dbus obd2-mcp --check --ble`).
+
+   Cada `npm install` o `npm ci` posterior en el clon vuelve a quitar estos paquetes; repite entonces el comando.
+2. No emparejes el adaptador en los ajustes de Bluetooth y cierra las aplicaciones del móvil que lo usen.
+3. Pídele a Claude que busque un adaptador Bluetooth LE (`find_adapter` con `include_ble`), o ejecuta `obd2-mcp --check --ble`.
+
+La [guía completa](./adapters.md#bluetooth-le-only-adapters-experimental) (en inglés y japonés) tiene más detalles.
 
 ## Dónde se enchufa
 

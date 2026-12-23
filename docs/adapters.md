@@ -16,10 +16,25 @@ obd2-mcp talks to **ELM327-compatible** adapters, the common low-cost kind. Chec
 |---|---|---|
 | **USB cable** | Yes | The simplest choice. The computer may need a driver for the adapter's USB chip (often CH340, FTDI, PL2303 or CP210x); Windows usually installs it automatically. |
 | **Bluetooth "Classic" (SPP)** | Yes | Pair it in the computer's Bluetooth settings first. Descriptions often say it supports Windows or Android. On Linux, pairing alone does not create a serial port; bind it with `rfcomm` as the [troubleshooting guide](./troubleshooting.md#bluetooth-adapters) describes (not tested with a real adapter). |
-| **Bluetooth LE only** (often labeled "BLE" or "Bluetooth 4.0" and sold for iPhone) | **No** | It does not appear as a serial port on the computer, so obd2-mcp cannot use it. Some adapters support both kinds of Bluetooth; check that the description also mentions Windows or Android. |
+| **Bluetooth LE only** (often labeled "BLE" or "Bluetooth 4.0" and sold for iPhone) | **Experimental** | It does not appear as a serial port on the computer. The `main` branch can connect to it with an extra package, not yet tested with a real adapter ([details](#bluetooth-le-only-adapters-experimental)); the released versions and the Claude Desktop extension cannot. Some adapters support both kinds of Bluetooth; check that the description also mentions Windows or Android. |
 | **WiFi** | Yes | Your computer joins the adapter's own WiFi network, so the internet may stop working while connected. The address is often `192.168.0.10`, port `35000`; check the manual. |
 
 Very cheap copies sometimes behave unreliably. If connecting keeps failing even with the ignition on, the adapter itself may be the cause.
+
+### Bluetooth LE-only adapters (experimental)
+
+On the `main` branch, not yet in a release. **It has been checked with simulated Bluetooth devices only, not with a real adapter.** If you are buying an adapter, a USB, classic Bluetooth or WiFi one is still the safer choice.
+
+1. Add the Bluetooth library [`@stoprocent/noble`](https://github.com/stoprocent/noble), which is not installed with obd2-mcp. Run this in your clone of this repository, then restart the server:
+   - Windows and macOS: `npm install --no-save @stoprocent/noble`
+   - Linux: `npm install --no-save @stoprocent/noble dbus-next`, both packages in one command. Also set the environment variable `NOBLE_BINDINGS=dbus` where you set `OBD2MCP_CONNECTION`, or in a terminal as in `NOBLE_BINDINGS=dbus obd2-mcp --check --ble`: the library then uses the system's Bluetooth service (BlueZ) and needs no extra rights.
+
+   Every later `npm install` or `npm ci` in the clone removes these packages again, so repeat the command after it. For a global npm install of obd2-mcp, use `npm install -g` instead of `npm install --no-save`. The Claude Desktop extension (`.mcpb`) cannot use the library yet.
+2. Do not pair the adapter in the Bluetooth settings, and close phone apps that use it: a BLE adapter usually accepts one connection at a time.
+3. Ask Claude to look for a Bluetooth LE adapter (`find_adapter` with `include_ble`), or run `obd2-mcp --check --ble`. It scans for a few seconds, contacts only devices named like an adapter (for example `IOS-Vlink` or `OBDII`) and asks each to identify itself (`ATZ`). Other devices nearby are not contacted.
+4. The connection value looks like `ble:d2e2f3010203`. On macOS it is a longer ID that is different on every computer. A device name is not accepted, because a neighbor's adapter can have the same name.
+
+Only four common serial layouts are recognized (services `18F0`, `FFF0`, `FFE0` and Nordic UART); any other device is disconnected without sending it anything, and the error lists its services. If something fails, see [troubleshooting](./troubleshooting.md#bluetooth-le-adapters-experimental).
 
 ### Where to plug it in
 
@@ -45,10 +60,25 @@ obd2-mcpは、広く出回っている安価な **ELM327互換** アダプタに
 |---|---|---|
 | **USBケーブル** | 使えます | いちばん簡単です。アダプタのUSBチップ（CH340、FTDI、PL2303、CP210xなど）のドライバーが必要な場合がありますが、Windowsでは多くが自動で入ります。 |
 | **Bluetooth（クラシック、SPP）** | 使えます | 先にパソコンのBluetooth設定でペアリングします。商品説明に「Windows対応」「Android対応」とあることが多いです。Linuxではペアリングだけではシリアルポートが作られないため、[トラブルシューティング](./troubleshooting.md#bluetoothアダプタ)の手順で `rfcomm` を使って割り当てます（実機では未検証）。 |
-| **Bluetooth LEのみ**（「BLE」「Bluetooth 4.0」と書かれ、iPhone向けとして売られていることが多い） | **使えません** | パソコンにシリアルポートとして現れないため、obd2-mcpから使えません。両方のBluetoothに対応した製品もあるので、商品説明にWindowsやAndroid対応ともあるか確認してください。 |
+| **Bluetooth LEのみ**（「BLE」「Bluetooth 4.0」と書かれ、iPhone向けとして売られていることが多い） | **実験的** | パソコンにシリアルポートとして現れません。`main` ブランチでは追加パッケージを入れると接続できますが、実際のアダプタでは未検証です（[詳細](#bluetooth-le専用アダプタ実験的)）。リリース版とClaude Desktop拡張機能では使えません。両方のBluetoothに対応した製品もあるので、商品説明にWindowsやAndroid対応ともあるか確認してください。 |
 | **WiFi** | 使えます | パソコンをアダプタ自身のWiFiにつなぐため、接続中はインターネットが使えなくなることがあります。アドレスは `192.168.0.10`、ポート `35000` が多いですが、説明書で確認してください。 |
 
 極端に安いコピー品は動作が不安定なことがあります。イグニッションをONにしても接続に失敗し続ける場合は、アダプタ自体が原因の可能性もあります。
+
+### Bluetooth LE専用アダプタ（実験的）
+
+`main` ブランチの機能で、まだリリースには入っていません。**模擬のBluetooth機器だけで確認しており、実際のアダプタでは未検証です。** これからアダプタを買う場合は、USB・クラシックBluetooth・WiFiのほうが確実です。
+
+1. obd2-mcpには含まれないBluetoothライブラリ [`@stoprocent/noble`](https://github.com/stoprocent/noble) を追加します。このリポジトリのクローン内で次のコマンドを実行し、サーバーを再起動します。
+   - Windows・macOS: `npm install --no-save @stoprocent/noble`
+   - Linux: `npm install --no-save @stoprocent/noble dbus-next`（2つのパッケージを1回のコマンドで入れます）。さらに、`OBD2MCP_CONNECTION` と同じ場所で環境変数 `NOBLE_BINDINGS=dbus` を設定します（ターミナルでは `NOBLE_BINDINGS=dbus obd2-mcp --check --ble` のように指定します）。ライブラリがOSのBluetoothサービス（BlueZ）を使うようになり、追加の権限は不要です。
+
+   あとからクローン内で `npm install` や `npm ci` を実行すると、これらのパッケージは消えます。そのたびに同じコマンドを実行してください。obd2-mcpをnpmでグローバルに入れた場合は、`npm install --no-save` の代わりに `npm install -g` を使います。Claude Desktop拡張機能（`.mcpb`）では、このライブラリをまだ使えません。
+2. Bluetooth設定ではアダプタをペアリングしないでください。アダプタを使うスマホアプリは閉じてください。BLEアダプタの多くは、同時に1台としか接続できません。
+3. Claudeに「Bluetooth LEのアダプタを探して」と頼むか（`find_adapter` の `include_ble`）、`obd2-mcp --check --ble` を実行します。数秒間スキャンし、`IOS-Vlink` や `OBDII` などアダプタらしい名前の機器にだけ接続して、識別コマンド（`ATZ`）を送ります。近くのほかの機器には接続しません。
+4. 接続値は `ble:d2e2f3010203` のような形です。macOSではもっと長いIDで、パソコンごとに異なります。近所のアダプタが同じ名前の場合があるため、機器名は指定できません。
+
+対応する通信の構成は、よく使われる4種類（サービス `18F0`・`FFF0`・`FFE0`・Nordic UART）だけです。それ以外の機器には何も送らずに切断し、エラーにその機器のサービスを表示します。うまくいかないときは[トラブルシューティング](./troubleshooting.md#bluetooth-leアダプタ実験的)を参照してください。
 
 ### 差し込む場所
 

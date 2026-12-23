@@ -1,8 +1,9 @@
 import { MockTransport, MOCK_SCENARIOS, type MockScenario } from "./mock.js";
+import { BleTransport, parseBleId } from "./ble.js";
 import { SerialTransport, TcpTransport } from "./transport.js";
 import type { Transport } from "./transport.js";
 
-const EXPECTED = "expected mock, serial:<path>, or tcp:<host>:<port>";
+const EXPECTED = "expected mock, serial:<path>, tcp:<host>:<port>, or ble:<id>";
 const DEFAULT_BAUD = 38400;
 
 /**
@@ -13,6 +14,7 @@ const DEFAULT_BAUD = 38400;
  *
  * spec: "mock" | "serial:<path>" (e.g. serial:COM3, serial:/dev/ttyUSB0)
  *       | "tcp:<host>:<port>" (e.g. tcp:192.168.0.10:35000, tcp:[fe80::1]:35000)
+ *       | "ble:<id>" (experimental; the ID find_adapter reports with include_ble)
  * Baud rate for serial: OBD2MCP_BAUD (default 38400).
  *
  * Invalid values stop startup with a message that names the setting, instead of
@@ -44,6 +46,11 @@ export function parseConnection(
   if (spec.startsWith("tcp:")) {
     const { host, port } = parseHostPort(spec);
     return { transport: new TcpTransport(host, port), mock: false };
+  }
+  if (spec.startsWith("ble:")) {
+    const id = parseBleId(spec.slice("ble:".length));
+    if (!id) throw new Error(`Invalid ble spec "${spec}" — expected ble:<id>, the device ID that find_adapter reports with include_ble (12 or 32 hex digits), not a device name`);
+    return { transport: new BleTransport(id), mock: false };
   }
   throw new Error(`Invalid connection "${spec}" — ${EXPECTED}`);
 }
@@ -82,8 +89,9 @@ function parseHostPort(spec: string): { host: string; port: number } {
 
 /**
  * use_adapter lets the AI client change the connection during a chat, so it is
- * limited to what a real adapter uses: a serial port name, or a WiFi adapter
- * on the local network (an IP address in a private or link-local range). A
+ * limited to what a real adapter uses: a serial port name, a Bluetooth LE device
+ * ID (checked by parseConnection), or a WiFi adapter on the local network (an IP
+ * address in a private or link-local range). A
  * value read from a web page or a document therefore cannot point the server
  * at an arbitrary internet host. The OBD2MCP_CONNECTION setting, chosen by the
  * user, is not limited this way.

@@ -25,6 +25,16 @@ test('common adapter and vehicle errors get a plain-language next step', () => {
   }
 });
 
+test('a Bluetooth LE adapter gets its own next step, without pairing', () => {
+  const timeout = 'Timeout waiting for adapter response to "0101" (8000 ms)';
+  for (const hint of [errorHint(timeout, 'ble:d2e2f3010203'), errorHint('Bluetooth LE adapter connection closed'), errorHint('Bluetooth LE adapter is not connected')]) {
+    assert.match(hint, /ignition is on.*close to the computer.*no phone app is connected.*Do not pair it/);
+    assert.doesNotMatch(hint, /still paired/);
+  }
+  assert.match(errorHint(timeout, 'serial:COM5@38400'), /for Bluetooth, that it is still paired/);
+  assert.match(errorHint('Adapter error for "0101": UNABLE TO CONNECT', 'ble:d2e2f3010203'), /ignition ON/);
+});
+
 test('errors that already explain the next step, or are unknown, get no extra hint', () => {
   assert.equal(errorHint('Could not open serial:COM9: File not found. Check the port name. See docs/troubleshooting.md.'), undefined);
   assert.equal(errorHint('The "serialport" package is not installed (it is an optional dependency).'), undefined);
@@ -38,6 +48,7 @@ test('after a failed request to clear codes, the next step is to read them again
     'Vehicle returned NO DATA for "04" (parameter not supported, or ignition off)',
     'Timeout waiting for adapter response to "04" (8000 ms)',
     'Serial adapter connection closed',
+    'Bluetooth LE adapter did not accept the data: Write not permitted', // a part may have gone out before
     'read ECONNRESET',
   ]) assert.match(clearingHint(message) ?? '', /^It is not certain whether the codes were cleared\. Read the codes again/, message);
   for (const message of [

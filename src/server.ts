@@ -66,7 +66,7 @@ const LOCAL_READ_ONLY = { readOnlyHint: true, destructiveHint: false, idempotent
 
 /** Replaceable pieces, so tests can run adapter discovery and switching without hardware. */
 export interface ServerDeps {
-  findAdapters?: (options: { wifi: boolean }) => Promise<FindAdapterResult>;
+  findAdapters?: (options: { wifi: boolean; ble?: boolean }) => Promise<FindAdapterResult>;
   connect?: (connection: string, baud?: number) => { transport: Transport; mock: boolean };
   /** Waiting between watch_live_data samples; tests replace it to run instantly. */
   sleep?: (ms: number) => Promise<void>;
@@ -221,6 +221,12 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
   const units = deps.units ?? unitSystem(process.env);
   const instructions = units === "imperial" ? `${SERVER_INSTRUCTIONS}\n${IMPERIAL_INSTRUCTION}` : SERVER_INSTRUCTIONS;
   const server = new McpServer({ name: "obd2-mcp", version: VERSION }, { instructions });
+  // Closing the server also closes the adapter in use, which use_adapter may have changed.
+  const close = server.close.bind(server);
+  server.close = async () => {
+    await close();
+    await session.elm.close().catch(() => undefined);
+  };
 
   const wrap = (data: Record<string, unknown>) => {
     const payload = {
@@ -233,7 +239,7 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
 
   const fail = (err: unknown) => {
     const error = String(err instanceof Error ? err.message : err);
-    const hint = errorHint(error);
+    const hint = errorHint(error, session.elm.describe());
     return {
       content: [{ type: "text" as const, text: JSON.stringify({ error, ...(hint ? { hint } : {}) }) }],
       isError: true,
@@ -327,22 +333,29 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
     {
       title: "Find my OBD-II adapter",
       description:
-        "Find a USB, Bluetooth or WiFi ELM327 adapter automatically, so the user does not need to know a port name. Only ports that look like an adapter (a known USB-serial chip, or a Bluetooth serial port) are opened, briefly, to send the adapter's identification command (ATZ); nothing is sent to the vehicle. Takes a few seconds per port. A Bluetooth adapter must be paired in the operating system first, and the adapter must be plugged into the car with the ignition on. For a WiFi adapter, first have the user join the adapter's WiFi network, then call this with include_wifi true to also try the usual factory addresses; if it is not found, use use_adapter with the address in its manual. If an adapter is found, ask the user before calling use_adapter with its connection value.",
+        "Find a USB, Bluetooth or WiFi ELM327 adapter automatically, so the user does not need to know a port name. Only ports that look like an adapter (a known USB-serial chip, or a Bluetooth serial port) are opened, briefly, to send the adapter's identification command (ATZ); nothing is sent to the vehicle. Takes a few seconds per port. A Bluetooth adapter must be paired in the operating system first, and the adapter must be plugged into the car with the ignition on. For a WiFi adapter, first have the user join the adapter's WiFi network, then call this with include_wifi true to also try the usual factory addresses; if it is not found, use use_adapter with the address in its manual. For an adapter that is Bluetooth LE only (often sold for iPhone; experimental), call this with include_ble true: it scans for nearby Bluetooth LE devices and contacts only those named like an adapter; it must not be paired, and it needs an extra package, which notes or the error explain when it is missing. If an adapter is found, ask the user before calling use_adapter with its connection value.",
       inputSchema: {
         include_wifi: z.boolean().optional().describe("Also try the usual WiFi adapter addresses (192.168.0.10:35000, 192.168.0.74:23). Only after the user has joined the adapter's WiFi network."),
+        include_ble: z.boolean().optional().describe("Also scan for Bluetooth LE-only adapters nearby (experimental, needs the optional Bluetooth package). Only when the user has such an adapter or nothing else was found."),
       },
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
     },
-    async ({ include_wifi }) => {
+    async ({ include_wifi, include_ble }) => {
       try {
         const wifi = include_wifi === true;
-        const result = await (deps.findAdapters ?? (options => findAdapters(options)))({ wifi });
-        const first = result.found[0];
-        const next_step = first
-          ? `Found ${result.found.length} adapter(s). Ask the user, then call use_adapter with connection ${first.connection}${first.baud && first.baud !== 38400 ? ` and baud ${first.baud}` : ""}.`
-          : result.checked.length > 0
-            ? `No adapter answered. Check that it is plugged into the car, the ignition is ON, and (for Bluetooth) that it is paired and nearby${wifi ? "; for WiFi, that this computer is on the adapter's network and the address is in its manual" : ""}; then try again.`
-            : "No port looks like an OBD-II adapter. Plug in the USB adapter, or pair the Bluetooth adapter in the operating system settings, then try again. For a WiFi adapter, have the user join its WiFi network and call find_adapter with include_wifi true. A Bluetooth LE-only adapter (often sold for iPhone) never appears as a port on a computer and cannot be used; see docs/adapters.md.";
+        const ble = include_ble === true;
+        const result = await (deps.findAdapters ?? (options => findAdapters(options)))({ wifi, ...(ble ? { ble } : {}) });
+        const inUse = result.found.find(r => r.status === "in_use");
+        const first = result.found.find(r => r.status === "elm327_found");
+        const failed = result.notes ? "A part of the search failed; notes gives the reason and what to do. " : "";
+        const bleStep = ble ? " A Bluetooth LE-only adapter must not be paired: keep it close to the computer and disconnect it from any phone app. If skipped lists a Bluetooth LE device the user recognizes as the adapter, ask the user, then try it with use_adapter." : "";
+        const next_step = inUse
+          ? `This session already uses ${inUse.connection}, so it was not checked again. If it stopped answering, call reconnect.${first ? ` To use ${first.connection} instead, ask the user, then call use_adapter.` : ""}`
+          : first
+            ? `Found ${result.found.length} adapter(s). Ask the user, then call use_adapter with connection ${first.connection}${first.baud && first.baud !== 38400 ? ` and baud ${first.baud}` : ""}.`
+            : result.checked.length > 0
+              ? `${failed}No adapter answered. Check that it is plugged into the car, the ignition is ON, and (for ${ble ? "classic " : ""}Bluetooth) that it is paired and nearby${wifi ? "; for WiFi, that this computer is on the adapter's network and the address is in its manual" : ""}; then try again.${bleStep}`
+              : `${failed}No port looks like an OBD-II adapter. Plug in the USB adapter, or pair the Bluetooth adapter in the operating system settings, then try again. For a WiFi adapter, have the user join its WiFi network and call find_adapter with include_wifi true.${bleStep || " A Bluetooth LE-only adapter (often sold for iPhone) never appears as a port on a computer: call find_adapter with include_ble true (experimental, needs an extra package; see docs/adapters.md)."}`;
         const payload = { ...result, current_connection: session.elm.describe(), next_step };
         return { content: [{ type: "text" as const, text: JSON.stringify(payload) }] };
       } catch (err) {
@@ -356,9 +369,9 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
     {
       title: "Connect to my adapter",
       description:
-        "Switch this session to a real adapter, or back to mock, without editing settings or restarting. Use the connection value from find_adapter (serial:...) or a WiFi address (tcp:192.168.0.10:35000). The adapter is checked first; if it does not answer, the current connection is kept. Only the adapter is contacted, not the vehicle. The change lasts until the server restarts; to keep it, the user sets Adapter connection in the Claude Desktop extension settings (or OBD2MCP_CONNECTION). Clearing codes on a real vehicle stays disabled. Ask the user before switching.",
+        "Switch this session to a real adapter, or back to mock, without editing settings or restarting. Use the connection value from find_adapter (serial:... or ble:...) or a WiFi address (tcp:192.168.0.10:35000). The adapter is checked first; if it does not answer, the current connection is kept. Only the adapter is contacted, not the vehicle. The change lasts until the server restarts; to keep it, the user sets Adapter connection in the Claude Desktop extension settings (or OBD2MCP_CONNECTION). Clearing codes on a real vehicle stays disabled. Ask the user before switching.",
       inputSchema: {
-        connection: z.string().min(1).max(300).describe("serial:<port>, tcp:<host>:<port>, or mock"),
+        connection: z.string().min(1).max(300).describe("serial:<port>, tcp:<host>:<port>, ble:<id>, or mock"),
         baud: z.number().int().positive().max(4000000).optional().describe("Serial baud rate, only if find_adapter reported one other than 38400"),
       },
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
@@ -383,7 +396,7 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
       } catch (err) {
         await candidate.close().catch(() => undefined);
         const error = String(err instanceof Error ? err.message : err);
-        const hint = errorHint(error);
+        const hint = errorHint(error, candidate.describe());
         const payload = { error, ...(hint ? { hint } : {}), connected: false, current_connection: session.elm.describe(), note: "The previous connection is still in use." };
         return { content: [{ type: "text" as const, text: JSON.stringify(payload) }], isError: true };
       }
@@ -491,7 +504,7 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
       // Discovery stops at the first range that fails, so an error in the first one means that nothing was read:
       // name the cause at the top, as other tools do.
       const error = result.blocks[0].error;
-      const hint = error && errorHint(error);
+      const hint = error && errorHint(error, session.elm.describe());
       return { ...wrap({ ...(error ? { error } : {}), ...(hint ? { hint } : {}), ...result }), ...(!result.complete ? { isError: true } : {}) };
     }
   );

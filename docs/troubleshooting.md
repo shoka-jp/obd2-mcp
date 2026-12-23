@@ -33,12 +33,21 @@ On Linux systems without `udevadm` (some containers, minimal installs and WSL se
 ### Bluetooth adapters
 
 - Pair the adapter in the operating system first. Only classic Bluetooth adapters that provide a serial port (SPP) appear as a serial port.
-- Many low-cost "Bluetooth 4.0 / BLE" adapters do not create a serial port on a computer, so they cannot be used with `serial:`. See [choosing an adapter](./adapters.md).
+- Many low-cost "Bluetooth 4.0 / BLE" adapters do not create a serial port on a computer, so they cannot be used with `serial:`. See [Bluetooth LE adapters](#bluetooth-le-adapters-experimental) below and [choosing an adapter](./adapters.md).
 - **Windows:** a paired SPP device can get two COM ports. In Bluetooth settings → More Bluetooth settings → COM Ports, use the one marked **Outgoing**.
 - **macOS:** if opening a `/dev/tty.*` path waits without a response, try the matching `/dev/cu.*` path.
 - **Linux:** pairing alone does not create a serial port. Pair and trust the adapter (for example with `bluetoothctl`: `scan on`, `pair <address>`, `trust <address>`), then bind it to a serial device: `sudo rfcomm bind 0 <address>` creates `/dev/rfcomm0`, which `find_adapter` and `list_serial_ports` can then see (`serial:/dev/rfcomm0`). The binding is gone after a restart, so run it again. The `rfcomm` command is part of BlueZ; some distributions ship it in a separate package for deprecated BlueZ tools. `Permission denied` on `/dev/rfcomm0` is the same serial-group issue as for USB below.
 - If pairing asks for a PIN, ELM327 adapters commonly use `1234` or `0000`; the adapter's manual has the right one.
 - After pairing, the operating system may show the adapter as "Paired" but not "Connected". That is normal for a serial-port adapter: the connection is made only while a program has the port open.
+
+### Bluetooth LE adapters (experimental)
+
+On the `main` branch only, and not tested with a real adapter yet. [How to set it up](./adapters.md#bluetooth-le-only-adapters-experimental).
+
+- **The package is missing:** install it as described there, again after every `npm install` or `npm ci` in your clone. The Claude Desktop extension cannot use it yet.
+- **Bluetooth is off or not allowed:** turn Bluetooth on. On **macOS**, the app that starts obd2-mcp (for example Terminal) needs permission under System Settings → Privacy & Security → Bluetooth; if the server stops as soon as Bluetooth LE is used, a missing permission is a likely cause. On **Linux**, set `NOBLE_BINDINGS=dbus` and install both packages as described there; without it, the library needs extra rights ([its README](https://github.com/stoprocent/noble#readme)). If you switch Bluetooth off on Linux while data is being read, the server can stop; start it again.
+- **The adapter is not found or does not connect:** turn the ignition on, stay within a few meters, and disconnect the adapter from phone apps. Do not pair it. If `find_adapter` lists a device under `skipped` that you recognize as your adapter, ask Claude to try that connection value.
+- **The device has no known serial layout:** nothing was sent to it. If it is an ELM327 adapter, please [report](https://github.com/shoka-jp/obd2-mcp/issues/new/choose) its product name and the Bluetooth services that the error lists.
 
 ### USB adapters
 
@@ -76,7 +85,7 @@ This was checked with simulated responses only, not on a real K-line car. It app
 
 ### After a timeout or disconnect
 
-Ask Claude to reconnect (*"Reconnect to the adapter"*). The `reconnect` tool closes the connection, opens it again and initializes the adapter, without restarting anything; nothing is sent to the car. If the adapter was unplugged, plug it back in first; for Bluetooth, check that it is still paired; for WiFi, that the computer is still on the adapter's network. If reconnecting fails, restart the MCP server (in Claude Desktop, turn the obd2-mcp extension off and on).
+Ask Claude to reconnect (*"Reconnect to the adapter"*). The `reconnect` tool closes the connection, opens it again and initializes the adapter, without restarting anything; nothing is sent to the car. If the adapter was unplugged, plug it back in first; for classic Bluetooth, check that it is still paired; for WiFi, that the computer is still on the adapter's network. If reconnecting fails, restart the MCP server (in Claude Desktop, turn the obd2-mcp extension off and on).
 
 ### Report what you found
 
@@ -113,12 +122,21 @@ Open a [real setup report](https://github.com/shoka-jp/obd2-mcp/issues/new?templ
 ### Bluetoothアダプタ
 
 - 先にOSでペアリングします。シリアルポート（SPP）を提供する従来型Bluetoothのアダプタだけが、シリアルポートとして表示されます。
-- 安価な「Bluetooth 4.0／BLE」アダプタの多くは、パソコンにシリアルポートを作らないため、`serial:` では使えません。[アダプタの選び方](./adapters.md#日本語)も参照してください。
+- 安価な「Bluetooth 4.0／BLE」アダプタの多くは、パソコンにシリアルポートを作らないため、`serial:` では使えません。下の[Bluetooth LEアダプタ](#bluetooth-leアダプタ実験的)と[アダプタの選び方](./adapters.md#日本語)も参照してください。
 - **Windows:** SPP機器には2つのCOMポートが割り当てられることがあります。Bluetoothの設定 →「その他のBluetooth設定（オプション）」→「COMポート」で、**発信**と表示されたポートを使います。
 - **macOS:** `/dev/tty.*` を開いたまま応答がない場合は、対応する `/dev/cu.*` を試してください。
 - **Linux:** ペアリングだけではシリアルポートは作られません。アダプタをペアリングして信頼済みにし（例: `bluetoothctl` で `scan on`、`pair <アドレス>`、`trust <アドレス>`）、シリアルデバイスに割り当てます。`sudo rfcomm bind 0 <アドレス>` で `/dev/rfcomm0` が作られ、`find_adapter` と `list_serial_ports` から見えるようになります（`serial:/dev/rfcomm0`）。この割り当ては再起動で消えるので、その都度実行してください。`rfcomm` コマンドはBlueZの一部で、ディストリビューションによっては非推奨ツールの別パッケージに入っています。`/dev/rfcomm0` で `Permission denied` になる場合は、下のUSBと同じシリアル用グループの問題です。
 - ペアリングでPINを求められた場合、ELM327アダプタでは `1234` か `0000` がよく使われます。正しい値はアダプタの説明書で確認してください。
 - ペアリング後、OSの表示が「ペアリング済み」のままで「接続済み」にならないことがあります。シリアルポート型のアダプタでは正常で、プログラムがポートを開いている間だけ接続されます。
+
+### Bluetooth LEアダプタ（実験的）
+
+`main` ブランチだけの機能で、実際のアダプタでは未検証です。[準備の手順](./adapters.md#bluetooth-le専用アダプタ実験的)
+
+- **パッケージがないと表示される:** 上の手順で入れます。クローン内で `npm install` や `npm ci` を実行したあとは、もう一度入れてください。Claude Desktop拡張機能ではまだ使えません。
+- **Bluetoothがオフ、または許可されていない:** Bluetoothをオンにします。**macOS** では、obd2-mcpを起動するアプリ（ターミナルなど）に「システム設定 → プライバシーとセキュリティ → Bluetooth」の許可が必要です。Bluetooth LEを使った直後にサーバーが止まる場合は、許可がないことが原因と考えられます。**Linux** では、上の手順のとおり `NOBLE_BINDINGS=dbus` を設定し、2つのパッケージを入れます。設定しない場合、ライブラリに追加の権限が必要です（[ライブラリのREADME](https://github.com/stoprocent/noble#readme)）。Linuxでデータの読み取り中にBluetoothをオフにすると、サーバーが止まることがあります。その場合は起動し直してください。
+- **アダプタが見つからない、または接続できない:** イグニッションをONにし、数メートル以内に近づけ、スマホアプリとの接続を切ります。ペアリングはしないでください。`find_adapter` の `skipped` に自分のアダプタと分かる機器があれば、その接続値を試すようClaudeに頼んでください。
+- **対応する通信の構成がないと表示される:** その機器には何も送っていません。ELM327アダプタであれば、製品名と、エラーに表示されたBluetoothのサービスを[報告](https://github.com/shoka-jp/obd2-mcp/issues/new/choose)してください。
 
 ### USBアダプタ
 
@@ -156,7 +174,7 @@ Open a [real setup report](https://github.com/shoka-jp/obd2-mcp/issues/new?templ
 
 ### タイムアウトや切断のあと
 
-Claudeに「アダプタに再接続して」と頼んでください。`reconnect` ツールが接続を閉じて開き直し、アダプタを初期化します。再起動は不要で、車には何も送りません。アダプタを抜いた場合は挿し直してから、Bluetoothはペアリングが残っているか、WiFiはPCがアダプタのネットワークにつながっているかを確認してください。再接続に失敗したら、MCPサーバーを再起動します（Claude Desktopでは拡張機能をオフにしてからオンにします）。
+Claudeに「アダプタに再接続して」と頼んでください。`reconnect` ツールが接続を閉じて開き直し、アダプタを初期化します。再起動は不要で、車には何も送りません。アダプタを抜いた場合は挿し直してから、クラシックBluetoothはペアリングが残っているか、WiFiはPCがアダプタのネットワークにつながっているかを確認してください。再接続に失敗したら、MCPサーバーを再起動します（Claude Desktopでは拡張機能をオフにしてからオンにします）。
 
 ### 結果を報告する
 

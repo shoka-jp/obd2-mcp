@@ -26,7 +26,7 @@ Los registros pueden contener tu nombre de usuario y rutas de carpetas. Elimína
 
 - Pídele a Claude: *«Conéctate al adaptador de mi coche.»* Usa `find_adapter` para revisar los puertos que parecen un adaptador y `use_adapter` para conectarse.
 - Si no encuentra nada, pídele que ejecute `list_serial_ports`, o ejecuta `obd2-mcp --list-ports`. Para saber cuál es el adaptador, desenchúfalo (o desemparéjalo), vuelve a listar y mira qué entrada ha desaparecido.
-- Un adaptador **solo Bluetooth LE** (BLE) no aparece como puerto serie en el ordenador y no puede usarse; consulta [qué tipo de adaptador elegir](./adapters.es.md).
+- Un adaptador **solo Bluetooth LE** (BLE) no aparece como puerto serie en el ordenador. La rama `main` puede conectarse a él de forma experimental, con un paquete adicional y sin haberse probado con un adaptador real; no hay que emparejarlo. Consulta [cómo prepararlo](./adapters.es.md#adaptadores-solo-bluetooth-le-experimental).
 - **Bluetooth en Windows:** un adaptador emparejado puede recibir dos puertos COM. En los ajustes de Bluetooth → Más opciones de Bluetooth → Puertos COM, usa el marcado como **saliente** (*Outgoing*).
 - **Bluetooth en macOS:** si un puerto `/dev/tty.*` se queda esperando sin respuesta, prueba el `/dev/cu.*` correspondiente.
 - **Bluetooth en Linux:** emparejarlo no crea por sí solo un puerto serie; hay que asignarlo con `rfcomm`. Los pasos están en la [guía completa](./troubleshooting.md#bluetooth-adapters) (en inglés y japonés; no probados con un adaptador real).
@@ -53,7 +53,7 @@ Los registros pueden contener tu nombre de usuario y rutas de carpetas. Elimína
 
 ## 5. Después de un corte o un tiempo de espera
 
-Pídele a Claude: *«Vuelve a conectarte al adaptador.»* La herramienta `reconnect` cierra la conexión, la abre de nuevo e inicializa el adaptador sin reiniciar nada; no se envía nada al coche. Si desenchufaste el adaptador, vuelve a enchufarlo antes; con Bluetooth, comprueba que sigue emparejado; con WiFi, que el ordenador sigue en la red del adaptador. Si no funciona, reinicia el servidor MCP (en Claude Desktop, desactiva y vuelve a activar la extensión obd2-mcp).
+Pídele a Claude: *«Vuelve a conectarte al adaptador.»* La herramienta `reconnect` cierra la conexión, la abre de nuevo e inicializa el adaptador sin reiniciar nada; no se envía nada al coche. Si desenchufaste el adaptador, vuelve a enchufarlo antes; con Bluetooth clásico, comprueba que sigue emparejado; con WiFi, que el ordenador sigue en la red del adaptador. Si no funciona, reinicia el servidor MCP (en Claude Desktop, desactiva y vuelve a activar la extensión obd2-mcp).
 
 ## Seguridad
 

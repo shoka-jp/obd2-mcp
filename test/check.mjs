@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { BleTransport } from '../dist/ble.js';
 import { MockTransport } from '../dist/mock.js';
 import { runCheck, scrub, REPORT_FORM } from '../dist/check.js';
 
@@ -12,13 +13,35 @@ test('scrub removes addresses, ports and VIN-like text', () => {
   assert.equal(scrub('Could not open serial:/dev/ttyUSB0@38400: busy'), 'Could not open <port>: busy');
   assert.equal(scrub('COM7 timed out'), '<port> timed out');
   assert.equal(scrub('VIN 1HGFC2F56GA000042 read'), 'VIN <VIN> read');
+  assert.equal(scrub('Opening ble:d2e2f3010203 took too long'), 'Opening <device> took too long');
+  assert.equal(scrub('ble:D2:E2:F3:01:02:03 and e7810a71-73ae-499d-8c15-faa9aef0c3f2'), '<device> and <device>');
+  assert.equal(scrub('unknown peripheral d2e2f3010203'), 'unknown <device>');
   assert.ok(scrub('x'.repeat(500)).length <= 160);
+});
+
+test('scrub removes file paths, which often contain the name of the user', () => {
+  for (const [text, expected] of [
+    ["Cannot find module '@stoprocent/bluetooth-hci-socket'\nRequire stack:\n- /home/jane.doe/obd2-mcp/node_modules/x/hci.js", "Cannot find module '@stoprocent/bluetooth-hci-socket' Require stack: - <path>"],
+    ["dlopen(/Users/jane doe/My Car/node.napi.node, 0x0001): tried: '/Users/jane doe/x' (no such file)", "dlopen(<path>: tried: '<path>' (no such file)"],
+    ['loaded from: C:\\Users\\Jane Doe\\obd2-mcp\\node_modules', 'loaded from: <path>'],
+    ["Cannot find module 'C:\\Users\\Jane O'Neil\\x.js' (1)", "Cannot find module '<path>' (1)"],
+    ['open \\\\jane-pc\\share\\x', 'open <path>'],
+    ['at file:///C:/Users/Jane%20Doe/dist/ble.js:12:3', 'at <path>:<path>:12:3'],
+    ['at file:///home/jane/dist/ble.js:12:3', 'at <path>:12:3'],
+    ['at /org/bluez/hci0/dev_D2_E2_F3_01_02_03', 'at <path>'],
+  ]) {
+    assert.equal(scrub(text), expected);
+    assert.doesNotMatch(scrub(text), /jane|doe|neil/i);
+  }
+  // Slashes that do not begin a path, and the services a user should report, stay.
+  for (const kept of ['See docs/troubleshooting.md', 'https://github.com/shoka-jp/obd2-mcp', 'read / write 12 km/h', '(services: 180a, 6e400001b5a3f393e0a9e50e24dcca9e)', 'Unexpected response to "0100": 4100BE3EB813']) assert.equal(scrub(kept), kept);
 });
 
 test('a check of the simulated car: every step, read-only, marked simulated', async () => {
   const mock = new MockTransport('catalyst');
   const sent = [];
-  const transport = { describe: () => mock.describe(), open: () => mock.open(), close: () => mock.close(), sendRaw: c => { sent.push(c); return mock.sendRaw(c); } };
+  let closed = false;
+  const transport = { describe: () => mock.describe(), open: () => mock.open(), close: () => { closed = true; return mock.close(); }, sendRaw: c => { sent.push(c); return mock.sendRaw(c); } };
   const text = await runCheck({ transport, mock: true, kind: 'mock', how: 'test' });
   assert.match(text, /^### obd2-mcp check\n/);
   assert.match(text, /- Connection: mock \(test\)/);
@@ -32,6 +55,7 @@ test('a check of the simulated car: every step, read-only, marked simulated', as
   assert.match(text, /\| Monitor tests \(06 with headers\) \| OK: 6 pass, 1 fail, 0 not run, misfire counts for 4 cylinders \|/);
   assert(!sent.includes('0902'), 'no VIN');
   assert(!sent.includes('04'), 'no clearing');
+  assert(closed, 'the adapter is closed afterwards');
   assert.doesNotMatch(text, /1HGFC2F56GA000042|mock:catalyst/);
 });
 
@@ -102,6 +126,13 @@ test('when the adapter does not answer, the report says what to try next', async
   });
   assert.match(missing, /What to try: Check the connection value with obd2-mcp --list-ports, or run obd2-mcp --check without --connection/);
   assert.doesNotMatch(missing, /COM99/);
+
+  // A Bluetooth LE adapter is not a port, and a broken library names folders of this computer.
+  const load = async () => { throw new Error('No native build was found for platform=win32\n    loaded from: C:\\Users\\Jane Doe\\obd2-mcp'); };
+  const ble = await runCheck({ transport: new BleTransport('d2e2f3010203', { load }), mock: false, kind: 'ble', how: 'test' });
+  assert.match(ble, /failed: Could not start Bluetooth LE: No native build was found for platform=win32\. See docs/);
+  assert.match(ble, /What to try: Check that Bluetooth is on and the extra package is installed.*close to the computer and disconnect it from any phone app/);
+  assert.doesNotMatch(ble, /Jane|d2e2f3010203/);
 });
 
 test('a check with no failed step adds no next-step line', async () => {
@@ -122,5 +153,6 @@ test('the --check command', () => {
   assert.match(ok.stderr, /read-only; no VIN, no clearing/);
   assert.match(run(['--check', '--demo']).stderr, /--check cannot be combined with --demo/);
   assert.match(run(['--wifi']).stderr, /--wifi requires --check/);
+  assert.match(run(['--ble']).stderr, /--ble requires --check/);
   assert.match(run(['--help']).stdout, /obd2-mcp --check \[--connection <spec>\] \[--wifi\]/);
 });

@@ -6,13 +6,14 @@ import { Elm327 } from '../dist/elm327.js';
 import { MockTransport, mockPidNames } from '../dist/mock.js';
 import { buildServer } from '../dist/server.js';
 
-async function session(t, responses = {}) {
+async function session(t, responses = {}, name) {
   const mock = new MockTransport();
   const commands = [];
   const transport = {
-    describe: () => mock.describe(), open: () => mock.open(), close: () => mock.close(),
+    describe: () => name ?? mock.describe(), open: () => mock.open(), close: () => mock.close(),
     sendRaw: async command => {
       commands.push(command);
+      if (responses[command] instanceof Error) throw responses[command];
       return responses[command] ?? mock.sendRaw(command);
     },
   };
@@ -119,6 +120,14 @@ test('when nothing could be read, the cause and a next step are at the top of th
   assert.equal('error' in data, false);
   assert.equal('hint' in data, false);
   assert.match(data.blocks[1].error, /UNABLE TO CONNECT/);
+});
+
+test('the next step at the top of the result fits the kind of adapter', async t => {
+  const silent = { '0100': new Error('Timeout waiting for adapter response to "0100" (8000 ms)') };
+  for (const [name, hint] of [['ble:d2e2f3010203', /^The Bluetooth LE adapter stopped answering/], ['serial:COM3@38400', /^The adapter stopped answering/]]) {
+    const { read } = await session(t, silent, name);
+    assert.match((await read()).data.hint, hint);
+  }
 });
 
 for (const [label, reply, error] of [

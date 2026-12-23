@@ -1,7 +1,9 @@
 #!/usr/bin/env node
+import { Console } from "node:console";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { Elm327 } from "./elm327.js";
 import { parseConnection } from "./connection.js";
+import { closeBle } from "./ble.js";
 import { buildServer } from "./server.js";
 import { runDemo } from "./demo.js";
 import { MOCK_SCENARIOS, type MockScenario } from "./mock.js";
@@ -33,9 +35,12 @@ async function main(): Promise<void> {
     const others = ["--demo", "--summary", "--lang", "--scenario"].filter(flag => process.argv.includes(flag));
     if (others.length) throw new Error(`--check cannot be combined with ${others.join(", ")}`);
     await check();
+    // The Bluetooth library keeps the process running after the adapter is closed.
+    if (process.argv.includes("--ble") || connectionIsBle()) exit();
     return;
   }
   if (process.argv.includes("--wifi")) throw new Error("--wifi requires --check");
+  if (process.argv.includes("--ble")) throw new Error("--ble requires --check");
   const langIndex = process.argv.indexOf("--lang");
   let lang: "en" | "ja" = "en";
   if (langIndex !== -1) {
@@ -60,12 +65,33 @@ async function main(): Promise<void> {
     return;
   }
   if (process.argv.includes("--summary")) throw new Error("--summary requires --demo");
+  // stdout carries MCP messages only, but the Bluetooth library prints warnings with console.log.
+  globalThis.console = new Console(process.stderr);
   const { transport, mock } = parseConnection(process.argv, process.env);
   const elm = new Elm327(transport);
   const server = buildServer(elm, mock);
-  const stdio = new StdioServerTransport();
-  await server.connect(stdio);
+  await server.connect(new StdioServerTransport());
   console.error(`obd2-mcp ready — connection: ${transport.describe()}`);
+  // The client is gone when stdin ends, stdout breaks or the SDK closes the connection. Requests in progress are
+  // dropped. Without this, an open adapter or the Bluetooth library would keep the process running.
+  await new Promise<void>(resolve => {
+    for (const event of ["end", "close"]) process.stdin.once(event, () => resolve());
+    process.stdout.on("error", () => resolve());
+    server.server.onclose = resolve;
+  });
+  await Promise.allSettled([server.close(), closeBle()]);
+  exit();
+}
+
+/** Exit after everything written to stdout has been handed over. */
+function exit(): void {
+  process.stdout.write("", () => process.exit());
+}
+
+function connectionIsBle(): boolean {
+  const index = process.argv.indexOf("--connection");
+  const spec = index !== -1 ? process.argv[index + 1] : process.env.OBD2MCP_CONNECTION?.trim();
+  return spec?.startsWith("ble:") ?? false;
 }
 
 /** obd2-mcp --check: use the given connection, or find the adapter, then run the read-only check. */
@@ -79,14 +105,18 @@ async function check(): Promise<void> {
     return;
   }
   const wifi = process.argv.includes("--wifi");
-  console.error(`Looking for the adapter${wifi ? " (USB, Bluetooth and WiFi)" : " (USB and Bluetooth)"}…`);
-  const result = await findAdapters({ wifi });
+  const ble = process.argv.includes("--ble");
+  const kinds = ["USB", "Bluetooth", ...(wifi ? ["WiFi"] : []), ...(ble ? ["Bluetooth LE"] : [])];
+  console.error(`Looking for the adapter (${kinds.slice(0, -1).join(", ")} and ${kinds[kinds.length - 1]})…`);
+  const result = await findAdapters({ wifi, ble });
+  for (const note of result.notes ?? []) console.error(note);
   const found = result.found[0];
   if (!found) {
     console.log([
       "No adapter answered.",
       "- Plug the adapter into the car and turn the ignition on.",
       "- Bluetooth: pair it in the operating system settings first. WiFi: join its network and add --wifi.",
+      "- Bluetooth LE only (often sold for iPhone): add --ble (experimental; needs an extra package, see docs/adapters.md).",
       "- Or give the connection: obd2-mcp --check --connection serial:COM3 (see obd2-mcp --list-ports).",
     ].join("\n"));
     process.exitCode = 1;
