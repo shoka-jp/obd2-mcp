@@ -112,6 +112,16 @@ for (const [label, [first, second, third], can] of [
   });
 }
 
+test('modules that fill up their lists with zeros: the address of each one shows how its list is to be read', async t => {
+  const lists = { '03': '43010420000000', '07': '47020705070600' };
+  for (const [[first, second], stored, pending] of [[['7E8', '7E9'], ['P0420'], ['P0705', 'P0706']], [['18DAF110', '18DAF118'], ['P0420'], ['P0705', 'P0706']], [['10', '18'], ['P0104', 'P2000'], ['P0207', 'P0507', 'P0600']]]) {
+    const status = `4101${hex([0x80 | stored.length])}076504`;
+    const call = await session(t, carWith({ [first]: { '0101': status, ...lists }, [second]: says({ stored: ['P0730'], can: first.length > 2 }) }));
+    const codes = await call('read_dtcs');
+    assert.deepEqual(codes.modules?.map(m => [m.address, m.stored_dtcs, m.pending_dtcs]), [[first, stored, pending], [second, ['P0730'], []]], codes.error);
+  }
+});
+
 test('no codes, and a light that is off, only if every module says so', async t => {
   const read = async gearbox => (await session(t, carWith({ '7E8': says({ permanent: [] }), '7E9': gearbox })))('read_diagnostic_report').then(report => ({ ...report.sections.read_dtcs.data, ...report.sections.read_permanent_dtcs.data }));
   const all = await read(says({ permanent: [] }));

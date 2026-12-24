@@ -1,7 +1,7 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { Elm327, NoDataError, NotSupportedError } from "./elm327.js";
-import { parseDtcPayload, decodeDtcPair } from "./dtc.js";
+import { decodeDtcPair, isFilledUp, needsProtocol, parseDtcPayload } from "./dtc.js";
 import { codeInfo } from "./dtc-info.js";
 import { PIDS, PID_BY_NAME, DEFAULT_PIDS, FREEZE_PIDS, oxygenLayoutError, resolvePidName, unknownPidMessage } from "./pids.js";
 import { NotShownError, requireBytes, sensorReader, type Reading } from "./sensors.js";
@@ -486,20 +486,24 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
     const { elm } = session;
     const answers = await elm.answers(mode, answer);
     const decode = (lists: ModuleAnswer[], can?: boolean) => decodeAnswers(lists, (bytes, module) => parseDtcPayload(bytes, module === null ? can : module.length > 2));
-    // Lists of these lengths can be whole or have lost a byte, depending on the car's protocol. The address of a module
-    // shows it, and for a car with one module the adapter knows it.
-    const doubtful = answers.some(({ module, bytes }) => module === null && [2, 4, 5].includes(bytes.length));
-    const protocol = doubtful ? protocolNumber([await elm.at("ATDPN")]) : null;
+    // The address of a module shows how its list is to be read. For a car with one module the adapter knows it.
+    const list = answers.find(({ module }) => module === null)?.bytes;
+    if (!list || !needsProtocol(list)) return decode(answers);
+    const protocol = protocolNumber([await elm.at("ATDPN")]);
     if (protocol !== null) return decode(answers, protocol > "5"); // 1 to 5 are the older ones
-    try {
-      return decode(answers);
-    } catch (err) {
-      if (!doubtful) throw err;
-      // This adapter does not tell the protocol, and without it the list is not clear. The address of the module shows it, too.
-      const [named, ...others] = await elm.withAddresses(mode, answer).catch(() => []);
-      if (!named?.module || named.error || others.length > 0) throw err;
-      return decode([{ module: null, bytes: named.bytes }], named.module.length > 2);
+    // This adapter does not tell the protocol. Unless the list is clear without it, the address of its module shows it, too.
+    if (!isFilledUp(list)) {
+      try { return decode(answers); } catch { /* not clear */ }
     }
+    const [named, ...others] = await elm.withAddresses(mode, answer).catch((err): ModuleAnswer[] => {
+      if (/^Adapter rejected ATH1/.test(err.message)) return [];
+      throw new Error(`Incomplete response to "${mode}": the list is not clear, and a second read failed (${err.message})`);
+    });
+    // Nothing tells the protocol. A list that both kinds of car can send is then read as that of an older one, where every
+    // single code from P0100 to P02FF looks like this.
+    if (!named?.module) return decode(answers);
+    if (named.error || others.length > 0) throw new Error(`Incomplete response to "${mode}": the list is not clear, and a second read did not match (${named.error ?? "several control modules answered"})`);
+    return decode([{ module: null, bytes: named.bytes }], named.module.length > 2);
   };
 
   const readDtcs = async () => {

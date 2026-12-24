@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { decodeDtcPair, encodeDtc, parseDtcPayload } from '../dist/dtc.js';
+import { decodeDtcPair, encodeDtc, isFilledUp, needsProtocol, parseDtcPayload } from '../dist/dtc.js';
 
 test('known DTC byte pairs encode and decode for each code family', () => {
   const cases = [
@@ -74,4 +74,33 @@ test('whole code lists stay readable: empty slots, zeros within the stated lengt
     assert.deepEqual(parseDtcPayload(bytes, can), codes, `${bytes}`);
     for (const unsure of [undefined, !can]) assert.throws(() => parseDtcPayload(bytes, unsure), /Incomplete DTC response/, `${bytes}`);
   }
+});
+
+test('a CAN list that the car fills up with zeros: on an older car the same bytes are other codes, so the protocol decides', () => {
+  for (const [bytes, can, older] of [
+    [[1, 0x04, 0x20, 0, 0, 0], ['P0420'], ['P0104', 'P2000']],
+    [[2, 0x04, 0x20, 0x01, 0x71, 0], ['P0420', 'P0171'], ['P0204', 'P2001', 'C3100']],
+    [[1, 0x03, 0, 0, 0, 0], ['P0300'], ['P0103']],
+    [[1, 0x71, 0, 0, 0, 0], ['C3100'], ['P0171']],
+    // Two frames: three codes and five zeros, or two lines of an older car.
+    [[3, 0x01, 0x03, 0x02, 0x03, 0x03, 0x07, 0, 0, 0, 0, 0], ['P0103', 'P0203', 'P0307'], ['P0301', 'P0302', 'P0303', 'P0700']],
+  ]) {
+    assert.deepEqual([parseDtcPayload(bytes, true), parseDtcPayload(bytes, false)], [can, older], `${bytes}`);
+    assert.deepEqual([needsProtocol(bytes), isFilledUp(bytes)], [true, true], `${bytes}`);
+  }
+  // Anything else behind the codes is not such a list. On an older car these are three codes.
+  for (const bytes of [[1, 0x04, 0x20, 0xaa, 0xaa, 0xaa], [1, 0x04, 0x20, 0, 0x11, 0], [2, 0x41, 0xe3, 0x03, 0x4a, 0x01]]) {
+    assert.throws(() => parseDtcPayload(bytes, true), /Incomplete DTC response/, `${bytes}`);
+    assert.equal(parseDtcPayload(bytes, false).length, 3, `${bytes}`);
+    assert.deepEqual([needsProtocol(bytes), isFilledUp(bytes)], [true, false], `${bytes}`);
+  }
+  // What is left of the lists of two modules: 00 and 01 03 8D without the line end and the 4A between them, 00 and
+  // 02 04 20 01 71 the same way, or without the first list.
+  for (const [bytes, older] of [[[0, 0x01, 0x03, 0x8d], ['P0001', 'P038D']], [[0, 0x02, 0x04, 0x20, 0x01, 0x71], ['P0002', 'P0420', 'P0171']], [[0x4a, 0x02, 0x04, 0x20, 0x01, 0x71], ['C0A02', 'P0420', 'P0171']]]) {
+    assert.throws(() => parseDtcPayload(bytes, true), /Incomplete DTC response/, `${bytes}`);
+    assert.deepEqual([parseDtcPayload(bytes, false), needsProtocol(bytes)], [older, true], `${bytes}`);
+  }
+  assert.throws(() => parseDtcPayload([0, 0x01, 0x03, 0x8d]), /Incomplete DTC response/);
+  // Without codes, and with the other sizes of a CAN list, nothing has to be asked.
+  for (const bytes of [[0], [1, 0x04, 0x20], [3, 0x04, 0x20, 0x01, 0x71, 0x03, 0x01], [0, 0], [0, 0, 0, 0, 0, 0]]) assert.equal(needsProtocol(bytes), false, `${bytes}`);
 });

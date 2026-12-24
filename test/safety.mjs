@@ -622,7 +622,8 @@ test('a car on an older protocol: codes, freeze frame, live data, readiness and 
     assert.deepEqual(codes.stored_dtcs, ['P0133', 'P0134', 'P0135', 'P0136']);
     assert.deepEqual(codes.pending_dtcs, []);
     // Four codes do not fit in one line, so the same request is repeated with headers; one line needs no second read.
-    assert.deepEqual(car.sent.slice(car.sent.indexOf('0101')), ['0101', '03', 'ATH1', '03', 'ATH0', '07']);
+    // On CAN such a list would be damaged, so the adapter is asked for the protocol.
+    assert.deepEqual(car.sent.slice(car.sent.indexOf('0101')), ['0101', '03', 'ATH1', '03', 'ATH0', 'ATDPN', '07']);
     assert.equal((await read('read_permanent_dtcs')).permanent_dtcs, null, 'no answer is unknown, not an empty list');
     assert.deepEqual((await read('read_freeze_frame')).freeze_frame, { dtc: 'P0133', conditions: { rpm: { value: 1726, unit: 'rpm' } } });
     assert.equal((await read('read_live_data', { pids: ['rpm'] })).live_data.rpm.value, 1726);
@@ -986,15 +987,18 @@ test('a code list that can be whole or have lost a byte: the protocol decides, a
     ['A6', '01 03 00 00 00', ['P0300']], ['A8', '02 04 20 00 00', ['P0420']], ['7', '01 00 00', []], // CAN
     ['A3', '04 20', ['P0420']], ['5', '01 71 03 00', ['P0171', 'P0300']], // older
     ['A6', '01 04 20', ['P0420']], ['A3', '04 20 00 00 00 00', ['P0420']],
+    // CAN lists that the car fills up with zeros, and the same bytes on an older car.
+    ['A6', '01 04 20 00 00 00', ['P0420']], ['A8', '02 04 20 01 71 00', ['P0420', 'P0171']], ['A6', '00 00 00 00 00 00', []],
+    ['A3', '01 04 20 00 00 00', ['P0104', 'P2000']], ['5', '01 71 00 00 00 00', ['P0171']], ['A3', '00 01 03 8D', ['P0001', 'P038D']],
   ]) {
     const { car, errors, lists } = await read(protocol, list, codes.length);
     assert.deepEqual([errors, lists], [[undefined, undefined], [codes, codes, codes]], `${protocol}: ${list}`);
     // The first list is longer than its count says, so it is read twice. For the protocol nothing is sent to the car.
     assert.deepEqual(requests(car), ['0101', '03', ...(list === '01 03 00 00 00' ? ['03'] : []), '07', '0A'], `${protocol}: ${list}`);
-    assert.equal(car.sent.filter(command => command === 'ATDPN').length, [2, 4, 5].includes(list.split(' ').length) ? 3 : 0, list);
+    assert.equal(car.sent.filter(command => command === 'ATDPN').length, /^(01 00 00|01 04 20|[0 ]+)$/.test(list) ? 0 : 3, list);
   }
   // The same bytes on the other kind of car, or when the adapter does not know: a part can be missing.
-  for (const [protocol, list] of [['A3', '01 03 00 00 00'], ['A6', '04 20'], ['A9', '01 71 03 00'], ['?', '01 03 00 00 00'], ['A0', '01 71 03 00']]) {
+  for (const [protocol, list] of [['A3', '01 03 00 00 00'], ['A6', '04 20'], ['A9', '01 71 03 00'], ['A6', '01 04 20 AA AA AA'], ['?', '01 03 00 00 00'], ['A0', '01 71 03 00'], ['A6', '00 01 03 8D'], ['A6', '4A 02 04 20 01 71'], ['?', '00 01 03 8D']]) {
     for (const error of (await read(protocol, list, 0)).errors) assert.match(error ?? '', /^Incomplete DTC response/, `${protocol}: ${list}`);
   }
 });
