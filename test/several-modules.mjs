@@ -1215,10 +1215,14 @@ test('clearing codes: whoever was heard has to confirm, also if its answer to 01
   const engine = { ...codes, ...ENGINE, '04': '44' };
   const damaged = { raw: ['7E906410100040000AA', '7E9064101000400'] }; // two frames, and the second one is cut
   for (const [label, answer] of [['two different answers', [status, '410100040000']], ['damaged', damaged], ['silent', undefined]]) {
-    const gearbox = { ...GEARBOX, '0101': answer };
+    const gearbox = { ...GEARBOX, '0100': '410088080000', '0101': answer }; // its list has 0101
     assert.equal(await clear({ '7E8': engine, '7E9': gearbox }, true), 'Not every control module confirmed "04": no answer from 7E9; confirmed by 7E8', label);
     assert.deepEqual(await clear({ '7E8': engine, '7E9': { ...gearbox, '04': '44' } }, true), ['7E8', '7E9'], label);
   }
+  // One whose list has no 0101 keeps no codes, and need not know the request. If it reports a status all the same, it does count.
+  assert.equal(await clear({ '7E8': engine, '7E9': GEARBOX }, true), true);
+  assert.deepEqual(await clear({ '7E8': engine, '7E9': { ...GEARBOX, '0101': status, '04': '44' }, '7EA': GEARBOX }, true), ['7E8', '7E9']);
+  assert.match(await clear({ '7E8': engine, '7E9': { ...GEARBOX, '0101': status } }, true), /no answer from 7E9; confirmed by 7E8$/);
   // The only module that has a name so far, because it asks for more time, and then another one with an answer like that.
   const second = { '0101': [status, '410100040000'] };
   assert.equal(await clear({ '7E8': { ...slow({ ...codes, ...ENGINE }), '04': '44' }, '7E9': second }, true), 'Not every control module confirmed "04": no answer from 7E9; confirmed by 7E8');

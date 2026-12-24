@@ -106,6 +106,8 @@ export class Elm327 {
   private nameless = false;
   /** The modules seen with headers on, each with the requests that it has answered. */
   private seen = new Map<string, Set<string>>();
+  /** Modules whose own list of PIDs (0100) has no 0101: they keep no status and no codes. */
+  private codeless = new Set<string>();
   /** Which module of an older car has refused which request ("18 03"). It is not in the answers, but that is not silence. */
   private refusals = new Set<string>();
   /**
@@ -181,6 +183,7 @@ export class Elm327 {
         this.there = [];
         this.unnamed = 0;
         this.refusals.clear();
+        this.codeless.clear();
         this.engineMonitors = undefined;
         this.padded.clear();
         return identity;
@@ -446,9 +449,12 @@ export class Elm327 {
     return this.withHeaders(async send => splitByModule(await send(cmd), cmd, prefix, this.padded) ?? []);
   }
 
-  /** Who has to confirm that codes were cleared: everyone who was heard, once several control modules have a name; empty before. */
+  /**
+   * Who has to confirm that codes were cleared: everyone who was heard, once several control modules have a name; empty before.
+   * One that says by itself that it keeps no codes need not know the request.
+   */
   get everyModule(): string[] {
-    const all = new Set([...this.seen.keys(), ...this.there]);
+    const all = new Set([...this.modules, ...[...this.seen.keys()].filter(module => !this.codeless.has(module)), ...this.there]);
     return all.size > 1 ? [...all].sort() : [];
   }
 
@@ -468,6 +474,7 @@ export class Elm327 {
     for (const { module, bytes, error, pending } of answers) {
       if (module === null || (error && !pending) || this.isStray(module)) continue;
       this.seen.set(module, (this.seen.get(module) ?? new Set()).add(cmd));
+      if (cmd === "0100" && bytes.length === 4 && !(bytes[0] & 0x80)) this.codeless.add(module);
       if (cmd === "0101" && bytes.length === 4) (this.engineMonitors ??= new Map()).set(module, listsEngineMonitors(bytes));
     }
   }
