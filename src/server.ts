@@ -509,7 +509,7 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
         vehicle_communication: "not_checked",
         note: next.mock
           ? "Switched back to the simulated vehicle."
-          : `This session now reads the real adapter until the server restarts. To keep it, set Adapter connection to ${spec}${baud ? ` and Baud rate to ${baud}` : ""} in the extension settings. Read-only by default: clearing codes stays disabled unless the user has enabled it.`,
+          : `This session now reads the real adapter until the server restarts. To keep it, set Adapter connection to ${spec}${baud ? ` and Serial baud rate to ${baud}` : ""} in the settings of the Claude Desktop extension, or OBD2MCP_CONNECTION${baud ? " and OBD2MCP_BAUD" : ""} in other clients. Read-only by default: clearing codes stays disabled unless the user has enabled it.`,
       });
     }
   );

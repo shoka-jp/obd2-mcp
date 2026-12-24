@@ -36,8 +36,8 @@ type Step = { label: string; result: string; ms: number };
 /** Windows, network and POSIX paths and file: URLs. Folder names can contain spaces, so it rather removes too much than leave a part of the user's name. */
 const FILE_PATH = /(?:file:\/\/|\b[a-z]:[\\/]|\\\\|(?<![\w./])\/(?=[\w.@-]))(?:[^\n"'`<>|*?:]|'(?=\w))*/gi;
 
-/** Cut a long text between two words. */
-const shorten = (text: string, max: number) => (text.length <= max ? text : `${text.slice(0, max - 1).replace(/\s+\S*$/, "")}…`);
+/** Cut a long text between two words, unless a very long "word" would be lost, such as a sentence in Japanese. */
+const shorten = (text: string, max: number) => (text.length <= max ? text : `${text.slice(0, max - 1).replace(/\s+\S{0,30}$/, "")}…`);
 
 /** Remove anything that could identify the computer, network or vehicle from an error text. */
 export function scrub(text: string): string {
@@ -46,7 +46,7 @@ export function scrub(text: string): string {
     .replace(/ble:[0-9a-f-]+|\bperipheral [0-9a-f]{12,}|\b[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}\b/gi, "<device>")
     .replace(/\b(?:\d{1,3}\.){3}\d{1,3}(?::\d+)?\b/g, "<address>")
     .replace(/\[[0-9a-f:]+\](?::\d+)?/gi, "<address>")
-    .replace(/(?:serial:)?(?:\/dev\/[\w.-]+|COM\d+)(?:@\d+)?/gi, "<port>")
+    .replace(/(?:serial:)?(?:\/dev\/[\w.-]*\w|COM\d+)(?:@\d+)?/gi, "<port>")
     .replace(FILE_PATH, "<path>")
     .replace(/\b[A-HJ-NPR-Z0-9]{17}\b/g, "<VIN>")
     .replace(new RegExp(`\\b${CHASSIS_NUMBER.source}\\b`, "g"), "<chassis number>")
@@ -120,12 +120,12 @@ export async function runCheck(target: CheckTarget, now: () => number = () => Da
     });
     await call("Control modules (09 with headers)", "read_ecu_info", d => {
       if (typeof d.protocol === "string") facts.protocol = d.protocol;
-      if (d.supported !== true) return typeof d.note === "string" ? `not supported: ${shorten(scrub(d.note), 80)}` : "not supported";
+      if (d.supported !== true) return typeof d.note === "string" ? `not supported: ${shorten(scrub(d.note), 90)}` : "not supported";
       const modules = Array.isArray(d.modules) ? d.modules : [];
       return `OK: ${modules.length} module${modules.length === 1 ? "" : "s"}`;
     });
     await call("Monitor tests (06 with headers)", "read_monitor_tests", d => {
-      if (d.supported !== true) return typeof d.note === "string" ? `not supported: ${shorten(scrub(d.note), 80)}` : "not supported";
+      if (d.supported !== true) return typeof d.note === "string" ? `not supported: ${shorten(scrub(d.note), 90)}` : "not supported";
       const c = (d.counts ?? {}) as Record<string, unknown>;
       return `OK: ${c.pass} pass, ${c.fail} fail, ${c.not_run} not run${Array.isArray(d.misfire_counts) ? `, misfire counts for ${d.misfire_counts.length} cylinders` : ""}`;
     });

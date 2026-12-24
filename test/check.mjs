@@ -20,6 +20,8 @@ test('scrub removes addresses, ports and text like a VIN or a chassis number', (
   // A long text ends between two words, and without a hint that would point to nothing.
   assert.equal(scrub(`Could not open serial:COM7: ${'busy '.repeat(40)}`), `Could not open <port>: ${'busy '.repeat(27).trim()}…`);
   assert.equal(scrub('Could not open serial:COM7: busy. Close it first. See docs/troubleshooting.md.'), 'Could not open <port>: busy. Close it first.');
+  // Text without spaces, such as a message of a Japanese Windows, is cut instead of lost. The full stop behind a port stays.
+  assert.match(scrub(`Could not open /dev/ttyUSB0. ${'操作を完了できません。'.repeat(30)}`), /^Could not open <port>\. (操作を完了できません。){10}.{0,30}…$/);
   assert.ok(scrub('x'.repeat(500)).length <= 160);
 });
 

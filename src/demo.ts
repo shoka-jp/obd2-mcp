@@ -1,9 +1,10 @@
-import { displayValue, unitSystem } from "./units.js";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { Elm327 } from "./elm327.js";
 import { MockTransport, type MockScenario } from "./mock.js";
+import { monitorName, value } from "./report-text.js";
 import { buildServer } from "./server.js";
+import { unitSystem } from "./units.js";
 import { VERSION } from "./version.js";
 
 /** Run a read-only simulation without requiring an external MCP client. */
@@ -49,10 +50,8 @@ export async function runDemo(summary = false, lang: "en" | "ja" = "en", scenari
       const mentionsP0420 = codes.stored_dtcs.includes("P0420") || (permanent ?? []).includes("P0420");
       // OBD2MCP_UNITS=imperial shows US units, like the readable report.
       const system = unitSystem(process.env);
-      const show = (value: number, unit: string) => {
-        const d = displayValue(value, unit, system);
-        return `${d.value} ${d.unit}`;
-      };
+      const show = (number: number, unit: string) => value(number, unit, system);
+      const open = incomplete.map(name => monitorName(name, lang)).join(lang === "ja" ? "、" : ", ");
       if (lang === "ja") {
         console.log("模擬デモ — 実車には接続せず、コードも消去していません");
         console.log(`模擬シナリオ: ${scenario}`);
@@ -60,7 +59,7 @@ export async function runDemo(summary = false, lang: "en" | "ja" = "en", scenari
         console.log(`エンジン警告灯: ${codes.mil_on ? "点灯" : "消灯"}`);
         console.log(`消去しても残るコード: ${permanent === null ? "不明（応答なし）" : permanent.join(", ") || "なし"}`);
         console.log(`フリーズフレームのコード: ${frame?.dtc ?? "なし"}`);
-        console.log(`未完了のレディネスモニター: ${incomplete.join(", ") || "なし"}`);
+        console.log(`未完了のレディネスモニター: ${open || "なし"}`);
         if (hasSinceClear) console.log(`前回のコード消去から: 暖機${warmups}回・${show(distance, "km")}`);
         console.log(`現在のエンジン回転数: ${live.rpm.value} ${live.rpm.unit}`);
         console.log(`現在の冷却水温: ${show(live.coolant_temp.value, live.coolant_temp.unit)}`);
@@ -68,7 +67,7 @@ export async function runDemo(summary = false, lang: "en" | "ja" = "en", scenari
         if (clearedSigns) console.log("記録済みのコードはないのに、消去しても残るコードがあります。最近コードが消去され、修理がまだ確認されていない可能性があります。証拠ではなく、理由を確認するための材料です（docs/used-car-check.md）。");
         console.log("これは模擬データであり、診断結果ではありません。コードだけで故障部品は特定できません。");
         console.log("実車ではコードとフリーズフレームを消去せず保存し、車両メーカーの手順を確認するか整備士に相談してください。");
-        console.log("完全なJSONは、--summary を付けずに同じコマンドを実行すると表示されます。");
+        console.log("完全なJSONは、--summary と --lang ja を付けずに同じコマンドを実行すると表示されます。");
       } else {
         console.log("SIMULATED DEMO — no vehicle connected; no codes cleared");
         console.log(`Scenario: ${scenario}`);
@@ -76,7 +75,7 @@ export async function runDemo(summary = false, lang: "en" | "ja" = "en", scenari
         console.log(`Check-engine light: ${codes.mil_on ? "on" : "off"}`);
         console.log(`Permanent codes: ${permanent === null ? "unknown (no answer)" : permanent.join(", ") || "none"}`);
         console.log(`Freeze frame: ${frame?.dtc ?? "none"}`);
-        console.log(`Incomplete readiness monitors: ${incomplete.join(", ") || "none"}`);
+        console.log(`Incomplete readiness monitors: ${open || "none"}`);
         if (hasSinceClear) console.log(`Since codes were last cleared: ${warmups} warm-up${warmups === 1 ? "" : "s"}, ${show(distance, "km")}`);
         console.log(`Current engine speed: ${live.rpm.value} ${live.rpm.unit}`);
         console.log(`Current coolant temperature: ${show(live.coolant_temp.value, live.coolant_temp.unit)}`);

@@ -78,6 +78,9 @@ const MONITORS: Record<string, { en: string; ja: string }> = {
   egr_vvt_system: { en: "EGR/VVT system (diesel)", ja: "EGR・可変バルブ系統（ディーゼル）" },
 };
 
+/** The name of a readiness monitor for people. */
+export const monitorName = (name: string, lang: ReportLanguage): string => MONITORS[name]?.[lang] ?? name;
+
 const SENSORS_JA: Record<string, string> = {
   engine_load: "エンジン負荷",
   coolant_temp: "冷却水温",
@@ -315,7 +318,8 @@ function unit(u: string): string {
   return u === "degC" ? "°C" : u === "degF" ? "°F" : u === "count" || u === "lambda" ? "" : u;
 }
 
-function value(v: number, u: string, system: UnitSystem): string {
+/** A value as a person writes it, for example "89°C" or "12 km". */
+export function value(v: number, u: string, system: UnitSystem): string {
   const converted = displayValue(v, u, system);
   const text = String(converted.value);
   const shown = unit(converted.unit);
