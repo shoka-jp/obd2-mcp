@@ -64,6 +64,18 @@ const FAILURE_GAP = 5000;
  */
 export const SAME_CAR = 10000;
 
+/**
+ * A control module that has asked for more time and not answered yet (7F xx 78) misses the next request, or its late answer
+ * stands among the others. So the next request waits this long, in milliseconds.
+ */
+const BUSY_WAIT = 1500;
+
+/**
+ * All these waits together, in milliseconds, until the car has had a rest (SAME_CAR). A report is one row of requests: with
+ * a slow search it takes up to 47 s, and programs often give up after 60 s.
+ */
+const BUSY_LIMIT = 6000;
+
 /** Requests for trouble codes: stored, pending and permanent. */
 const CODE_REQUESTS = ["03", "07", "0A"];
 
@@ -80,6 +92,8 @@ export class Elm327 {
   /** Time spent on failed requests and searches in a row since the vehicle last answered, and when the last one ended. */
   private unanswered = { ms: 0, ended: 0 };
   private pause: { until: number; text: string } | null = null;
+  /** Until when a module may still be busy with the last request, and how long requests may still wait for that. */
+  private busy = { until: 0, left: BUSY_LIMIT };
   private failedStart: { until: number; error: unknown } | null = null;
   /**
    * Headers stay on, because they name the sender: several control modules have answered one request, or the only one has
@@ -114,7 +128,7 @@ export class Elm327 {
   /** Serializes requests, so a headers-on section (withHeaders) never interleaves with another request. */
   private queue: Promise<unknown> = Promise.resolve();
 
-  constructor(private transport: Transport) {}
+  constructor(private transport: Transport, private sleep = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms))) {}
 
   describe(): string {
     return this.transport.describe();
@@ -158,6 +172,7 @@ export class Elm327 {
         this.vehicleAnswered = false;
         this.unanswered.ms = 0;
         this.pause = null;
+        this.busy = { until: 0, left: BUSY_LIMIT };
         this.failedStart = null;
         this.several = this.nameless = this.fillsLines = this.ownSizes = false;
         this.seen.clear();
@@ -297,6 +312,11 @@ export class Elm327 {
     if (this.pause && performance.now() < this.pause.until) {
       throw new Error(`Adapter error for "${cmd}": ${this.pause.text} (not sent: the adapter has just searched for the vehicle)`);
     }
+    const wait = Math.min(this.busy.until - performance.now(), this.busy.left);
+    if (wait > 0) {
+      this.busy.left -= wait;
+      await this.sleep(wait);
+    }
     const sent = performance.now();
     const raw = await this.transport.sendRaw(cmd, this.vehicleAnswered ? undefined : SEARCH_TIMEOUT);
     const ms = performance.now() - sent;
@@ -311,8 +331,10 @@ export class Elm327 {
       if (performance.now() - this.answered > SAME_CAR) {
         this.engineMonitors = undefined;
         this.cars++;
+        this.busy.left = BUSY_LIMIT;
       }
       this.answered = performance.now();
+      if (splitPending(lines, cmd).pending.length > 0) this.busy.until = this.answered + BUSY_WAIT;
       return lines;
     }
     // No answer can simply mean that the vehicle does not support this request. Not so after an adapter error, and
@@ -559,6 +581,7 @@ export class Elm327 {
       this.nameless = true;
       return asOne();
     }
+    if (asked) this.busy.until = performance.now() + BUSY_WAIT; // whoever asked for more time was silent now
     throw changed(cmd, raw, second);
   }
 

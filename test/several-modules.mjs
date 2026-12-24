@@ -36,7 +36,7 @@ function printed(address, message, headers) {
  */
 function carWith(modules, { ignoresHeaders = false, reversed = () => false } = {}) {
   const car = {
-    sent: [], headers: false, reads: {}, modules,
+    sent: [], headers: false, reads: {}, modules, waits: [], sleep: async ms => { car.waits.push(ms); },
     describe: () => 'tcp:192.168.0.10:35000', open: async () => {}, close: async () => {},
     sendRaw: async command => {
       car.sent.push(command);
@@ -62,7 +62,7 @@ function carWith(modules, { ignoresHeaders = false, reversed = () => false } = {
 const requests = car => car.sent.filter(command => !command.startsWith('AT'));
 
 async function session(t, car, approval) {
-  const server = buildServer(new Elm327(car), false, { reportDir: null, sleep: async () => {} });
+  const server = buildServer(new Elm327(car, ms => car.sleep(ms)), false, { reportDir: null, sleep: async () => {} });
   const client = new Client({ name: 'modules-test', version: '1' }, approval ? { capabilities: { elicitation: { form: {} } } } : {});
   if (approval) client.setRequestHandler(ElicitRequestSchema, async () => ({ action: 'accept', content: { approve: true } }));
   const [a, b] = InMemoryTransport.createLinkedPair();
@@ -1235,4 +1235,51 @@ test('clearing codes: whoever was heard has to confirm, also if its answer to 01
   assert.deepEqual(await clear({ '7E8': twice, '7E9': gearbox }), ['7E8', '7E9']);
   for (const answer of ['7F0121', '01000400']) assert.deepEqual(await clear({ '7E8': engine, '7E9': { ...gearbox, '0101': answer } }), ['7E8', '7E9'], `${answer} to 0101`);
   for (const answer of [gearbox['0101'], '7F0121']) assert.match(await clear({ '7E8': twice, '7E9': { ...gearbox, '0101': answer, '04': '7F0422' } }), /Unexpected answer from 7E9: 7F0422; confirmed by 7E8$/);
+});
+
+test('after a 78 without an answer the next request waits, so that the busy module hears it; never without 78, and not for long', async t => {
+  let clock = 0;
+  t.mock.method(performance, 'now', () => clock);
+  const pids = ['rpm', 'coolant_temp', 'vehicle_speed'];
+  // The engine needs a second for 010C and hears nothing until then. The gearbox has a coolant temperature as well.
+  let busy = 0;
+  const hears = answer => () => (clock < busy ? null : answer);
+  const engine = { ...Object.fromEntries(Object.entries({ ...says({}), ...ENGINE }).map(([command, answer]) => [command, hears(answer)])), '010C': () => { busy = clock + 1000; return wait('010C'); } };
+  const car = carWith({ '7E8': engine, '7E9': { ...says({ monitors: '040000' }), ...GEARBOX } });
+  car.sleep = async ms => { car.waits.push(ms); clock += ms; };
+  const { live_data } = await (await session(t, car))('read_live_data', { pids });
+  assert.match(live_data.rpm.error, /asked for more time/);
+  assert.deepEqual([live_data.coolant_temp, live_data.vehicle_speed], [{ value: 83, unit: 'degC', module: '7E8' }, { value: 0, unit: 'km/h', module: '7E8' }]);
+  assert.deepEqual(car.waits, [1500], 'once, and not again when the answers come');
+  // The same if a module is silent on the second read of an answer behind 78, which can then be that of another one.
+  const silent = carWith({ '7E8': { '0105': read => (read === 1 ? wait('0105') : null) }, '7E9': GEARBOX });
+  await (await session(t, silent))('read_live_data', { pids: ['coolant_temp', 'vehicle_speed'] });
+  assert.deepEqual(silent.waits, [1500]);
+  // Codes are cleared only after such a wait, too, and the request is still sent once.
+  const old = process.env.OBD2MCP_ENABLE_CLEAR;
+  process.env.OBD2MCP_ENABLE_CLEAR = '1';
+  t.after(() => { if (old === undefined) delete process.env.OBD2MCP_ENABLE_CLEAR; else process.env.OBD2MCP_ENABLE_CLEAR = old; });
+  const clearing = carWith({ '7E8': { '0101': wait('0101'), '04': '44' } });
+  clearing.sleep = async ms => { clearing.sent.push(`wait ${ms}`); };
+  await (await session(t, clearing, true))('clear_dtcs', { confirm: true });
+  assert.deepEqual(clearing.sent.filter(command => !command.startsWith('AT')), ['0101', 'wait 1500', '04']);
+  // Every answer is too late: all waits of a report together are limited, until the car has had a rest or is connected again.
+  const late = carWith({ '7E8': Object.fromEntries(Object.keys({ ...says({}), ...ENGINE, '020200': '' }).map(command => [command, wait(command)])) });
+  const call = await session(t, late);
+  const waited = async () => { late.waits.length = 0; await call('read_diagnostic_report'); return late.waits.reduce((sum, ms) => sum + ms, 0); };
+  assert.equal(await waited(), 6000);
+  assert.equal(await waited(), 0);
+  clock += 10001;
+  assert.equal(await waited(), 6000);
+  await call('reconnect');
+  assert.equal(await waited(), 6000);
+  // Whoever does not ask for more time, or answers right after it, never waits.
+  for (const change of [answers => answers, slow]) {
+    const modules = { '7E8': change({ ...says({ stored: ['P0420'], permanent: [] }), ...ENGINE }), '7E9': change({ ...says({ monitors: '040000', permanent: [] }), ...GEARBOX }) };
+    for (const quick of [carWith({ '7E8': modules['7E8'] }), carWith(modules)]) {
+      const ask = await session(t, quick);
+      for (const tool of ['read_diagnostic_report', 'read_supported_pids', 'read_vin', 'read_ecu_info', 'read_monitor_tests']) await ask(tool);
+      assert.deepEqual(quick.waits, []);
+    }
+  }
 });
