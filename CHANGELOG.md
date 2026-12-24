@@ -113,7 +113,7 @@
 
 - Tests: `test/docs.mjs` compares, section by section, which names, commands and links the English and the Japanese documents hold, and finds links from Japanese text to English text that there is in Japanese, too.
 
-- Small texts of the program: `--help` names `OBD2MCP_ENABLE_CLEAR`, too. The summary of `--check` no longer ends an error in the middle of a word. The Japanese demo says how to get the full JSON in the released package, not only after a build from source.
+- Small texts of the program: `--help` names `OBD2MCP_ENABLE_CLEAR`, too. The summary of `--check` no longer ends an error in the middle of a word. The Japanese demo says how to get the full JSON in the released package, not only after a build from source. The Japanese report writes アダプタ like the documents.
 
 ## [0.10.0] - 2026-12-23
 

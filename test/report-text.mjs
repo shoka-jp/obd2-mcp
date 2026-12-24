@@ -101,7 +101,7 @@ test('unavailable values stay visible and are never shown as normal', () => {
 
   // On paper at a workshop in Japan: the reason in Japanese, or none, but no English error text.
   for (const [error, why] of [
-    ['Timeout waiting for adapter response to "03" (8000 ms)', '（アダプターが応答しませんでした）'],
+    ['Timeout waiting for adapter response to "03" (8000 ms)', '（アダプタが応答しませんでした）'],
     ['Not every control module could be read (7E9 permanent_dtcs: 7E9 asked for more time (7F0A78), but its answer did not come in time)', '（制御ユニットの応答が間に合いませんでした）'],
     ['Adapter error for "03": UNABLE TO CONNECT', '（車と通信できませんでした）'],
     ['Vehicle returned NO DATA for "03" (parameter not supported, or ignition off)', '（車から応答がありませんでした）'],
