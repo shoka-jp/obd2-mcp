@@ -8,9 +8,9 @@
 [![MCP Registry](https://img.shields.io/badge/MCP_Registry-io.github.shoka--jp%2Fobd2--mcp-4b7bec)](https://registry.modelcontextprotocol.io/v0/servers?search=io.github.shoka-jp/obd2-mcp)
 [![Claude Desktop拡張機能](https://img.shields.io/badge/Claude_Desktop-1%E3%83%95%E3%82%A1%E3%82%A4%E3%83%AB%E3%81%AE%E6%8B%A1%E5%BC%B5%E6%A9%9F%E8%83%BD_%28.mcpb%29-d97757)](https://github.com/shoka-jp/obd2-mcp/releases/latest)
 
-**Claudeが、あなたの車のデータを直接読めるように。** obd2-mcpは、安価なELM327アダプタ経由で、AIアシスタントが車のOBD-IIデータを読めるようにするMCPサーバーです。故障コード（DTC）、フリーズフレーム、ライブセンサー、レディネスモニタ、車自身の自己診断の結果、車台番号（VIN）に対応しています。
+**Claudeが、あなたの車のデータを直接読めるように。** obd2-mcpは無料のMCPサーバー（AIアプリに機能を加えるプログラム）です。車の診断用コネクタ（OBD-II）に挿した安価なELM327アダプタを通じて、故障コード、故障したときの記録（フリーズフレーム）、センサーの現在値、車の自己診断の進み具合と結果（レディネスモニターなど）、車台番号（VIN）を読み取ります。
 
-Claudeに「エンジン警告灯が点いたのはなぜ？」と聞くと、**実車から実際のコードを読み取り**、消える前にフリーズフレームを確保し、燃料補正を確認して原因を推論します。スキャナーの画面を手で書き写す必要はありません。中古車を買う前の確認、車検前の警告灯・故障コードの確認（合否の判定ではありません）、修理後の確認、整備工場に渡すレポートの作成にも使えます。
+Claudeに「エンジン警告灯が点いたのはなぜ？」と聞くと、実際の故障コードを、消える前に車から読み取り、原因を推論します。中古車を買う前の確認、車検前の警告灯・故障コードの確認（合否の判定ではありません）、修理後の確認、整備工場に渡すレポートの作成にも使えます。
 
 **既定は読み取りのみ。** 最初は模擬車両で動きます。ツールは車両から読み取るだけで、任意のコマンドを送るツールはありません。唯一車の状態を変えるコード消去は、自分で有効にして確認画面で承認しない限り、実車では使えません（[安全設計とスコープ](#安全設計とスコープ)）。
 
@@ -18,14 +18,20 @@ Claudeに「エンジン警告灯が点いたのはなぜ？」と聞くと、**
 
 ![3ステップ：Claude Desktop拡張またはnpxでインストール、check_engine_lightプロンプトで模擬車両を試す、アダプタを挿してイグニッションをONにし、Claudeに接続を頼む。最初は模擬データで、既定は読み取りのみ、実車のコード消去は無効です。](docs/images/get-started-ja.svg)
 
+### 必要なもの
+
+- **車のそばに持って行けるパソコン。** [Claude Desktop](https://claude.ai/download)（Claudeのパソコン用アプリ）とClaudeのアカウントも必要です。スマートフォンだけでは使えません。Claudeはネットがないと動かないため、車のそばでは、スマートフォンのテザリングなどでパソコンをネットにつなぎます。
+- **ELM327アダプタ。** USBかクラシックBluetoothのものを選びます。iPhone用のもの（Bluetooth LEのみの製品）は、Claude Desktopの拡張機能では使えません。
+- **応答する車。** 多くの電気自動車、一部の最新の車、一部の古い車は応答しません。
+
+アダプタを買う前に、[使えるアダプタと車](./docs/adapters.md#日本語)を確認してください。
+
 ### インストール
 
 - **Claude Desktop：** [最新リリース](https://github.com/shoka-jp/obd2-mcp/releases/latest)から `obd2-mcp-0.10.0.mcpb` をダウンロードして開きます（[詳しく](#claude-desktop拡張機能としてインストール)）。
-- **Claude Code：** `claude mcp add obd2 -- npx -y --package=https://github.com/shoka-jp/obd2-mcp/releases/download/v0.10.0/obd2-mcp-0.10.0.tgz obd2-mcp`（[ほかのMCPクライアント](#gitもビルドも使わない方法)）
+- **Claude Code：** `claude mcp add obd2 -- npx -y --package=https://github.com/shoka-jp/obd2-mcp/releases/download/v0.10.0/obd2-mcp-0.10.0.tgz obd2-mcp`（[Windowsの場合、ほかのMCPクライアント](#gitもビルドも使わない方法)）
 
-最初は模擬車両（暖機済みでアイドリング中、P0420を記録したセダン）につながるので、アダプタを買う前にすべて試せます。「模擬車両の故障コードを読んで、お金をかける前に確認すべきことを教えて」と聞いてみてください。
-
-**アダプタを買う前、使う前に、**[使えるアダプタと車](./docs/adapters.md#日本語)を確認してください。iPhone用のBluetoothアダプタ（Bluetooth LEのみの製品）はClaude Desktopの拡張機能では使えません。古い車には、まったく応答しないものもあります。合うアダプタを用意できたら、車に挿してイグニッションをONにし、Claudeに接続を頼みます（[方法](#実車への接続)）。
+最初は模擬車両（暖機済みでアイドリング中、P0420を記録したセダン）につながるので、アダプタを買う前にすべて試せます。「模擬車両の故障コードを読んで、お金をかける前に確認すべきことを教えて」と聞いてみてください。実車では、アダプタを挿してイグニッションをONにし、Claudeに接続を頼みます（[方法](#実車への接続)）。
 
 ### Claudeを使わずに、ターミナルで試す
 
@@ -44,21 +50,17 @@ npm exec --yes --package=https://github.com/shoka-jp/obd2-mcp/releases/download/
 | AIクライアントも車もなしで、どんな結果が出るか見る | 上のデモコマンド | Node.js 22または24 |
 | Claude Desktopで使う | [`.mcpb` 拡張機能をインストール](#claude-desktop拡張機能としてインストール) | Claude Desktop |
 | Claude Codeなど他のMCPクライアントで使う | [`npx` でリリースパッケージを登録](#gitもビルドも使わない方法) | Node.js 22または24 |
-| 中古車を買う前に確認する | [家で準備し、当日に `used_car_check` プロンプトを使う](./docs/used-car-check.md#日本語) | 車のそばでネットにつながるノートパソコン、USBかクラシックBluetoothのアダプタ（[選び方](./docs/adapters.md#日本語)）、売り手の了承 |
-| 自分の車のデータを読む | アダプタを挿してClaudeに「つないで」と頼む（[手順](#実車への接続)）。困ったら[トラブルシューティング](./docs/troubleshooting.md#日本語) | 車のそばでネットにつながるノートパソコンと、USBかクラシックBluetoothのアダプタ（[選び方](./docs/adapters.md#日本語)） |
-| コードを変更する・開発に参加する | [ソースからビルド](#ソースからビルドする方法)と[貢献ガイド](./CONTRIBUTING.md) | GitとNode.js |
+| 中古車を買う前に確認する | [家で準備し、当日に `used_car_check` プロンプトを使う](./docs/used-car-check.md#日本語) | [パソコンとアダプタ](#必要なもの)、売り手の了承 |
+| 自分の車のデータを読む | アダプタを挿してClaudeに「つないで」と頼む（[手順](#実車への接続)）。困ったら[トラブルシューティング](./docs/troubleshooting.md#日本語) | [パソコンとアダプタ](#必要なもの) |
+| コードを変更する・開発に参加する | [ソースからビルド](#ソースからビルドする方法)と[貢献ガイド](./CONTRIBUTING.md#日本語) | GitとNode.js |
 
 どの方法も最初は模擬車両で動くので、車につなぐ前に設定を確認できます。MCPクライアントでは、`check_engine_light` などの[ガイド付きプロンプト](#ガイド付きプロンプト)から始めると簡単です。Claudeはまず実車への接続を勧めるので、練習するときは模擬車両を使いたいと伝えてください。
 
-**開発に参加する：** [初めての方向けIssue](https://github.com/shoka-jp/obd2-mcp/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22good%20first%20issue%22)から選べます。[貢献ガイド](./CONTRIBUTING.md)もご覧ください。ドキュメント修正・テスト・質問を日本語でも歓迎します。スペイン語での質問や、[スペイン語の短い案内](./docs/README.es.md)の修正も歓迎します。質問や使い方の共有は[Discussions](https://github.com/shoka-jp/obd2-mcp/discussions)へどうぞ。[感想・質問を送る](https://github.com/shoka-jp/obd2-mcp/issues/new?template=first-experience.yml)（GitHub上で公開されます）。
-
-obd2-mcpは[公式MCPレジストリ](https://registry.modelcontextprotocol.io/v0/servers?search=io.github.shoka-jp/obd2-mcp)に `io.github.shoka-jp/obd2-mcp` として掲載されており、レジストリを参照するMCPクライアントやディレクトリから各リリースを見つけられます。
-
-**OBD-IIのMCPサーバーを比べている方へ:** [OBD-IIのMCPサーバーの選び方](./docs/alternatives.md#日本語)に、obd2-mcpが向いている場合（Python不要、ファイル1つで導入、模擬車両、既定は読み取りのみ）と、ほかのプロジェクトのほうが合う場合（Bluetooth LEアダプタ、UDSやメーカー固有データ）を率直にまとめています。
+**OBD-IIのMCPサーバーを比べている方へ：** [OBD-IIのMCPサーバーの選び方](./docs/alternatives.md#日本語)に、obd2-mcpが向いている場合と、ほかのプロジェクトのほうが合う場合を率直にまとめています。
 
 ## Claude Desktop：拡張機能としてインストール
 
-v0.4.0以降の各[GitHubリリース](https://github.com/shoka-jp/obd2-mcp/releases/latest)には、Claude Desktop用の拡張機能 `obd2-mcp-<バージョン>.mcpb` を添付します。Git・ビルド・JSONの編集は不要です。
+各[GitHubリリース](https://github.com/shoka-jp/obd2-mcp/releases/latest)には、Claude Desktop用の拡張機能 `obd2-mcp-<バージョン>.mcpb` を添付します。Git・ビルド・JSONの編集は不要です。
 
 1. リリースから `.mcpb` ファイルをダウンロードします。
 2. Claude Desktopで開き（ダブルクリック、または **設定 → 拡張機能** からインストール）、インストールを確定します。
@@ -66,7 +68,7 @@ v0.4.0以降の各[GitHubリリース](https://github.com/shoka-jp/obd2-mcp/rele
 
 **実車のアダプタを使うときは、頼むだけです**（[車のそばでの手順](#実車への接続)）。接続はClaude Desktopを再起動するまで有効で、再起動すると模擬車両に戻ります。固定したいときは、拡張機能の設定で **Adapter connection** をClaudeが示した値（例：`serial:COM3`、`tcp:192.168.0.10:35000`）にします。拡張機能には依存パッケージと、Windows・macOS・Linux用のシリアル通信部品を同梱しています。リリース時の確認はLinux上の模擬車両で行っており、Windows・macOSへのインストールと実アダプタでの動作は未検証です。
 
-## クイックスタート(モックモード — ハードウェア不要)
+## ほかのMCPクライアントで使う・ソースからビルドする
 
 ### Gitもビルドも使わない方法
 
@@ -80,7 +82,7 @@ claude mcp add obd2 -- npx -y --package=https://github.com/shoka-jp/obd2-mcp/rel
 
 Windows（WSLではない環境）では `npx` の前に `cmd /c` を付けます。
 
-**Claude Desktop**（`claude_desktop_config.json`）:
+**拡張機能を使わないClaude Desktop**（`claude_desktop_config.json`）:
 
 ```json
 {
@@ -162,6 +164,48 @@ MCPクライアントなしでシナリオを確認するには、デモのコ�
 
 何を聞けばよいか迷ったら、モックの手順書に[シナリオごとの質問例](./docs/try-mock.md#シナリオごとの質問例)があります。
 
+## 実車への接続
+
+ELM327互換のアダプタ（[使えるアダプタと車](./docs/adapters.md#日本語)）と、車のそばに持って行けるパソコンが必要です。Claudeはインターネットがないと動かないため、スマートフォンのテザリングなどで、車のそばでもパソコンをネットにつないでおきます。対応状況は車種・販売地域・通信規格・アダプタ・接続方式によって異なり、このプロジェクトでは実車とアダプタの組み合わせをまだ検証していません。
+
+1. **停車して**、アダプタを車のOBD-IIポートに挿し、イグニッションをONにします。
+2. **USB：** ケーブルをパソコンにつなぎます。**クラシックBluetooth：** ここで、パソコンのBluetooth設定からペアリングします。アダプタは車から電気をもらって動くため、家ではパソコンから見つかりません。**WiFiとBluetooth LE** には制限があります。出かける前に[アダプタの選び方](./docs/adapters.md#日本語)を読んでください。
+3. **「車のアダプタにつないで」と頼みます。** ポート名の入力や再起動は不要です。アダプタが応答しても、車が応答するとは限りません。まず、故障コードなど読み取りだけの確認から始めてください。
+
+**このとき行われること：** `find_adapter` は、アダプタらしいポート（既知のUSBシリアル変換チップやBluetoothのシリアルポート）と、WiFiアダプタのネットワークにつないだ場合はよく使われる初期アドレスだけに識別コマンド（`ATZ`）を送り、車両には何も送りません。そのあとClaudeがあなたに確認し、`use_adapter` がアダプタの応答を確かめてから、このセッションの接続先を切り替えます。安全のため、`use_adapter` が受け付けるのはシリアルポート名、Bluetooth LEの機器ID、家庭内ネットワークのWiFiアドレスだけで、コード消去は、自分で有効にしていない限り無効のままです。
+
+接続先を固定するときは、環境変数またはCLIフラグで指定します:
+
+| アダプタ | 設定 |
+|---|---|
+| USB / Bluetooth(シリアル) | `OBD2MCP_CONNECTION=serial:COM3`(Windows)/ `serial:/dev/ttyUSB0`(Linux)/ `serial:/dev/tty.usbserial-XXXX`(macOS) |
+| LinuxでのBluetooth | `OBD2MCP_CONNECTION=serial:/dev/rfcomm0`（アダプタをペアリングし、`rfcomm` で割り当てたあと。[手順](./docs/troubleshooting.md#bluetoothアダプタ)） |
+| WiFi | `OBD2MCP_CONNECTION=tcp:192.168.0.10:35000` |
+| Bluetooth LE専用（実験的、v0.10.0以降、拡張機能では使えません） | `OBD2MCP_CONNECTION=ble:<ID>`（追加パッケージが必要。[手順](./docs/adapters.md#bluetooth-le専用アダプタ実験的)） |
+| モック(デフォルト) | `OBD2MCP_CONNECTION=mock` |
+
+**シリアルポート名を調べる：** MCPクライアントで `list_serial_ports` を実行するか、ターミナルで `node dist/index.js --list-ports` を実行します。OSが認識しているポートと、そのまま使える `serial:` の設定値を一覧表示します。ポートを開いたり車両と通信したりはしません。どれがアダプタか分からない場合は、アダプタを抜く（またはペアリングを解除する）前後で一覧を比べてください。既知のUSBシリアルチップ（FTDI・CH340・PL2303・CP210x）の表示は目安で、OBD-IIアダプタであることの証明ではありません。一覧表示には任意依存の `serialport` が必要です。WiFiアダプタは表示されません。
+
+**単位：** 回答と読みやすいレポートは既定でメートル法です。`OBD2MCP_UNITS=imperial`（Claude Desktopでは「Units」を `imperial`）にすると°F・mph・マイル・psiで表示します（Pa単位の小さな圧力であるEVAPの蒸気圧は水柱インチ、inH2O）。ツールのデータ自体はメートル法のままなので、レポートや比較の一貫性は保たれます。
+
+シリアルのボーレートは既定38400。必要なら`OBD2MCP_BAUD=115200`で変更します。
+
+接続先・ポート番号・ボーレートの形式が正しくない場合は、該当する設定名を示して起動を中止します。IPv6アドレスは `tcp:[fe80::1]:35000` のように角括弧で囲んで指定します。
+
+WiFiアダプターに10秒以内に接続できない場合はタイムアウトのエラーを返します。PCがアダプターのネットワークに接続されているか確認し、Claudeに再接続を頼んでください（`reconnect` ツール。再起動は不要です）。
+
+ポート・ペアリング・権限・車両の応答で困ったときは、[接続のトラブルシューティング](./docs/troubleshooting.md#日本語)を参照してください。
+
+**実車で試しましたか？** 動いた場合も動かなかった場合も、[動作報告](https://github.com/shoka-jp/obd2-mcp/issues/new?template=hardware-report.yml)をお願いします。報告は[動作報告のあった環境](./docs/compatibility.md#日本語)に掲載します（現時点でプロジェクトとして検証済みの環境はありません）。
+
+**かんたん互換性チェック：** アダプタを挿してイグニッションをONにし、`obd2-mcp --check` を実行します（リリースパッケージなら `npm exec --yes --package=<リリースの.tgzのURL> -- obd2-mcp --check`。WiFiアダプタは `--wifi`、接続先を指定するなら `--connection serial:COM3` を追加）。アダプタを探し、読み取り専用の確認を1つずつ行い、報告に貼り付けられる要約（アダプタ、通信方式、電圧、手順ごとの結果）を表示します。車台番号、ポート名、アドレスは含みません。
+
+実車接続でのClaude Code登録例:
+
+```bash
+claude mcp add obd2 --env OBD2MCP_CONNECTION=serial:COM3 -- node "/absolute/path/to/obd2-mcp/dist/index.js"
+```
+
 ## ガイド付きプロンプト
 
 何を聞けばよいか分からないときは、用意された6つのプロンプトを使えます。Claude Desktopでは添付（＋）メニューのサーバー名の下に表示され、Claude Codeでは `/mcp__obd2__check_engine_light` のようなスラッシュコマンドとして使えます。
@@ -208,48 +252,6 @@ MCPサーバーをクライアントに設定すると、**「read_diagnostic_re
 VINや車台番号の取得とコード消去は行わず、接続元を示す`source`フィールドも省きます。エラー文には機器情報が含まれる場合があるため、共有前に本文を確認してください。MCPクライアント側で保存・整形して相談に使う記録であり、実車の故障診断を確定するものではありません。印刷や送信に使える読みやすい形が必要なときは「整備工場に渡せる形にして」と頼むか（`format_diagnostic_report`、英語・日本語）、`obd2://report/latest.ja.md` を添付します。
 
 **何が変わったかを見る：** 試乗や修理のあとにもう一度レポートを集め、「前のレポートと比べて」と頼みます。`compare_diagnostic_reports` が、増えた・消えたコード、警告灯、完了した・リセットされたレディネスモニター、ライブ値の並びを示し、間にコードが消去された兆候を指摘します。収集済みのレポートだけを使い、車両には通信しません。日をまたいで比べるときは、**レポート履歴フォルダ**を設定します（Claude Desktopは拡張機能の設定の「Report history folder」、ほかのクライアントは `OBD2MCP_REPORT_DIR`）。実車のレポートがそこにJSONで保存され、再起動後も最新10件が読み込まれるので、「先週のレポートと比べて」と頼むだけで比べられます。レポートに車台番号は含まれず、模擬車両のレポートは保存しません。フォルダを設定しない場合は、`obd2://report/latest` を保存しておけば、あとでClaudeが `earlier_report_json` としてツールに渡せます。模擬車両では、レポートを集める → コードを消去する → もう一度集めて比べる、の順に試せます。
-
-## 実車への接続
-
-ELM327互換のアダプタ（[使えるアダプタと車](./docs/adapters.md#日本語)）と、車のそばに持って行けるパソコンが必要です。Claudeはインターネットがないと動かないため、スマートフォンのテザリングなどで、車のそばでもパソコンをネットにつないでおきます。対応状況は車種・販売地域・通信規格・アダプタ・接続方式によって異なり、このプロジェクトでは実車とアダプタの組み合わせをまだ検証していません。
-
-1. **停車して**、アダプタを車のOBD-IIポートに挿し、イグニッションをONにします。
-2. **USB：** ケーブルをパソコンにつなぎます。**クラシックBluetooth：** ここで、パソコンのBluetooth設定からペアリングします。アダプタは車から電気をもらって動くため、家ではパソコンから見つかりません。**WiFiとBluetooth LE** には制限があります。出かける前に[アダプタの選び方](./docs/adapters.md#日本語)を読んでください。
-3. **「車のアダプタにつないで」と頼みます。** ポート名の入力や再起動は不要です。アダプタが応答しても、車が応答するとは限りません。まず、故障コードなど読み取りだけの確認から始めてください。
-
-**このとき行われること：** `find_adapter` は、アダプタらしいポート（既知のUSBシリアル変換チップやBluetoothのシリアルポート）と、WiFiアダプタのネットワークにつないだ場合はよく使われる初期アドレスだけに識別コマンド（`ATZ`）を送り、車両には何も送りません。そのあとClaudeがあなたに確認し、`use_adapter` がアダプタの応答を確かめてから、このセッションの接続先を切り替えます。安全のため、`use_adapter` が受け付けるのはシリアルポート名、Bluetooth LEの機器ID、家庭内ネットワークのWiFiアドレスだけで、コード消去は、自分で有効にしていない限り無効のままです。
-
-接続先を固定するときは、環境変数またはCLIフラグで指定します:
-
-| アダプタ | 設定 |
-|---|---|
-| USB / Bluetooth(シリアル) | `OBD2MCP_CONNECTION=serial:COM3`(Windows)/ `serial:/dev/ttyUSB0`(Linux)/ `serial:/dev/tty.usbserial-XXXX`(macOS) |
-| LinuxでのBluetooth | `OBD2MCP_CONNECTION=serial:/dev/rfcomm0`（アダプタをペアリングし、`rfcomm` で割り当てたあと。[手順](./docs/troubleshooting.md#bluetoothアダプタ)） |
-| WiFi | `OBD2MCP_CONNECTION=tcp:192.168.0.10:35000` |
-| Bluetooth LE専用（実験的、v0.10.0以降、拡張機能では使えません） | `OBD2MCP_CONNECTION=ble:<ID>`（追加パッケージが必要。[手順](./docs/adapters.md#bluetooth-le専用アダプタ実験的)） |
-| モック(デフォルト) | `OBD2MCP_CONNECTION=mock` |
-
-**シリアルポート名を調べる：** MCPクライアントで `list_serial_ports` を実行するか、ターミナルで `node dist/index.js --list-ports` を実行します。OSが認識しているポートと、そのまま使える `serial:` の設定値を一覧表示します。ポートを開いたり車両と通信したりはしません。どれがアダプタか分からない場合は、アダプタを抜く（またはペアリングを解除する）前後で一覧を比べてください。既知のUSBシリアルチップ（FTDI・CH340・PL2303・CP210x）の表示は目安で、OBD-IIアダプタであることの証明ではありません。一覧表示には任意依存の `serialport` が必要です。WiFiアダプタは表示されません。
-
-**単位：** 回答と読みやすいレポートは既定でメートル法です。`OBD2MCP_UNITS=imperial`（Claude Desktopでは「Units」を `imperial`）にすると°F・mph・マイル・psiで表示します（Pa単位の小さな圧力であるEVAPの蒸気圧は水柱インチ、inH2O）。ツールのデータ自体はメートル法のままなので、レポートや比較の一貫性は保たれます。
-
-シリアルのボーレートは既定38400。必要なら`OBD2MCP_BAUD=115200`で変更します。
-
-接続先・ポート番号・ボーレートの形式が正しくない場合は、該当する設定名を示して起動を中止します。IPv6アドレスは `tcp:[fe80::1]:35000` のように角括弧で囲んで指定します。
-
-WiFiアダプターに10秒以内に接続できない場合はタイムアウトのエラーを返します。PCがアダプターのネットワークに接続されているか確認し、Claudeに再接続を頼んでください（`reconnect` ツール。再起動は不要です）。
-
-ポート・ペアリング・権限・車両の応答で困ったときは、[接続のトラブルシューティング](./docs/troubleshooting.md#日本語)を参照してください。
-
-**実車で試しましたか？** 動いた場合も動かなかった場合も、[動作報告](https://github.com/shoka-jp/obd2-mcp/issues/new?template=hardware-report.yml)をお願いします。報告は[動作報告のあった環境](./docs/compatibility.md#日本語)に掲載します（現時点でプロジェクトとして検証済みの環境はありません）。
-
-**かんたん互換性チェック：** アダプタを挿してイグニッションをONにし、`obd2-mcp --check` を実行します（リリースパッケージなら `npm exec --yes --package=<リリースの.tgzのURL> -- obd2-mcp --check`。WiFiアダプタは `--wifi`、接続先を指定するなら `--connection serial:COM3` を追加）。アダプタを探し、読み取り専用の確認を1つずつ行い、報告に貼り付けられる要約（アダプタ、通信方式、電圧、手順ごとの結果）を表示します。車台番号、ポート名、アドレスは含みません。
-
-実車接続でのClaude Code登録例:
-
-```bash
-claude mcp add obd2 --env OBD2MCP_CONNECTION=serial:COM3 -- node "/absolute/path/to/obd2-mcp/dist/index.js"
-```
 
 ## 対応するライブセンサーの確認
 
@@ -348,12 +350,10 @@ node dist/index.js --help  # コマンドラインのオプションと環境変
 
 ## プロジェクトを応援する
 
-役立った方は、次の方法で開発を応援していただけます。
-
-- [開発者をフォロー](https://github.com/shoka-jp)して、自動車 × AIの開発をチェックする。
-- リポジトリをStarして保存したり、必要としている人に紹介する。
-- [Issue](https://github.com/shoka-jp/obd2-mcp/issues)で、試した手順・期待した結果・実際の結果を共有する。ログから車台番号などの個人情報を取り除いてください。
-- [GitHub Sponsors](https://github.com/sponsors/shoka-jp)でオープンソース活動を支援する。
+- **質問や感想：** [Discussions](https://github.com/shoka-jp/obd2-mcp/discussions)へどうぞ。[初めて使った感想](https://github.com/shoka-jp/obd2-mcp/issues/new?template=first-experience.yml)も送れます（GitHub上で公開されます）。日本語・英語・スペイン語を歓迎します。
+- **不具合の報告：** [Issue](https://github.com/shoka-jp/obd2-mcp/issues)に、アダプタの種類、OS、接続方法、期待した結果と実際の結果を書いてください。ログから車台番号などの個人情報を取り除いてください。
+- **開発への参加：** [初めての方向けIssue](https://github.com/shoka-jp/obd2-mcp/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22good%20first%20issue%22)から選べます。[貢献ガイド](./CONTRIBUTING.md#日本語)もご覧ください。
+- **応援：** リポジトリにStarを付ける、必要としている人に紹介する、[開発者をフォロー](https://github.com/shoka-jp)する、[GitHub Sponsors](https://github.com/sponsors/shoka-jp)で支援する、のどれも励みになります。
 
 ## ライセンス
 

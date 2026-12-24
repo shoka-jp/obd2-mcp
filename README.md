@@ -8,9 +8,9 @@
 [![MCP Registry](https://img.shields.io/badge/MCP_Registry-io.github.shoka--jp%2Fobd2--mcp-4b7bec)](https://registry.modelcontextprotocol.io/v0/servers?search=io.github.shoka-jp/obd2-mcp)
 [![Claude Desktop extension](https://img.shields.io/badge/Claude_Desktop-one--file_extension_%28.mcpb%29-d97757)](https://github.com/shoka-jp/obd2-mcp/releases/latest)
 
-**Let Claude read your own car.** obd2-mcp is an MCP server that lets AI assistants read OBD-II data through cheap ELM327 adapters: trouble codes, the freeze frame, live sensors, readiness monitors, the car's own self-test results and the VIN.
+**Let Claude read your own car.** obd2-mcp is a free MCP server, a program that adds abilities to an AI app. Through a cheap ELM327 adapter in the car's diagnostic socket (OBD-II), it reads trouble codes, the values recorded when a fault came up (freeze frame), live sensors, the state and results of the car's self-tests (readiness monitors) and the VIN.
 
-Ask Claude *"why is my check-engine light on?"* and it reads the actual codes from your actual car, pulls the freeze frame before anything gets erased, checks the fuel trims, and reasons about causes — instead of you transcribing scanner output by hand. It also helps you check a used car before you buy, prepare for an emissions inspection and look again after a repair, and writes a report to hand to a workshop.
+Ask Claude *"why is my check-engine light on?"* and it reads the actual codes from your car, before anything gets erased, and reasons about causes. It also helps you check a used car before you buy, prepare for an emissions inspection and look again after a repair, and writes a report to hand to a workshop.
 
 **Read-only by default.** It starts with a simulated car, and the tools only read from the vehicle: there is no tool for sending arbitrary commands, and the one tool that changes something, clearing codes, stays off for real cars unless you turn it on and approve a confirmation ([safety and scope](#safety-and-scope)).
 
@@ -18,14 +18,20 @@ Ask Claude *"why is my check-engine light on?"* and it reads the actual codes fr
 
 ![Three steps: install with the Claude Desktop extension or npx, try the simulated car with the check_engine_light prompt, then plug in your adapter, turn the ignition on and ask Claude to connect. It starts with mock data, reads only by default, and code clearing is off for real cars.](docs/images/get-started-en.svg)
 
+### What you need
+
+- **A computer you can take to the car,** with [Claude Desktop](https://claude.ai/download) (the Claude app for computers) and a Claude account. A phone alone is not enough, but its hotspot can give the computer the internet connection that Claude needs there.
+- **An ELM327 adapter,** USB or classic Bluetooth. One made for the iPhone (Bluetooth LE only) does not work with the Claude Desktop extension.
+- **A car that answers.** Many electric cars, some of the newest cars and some older ones do not.
+
+Check [which adapters and cars can work](./docs/adapters.md) before you buy an adapter.
+
 ### Install
 
 - **Claude Desktop:** download `obd2-mcp-0.10.0.mcpb` from the [latest release](https://github.com/shoka-jp/obd2-mcp/releases/latest) and open it ([details](#claude-desktop-install-as-an-extension)).
-- **Claude Code:** `claude mcp add obd2 -- npx -y --package=https://github.com/shoka-jp/obd2-mcp/releases/download/v0.10.0/obd2-mcp-0.10.0.tgz obd2-mcp` ([other MCP clients](#without-git-or-a-build)).
+- **Claude Code:** `claude mcp add obd2 -- npx -y --package=https://github.com/shoka-jp/obd2-mcp/releases/download/v0.10.0/obd2-mcp-0.10.0.tgz obd2-mcp` ([Windows and other MCP clients](#without-git-or-a-build)).
 
-It starts with a simulated car (a warm idling sedan with a stored P0420), so you can try everything before buying an adapter. Ask: *"Read the simulated car's trouble codes and tell me what to check before I spend money."*
-
-**Before you buy or use an adapter,** see [which adapters and cars can work](./docs/adapters.md): a Bluetooth adapter made for the iPhone (Bluetooth LE only) does not work with the Claude Desktop extension, and some older cars do not answer at all. With the right one, plug it in, turn the ignition on and ask Claude to connect ([how](#connecting-a-real-car)).
+It starts with a simulated car (a warm idling sedan with a stored P0420), so you can try everything before buying an adapter. Ask: *"Read the simulated car's trouble codes and tell me what to check before I spend money."* With a real car, plug in the adapter, turn the ignition on and ask Claude to connect ([how](#connecting-a-real-car)).
 
 ### Or try it in a terminal, without Claude
 
@@ -44,21 +50,17 @@ It downloads the package attached to the [v0.10.0 release](https://github.com/sh
 | See what it returns, without an AI client or a car | The demo command above | Node.js 22 or 24 |
 | Use it in Claude Desktop | [Install the `.mcpb` extension](#claude-desktop-install-as-an-extension) | Claude Desktop |
 | Use it in Claude Code or another MCP client | [Register the release package with `npx`](#without-git-or-a-build) | Node.js 22 or 24 |
-| Check a used car before buying | [Prepare at home, then use the `used_car_check` prompt at the viewing](./docs/used-car-check.md) | A laptop that is online at the car, a USB or classic Bluetooth adapter ([which kind to buy](./docs/adapters.md)) and the seller's permission |
-| Read your own car | Plug in the adapter and ask Claude to connect ([steps](#connecting-a-real-car)), then [troubleshooting](./docs/troubleshooting.md) if needed | A laptop that is online at the car and a USB or classic Bluetooth adapter ([which kind to buy](./docs/adapters.md)) |
+| Check a used car before buying | [Prepare at home, then use the `used_car_check` prompt at the viewing](./docs/used-car-check.md) | [Computer and adapter](#what-you-need), and the seller's permission |
+| Read your own car | Plug in the adapter and ask Claude to connect ([steps](#connecting-a-real-car)), then [troubleshooting](./docs/troubleshooting.md) if needed | [Computer and adapter](#what-you-need) |
 | Change the code or contribute | [Build from source](#from-source) and the [contribution guide](./CONTRIBUTING.md) | Git and Node.js |
 
 Every path starts with the simulated vehicle, so you can check the setup before connecting a car. In your MCP client, the [guided prompts](#guided-prompts) such as `check_engine_light` are an easy first question. Claude then offers to connect to your car first; to practise, say that you want the simulated one.
 
-**Want to contribute?** [Find a first issue](https://github.com/shoka-jp/obd2-mcp/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22good%20first%20issue%22) or read the [contribution guide](./CONTRIBUTING.md). Documentation, tests and questions are welcome in English or Japanese; questions in Spanish and fixes to the [short Spanish guides](./docs/README.es.md) are welcome too. Ask questions or share how you use it in [Discussions](https://github.com/shoka-jp/obd2-mcp/discussions), or [share first-use feedback](https://github.com/shoka-jp/obd2-mcp/issues/new?template=first-experience.yml) (a public GitHub issue).
-
-obd2-mcp is listed in the [official MCP Registry](https://registry.modelcontextprotocol.io/v0/servers?search=io.github.shoka-jp/obd2-mcp) as `io.github.shoka-jp/obd2-mcp`, so MCP clients and directories that read the registry can find each release.
-
-**Comparing OBD-II MCP servers?** [Choosing an OBD-II MCP server](./docs/alternatives.md) says plainly where obd2-mcp fits (no Python, one-file install, a simulated car, read-only by default) and where another project may suit you better (Bluetooth LE adapters, UDS or manufacturer-specific data).
+**Comparing OBD-II MCP servers?** [Choosing an OBD-II MCP server](./docs/alternatives.md) says plainly where obd2-mcp fits and where another project may suit you better.
 
 ## Claude Desktop: install as an extension
 
-Each [GitHub release](https://github.com/shoka-jp/obd2-mcp/releases/latest) from v0.4.0 includes `obd2-mcp-<version>.mcpb`, a Claude Desktop extension. It needs no Git, build step or JSON editing:
+Each [GitHub release](https://github.com/shoka-jp/obd2-mcp/releases/latest) includes `obd2-mcp-<version>.mcpb`, a Claude Desktop extension. It needs no Git, build step or JSON editing:
 
 1. Download the `.mcpb` file from the release.
 2. Open it with Claude Desktop (double-click it, or install it from **Settings → Extensions**) and confirm the installation.
@@ -66,7 +68,7 @@ Each [GitHub release](https://github.com/shoka-jp/obd2-mcp/releases/latest) from
 
 **To use a real adapter, just ask** ([steps at the car](#connecting-a-real-car)). The connection lasts until Claude Desktop restarts, which brings back the simulated car; to keep it, set **Adapter connection** in the extension's settings to the value Claude shows (for example `serial:COM3` or `tcp:192.168.0.10:35000`). The extension includes its dependencies and serial-port support for Windows, macOS and Linux. Release checks start it with the mock vehicle on Linux; Windows and macOS installs and real adapters have not been verified.
 
-## Quick start (mock mode — no hardware)
+## Other MCP clients, and from source
 
 ### Without Git or a build
 
@@ -80,7 +82,7 @@ claude mcp add obd2 -- npx -y --package=https://github.com/shoka-jp/obd2-mcp/rel
 
 On native Windows, put `cmd /c` before `npx`.
 
-**Claude Desktop** (`claude_desktop_config.json`):
+**Claude Desktop without the extension** (`claude_desktop_config.json`):
 
 ```json
 {
@@ -348,12 +350,10 @@ See the [product roadmap](./docs/roadmap.md) for current release status, propose
 
 ## Support the project
 
-If this server is useful to you:
-
-- [Follow shoka-jp](https://github.com/shoka-jp) for automotive AI and MCP development.
-- Star this repository to bookmark it, and share it with someone who works with vehicle diagnostics.
-- [Report a reproducible issue](https://github.com/shoka-jp/obd2-mcp/issues) with your adapter type, operating system, connection mode, and expected versus actual behavior. Remove VINs, chassis numbers and other personal information from logs.
-- [Sponsor the maintainer](https://github.com/sponsors/shoka-jp) to support this open-source work.
+- **Ask or tell:** use [Discussions](https://github.com/shoka-jp/obd2-mcp/discussions), or send [first-use feedback](https://github.com/shoka-jp/obd2-mcp/issues/new?template=first-experience.yml) (a public GitHub issue), in English, Japanese or Spanish.
+- **Report a problem:** open an [issue](https://github.com/shoka-jp/obd2-mcp/issues) with your adapter type, operating system, connection mode, and expected versus actual behavior. Remove VINs, chassis numbers and other personal information from logs.
+- **Help:** [find a first issue](https://github.com/shoka-jp/obd2-mcp/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22good%20first%20issue%22) and read the [contribution guide](./CONTRIBUTING.md).
+- **Support:** star this repository, share it, [follow shoka-jp](https://github.com/shoka-jp) or [sponsor the maintainer](https://github.com/sponsors/shoka-jp).
 
 ## License
 
