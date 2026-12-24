@@ -457,11 +457,16 @@ export class Elm327 {
     return this.refusals.has(`${module} ${cmd}`);
   }
 
+  /** On CAN, a line that has lost four characters of a long address looks like one of an older car, from a module "03". */
+  private isStray(module: string): boolean {
+    return module.length === 2 && [...this.seen.keys()].some(known => known.length > 2);
+  }
+
   /** Remember which modules the car has. One that asks for more time is there as well. */
   private note(cmd: string, answers: ModuleAnswer[], lines: string[]): void {
     for (const module of refusing(lines, cmd)) this.refusals.add(`${module} ${cmd}`);
     for (const { module, bytes, error, pending } of answers) {
-      if (module === null || (error && !pending)) continue;
+      if (module === null || (error && !pending) || this.isStray(module)) continue;
       this.seen.set(module, (this.seen.get(module) ?? new Set()).add(cmd));
       if (cmd === "0101" && bytes.length === 4) (this.engineMonitors ??= new Map()).set(module, listsEngineMonitors(bytes));
     }
@@ -480,7 +485,7 @@ export class Elm327 {
       answers = splitByModule(lines, cmd, prefix, this.padded);
     }
     if (!answers) throw new Error(`Ambiguous response to "${cmd}": the adapter does not name the control modules (${lines.join(" | ")})`);
-    if (cmd === "0101") this.there = answers.map(a => a.module!);
+    if (cmd === "0101") this.there = answers.map(a => a.module!).filter(module => !this.isStray(module));
     if (answers.length === 0) throw new NotSupportedError(cmd, lines.join(" | "));
     this.note(cmd, answers, lines);
     // On the older protocols nothing shows that a line of a list is missing, and one line can be all that is left of two.
@@ -528,7 +533,12 @@ export class Elm327 {
       if (/^Adapter rejected ATH1/.test(err.message)) return this.lines(cmd); // nothing has been sent to the car yet
       throw err;
     });
-    return splitByModule(lines, cmd, prefix, this.padded) ?? [{ module: null, bytes: this.payload(cmd, prefix, lines) }];
+    const answers = splitByModule(lines, cmd, prefix, this.padded);
+    if (answers) return answers;
+    // The answer is 44 and nothing else. With more behind it, it is the rest of another line, for example of 7F 04 78.
+    const bytes = this.payload(cmd, prefix, lines);
+    if (bytes.length > 0) throw new Error(`Unexpected response to "${cmd}": ${lines.join(" | ")}`);
+    return [{ module: null, bytes }];
   }
 
   private async askCar(cmd: string, prefix: string): Promise<ModuleAnswer[]> {

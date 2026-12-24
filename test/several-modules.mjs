@@ -7,6 +7,7 @@ import { runCheck } from '../dist/check.js';
 import { compareReports } from '../dist/compare.js';
 import { Elm327 } from '../dist/elm327.js';
 import { errorHint } from '../dist/hints.js';
+import { isPending } from '../dist/modules.js';
 import { renderReport } from '../dist/report-text.js';
 import { buildServer } from '../dist/server.js';
 
@@ -936,6 +937,11 @@ test('more time for module information and monitor tests; without an answer they
   assert.deepEqual(unread, { address: '7E8', errors: { supported_information: '7E8 asked for more time (7F0978), but its answer did not come in time' } });
 });
 
+test('7F xx 78 with headers is found on all older protocols, and a line of codes is never taken for it', () => {
+  for (const header of ['486B10', '416B10', '83F110']) for (const command of ['0101', '03', '020200', '0902']) assert.equal(isPending(`${header}7F${command.slice(0, 2)}78B4`, command), true, `${header} ${command}`);
+  for (const [line, command] of [['4301017F037800', '03'], ['4701017F077800', '07'], ['416B1041018107', '0101']]) assert.equal(isPending(line, command), false, line);
+});
+
 test('a module that only asks for more time: an error that says so, never "no codes" or "not supported"', async t => {
   const silent = Object.fromEntries(['0101', '03', '07', '0A', '020200', '010C', '0902'].map(command => [command, wait(command)]));
   const hint = /still working on its answer.*says nothing about the codes.*wait a few seconds and read again/;
@@ -1228,6 +1234,13 @@ test('clearing codes: whoever was heard has to confirm, also if its answer to 01
   for (const answer of ['01000400', read => (read === 1 ? status : null)]) {
     assert.match(await clear({ '7E8': engine, '7E9': { ...GEARBOX, '0101': answer } }), /^Unexpected response to "04": the answer to "0101" before it was not clear/);
   }
+  // A 44 with something behind it is what is left of another line, here of 48 6B 10 7F 04 78 BE.
+  assert.match(await clear({ 10: { ...says({ can: false }), '04': { raw: ['4478BE'] } } }), /^Unexpected response to "04": 4478BE/);
+  // A line that lost four characters of its address does not add a module that would have to confirm from then on.
+  const long = carWith({ '18DAF110': { ...engine, '010C': read => (read === 1 ? { raw: ['18DA04410C0BB8AAAAAA'] } : '410C0BB8') }, '18DAF118': { ...GEARBOX, '0101': status, '04': '44' } });
+  const ask = await session(t, long, true);
+  await ask('read_live_data', { pids: ['coolant_temp', 'rpm'] });
+  assert.deepEqual((await ask('clear_dtcs', { confirm: true })).modules, ['18DAF110', '18DAF118']);
   // It is enough for the only module, also if that one sends its status twice.
   for (const answer of [status, [status, status], undefined]) assert.equal(await clear({ '7E8': { ...engine, '0101': answer } }), true);
   // Two modules that confirm by name are enough as well, and a refusal is told with its reason.
