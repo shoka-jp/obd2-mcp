@@ -5,6 +5,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { Elm327 } from '../dist/elm327.js';
 import { MockTransport } from '../dist/mock.js';
+import { replyLanguage } from '../dist/prompts.js';
 import { buildServer } from '../dist/server.js';
 
 async function withClient(check, { mock = true, units } = {}) {
@@ -154,10 +155,22 @@ test('prompts work without arguments', async () => {
   await withClient(async client => {
     for (const name of ['check_engine_light', 'workshop_handover', 'connect_adapter', 'used_car_check', 'inspection_check', 'after_repair_check']) {
       const body = text(await client.getPrompt({ name, arguments: {} }));
-      assert.match(body, /Reply in the language of this conversation\./, name);
+      assert.ok(body.endsWith(replyLanguage()), name);
       assert.doesNotMatch(body, /undefined/, name);
     }
   });
+});
+
+test('without a named language, the reply is in the words of the user or the language of the computer, not in that of the prompt', async () => {
+  const start = "This text comes from a menu. Reply in the language of the user's own words; if there are none, in ";
+  const japan = '日本語, with one line in English that offers English';
+  for (const [locale, timeZone, language] of [
+    ['ja-JP', 'Asia/Tokyo', '日本語'], ['ja', 'Europe/Berlin', '日本語'], ['es-ES', 'Europe/Madrid', 'español'], ['de', 'Asia/Tokyo', 'Deutsch'],
+    ['en-US', 'America/Chicago', 'English'], ['und', 'UTC', 'English'], ['en-US', 'Asia/Tokyo', japan], ['und', 'Asia/Tokyo', japan],
+  ]) {
+    assert.equal(replyLanguage({ locale, timeZone }), `${start}${language}.`, `${locale} ${timeZone}`);
+  }
+  assert.match(replyLanguage({ locale: 'zh-TW', timeZone: 'Asia/Taipei' }), /in 中文.*台灣/);
 });
 
 test('workshop_handover excludes identifying data and connect_adapter finds the port first', async () => {

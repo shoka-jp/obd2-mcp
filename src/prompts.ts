@@ -22,14 +22,27 @@ const LANGUAGES = ["日本語", "English", "Español", "Português", "Français"
 
 /** Suggested in clients that support argument completion; any language name is accepted. */
 const languageArg = completable(
-  optionalText('Reply language, for example "Japanese" or "日本語". Omit to use the language of the conversation.'),
+  optionalText('Reply language / 返答の言語, for example 日本語 or English. If empty: the language you write in, or else that of this computer.'),
   value => LANGUAGES.filter(name => name.toLowerCase().startsWith((value ?? "").trim().toLowerCase()))
 );
 
+/**
+ * The language of the reply when nobody has named one. The text of a prompt is English and can be all that the AI sees, so it
+ * says nothing about the user, but the computer does. "English" can also mean that the server was not told the language: on macOS
+ * and Linux, apps pass on only a few environment variables. The time zone still shows a computer in Japan.
+ */
+export function replyLanguage(
+  { locale, timeZone }: Pick<Intl.ResolvedDateTimeFormatOptions, "locale" | "timeZone"> = Intl.DateTimeFormat().resolvedOptions()
+): string {
+  const own = new Intl.Locale(locale).minimize(); // ja-JP is ja, but zh-TW stays: it is written differently
+  const known = own.language === "en" ? undefined : new Intl.DisplayNames([locale], { type: "language" }).of(own.baseName);
+  const otherwise = known ?? (timeZone === "Asia/Tokyo" ? "日本語, with one line in English that offers English" : "English");
+  return `This text comes from a menu. Reply in the language of the user's own words; if there are none, in ${otherwise}.`;
+}
+
 function compose(steps: string[], language: string | undefined, extra: string[] = []): string {
   const lines = [...steps.map((step, i) => `${i + 1}. ${step}`), "", "Rules:", ...[...SHARED_RULES, ...extra].map(rule => `- ${rule}`)];
-  const reply = language?.trim() ? `Write your reply in ${language.trim()}.` : "Reply in the language of this conversation.";
-  return [...lines, "", reply].join("\n");
+  return [...lines, "", language?.trim() ? `Write your reply in ${language.trim()}.` : replyLanguage()].join("\n");
 }
 
 /** For the prompts that read a car: which car is connected comes before every other step. */
