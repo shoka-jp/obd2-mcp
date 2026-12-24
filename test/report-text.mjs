@@ -51,9 +51,13 @@ test('English: every section, the freeze frame apart from live data, and no VIN'
 test('the time is that of the computer, with its distance from UTC', t => {
   const zone = process.env.TZ;
   t.after(() => { if (zone === undefined) delete process.env.TZ; else process.env.TZ = zone; });
-  for (const [name, time] of [['Asia/Tokyo', '2026-01-01 08:30 UTC+9'], ['America/St_Johns', '2025-12-31 20:00 UTC-3:30'], ['UTC', '2025-12-31 23:30 UTC']]) {
+  const winter = '2025-12-31T23:30:12.345Z', summer = '2026-07-01T02:15:00.000Z';
+  for (const [name, started_at, time] of [
+    ['Asia/Tokyo', winter, '2026-01-01 08:30 UTC+9'], ['UTC', winter, '2025-12-31 23:30 UTC'],
+    ['America/St_Johns', winter, '2025-12-31 20:00 UTC-3:30'], ['America/St_Johns', summer, '2026-06-30 23:45 UTC-2:30'],
+  ]) {
     process.env.TZ = name;
-    const report = { started_at: '2025-12-31T23:30:12.345Z', session_report_number: 1, sections: {} };
+    const report = { started_at, session_report_number: 1, sections: {} };
     assert.ok(renderReport(report, 'en').includes(`Collected ${time} (report 1 of this session)`), name);
     assert.ok(renderReport(report, 'ja').includes(`取得日時：${time}（このセッションのレポート1）`), name);
   }

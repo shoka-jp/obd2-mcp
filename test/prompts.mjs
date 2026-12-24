@@ -176,16 +176,30 @@ test('a prompt says that it comes from a menu, and names the language of the rep
   assert.match(opening(undefined, { locale: 'zh-TW', timeZone: 'Asia/Taipei' }), /in 中文.*台灣/);
 });
 
+test('with an empty language field the computer is asked, and a Node without Intl still gives every prompt', async t => {
+  const { TZ } = process.env, { Intl } = globalThis;
+  t.after(() => { globalThis.Intl = Intl; if (TZ === undefined) delete process.env.TZ; else process.env.TZ = TZ; });
+  process.env.TZ = 'Asia/Tokyo';
+  const { locale, timeZone } = Intl.DateTimeFormat().resolvedOptions();
+  await withClient(async client => {
+    const first = async args => text(await client.getPrompt({ name: 'check_engine_light', arguments: args })).split('\n')[0];
+    assert.equal(await first({}), opening('', { locale, timeZone }));
+    globalThis.Intl = undefined;
+    assert.match(await first({}), /Reply in English, unless/);
+    assert.match(await first({ language: '日本語' }), /Reply in 日本語\.$/);
+  });
+});
+
 test('workshop_handover excludes identifying data and connect_adapter finds the port first', async () => {
   await withClient(async client => {
     const handover = text(await client.getPrompt({ name: 'workshop_handover', arguments: {} }));
-    assert.match(handover, /Leave out the VIN or chassis number/);
+    assert.match(handover, /Leave out the VIN or chassis number, names, contact details, licence plates and private network addresses/);
     assert.match(handover, /Do not request the VIN or chassis number/);
     assert.match(handover, /at most ten lines.*: the user's words, .*what could not be read and why, without error text; and questions.*Repeat nothing else from the report/);
     assert.ok(handover.indexOf('read_diagnostic_report') < handover.indexOf('format_diagnostic_report'), 'collect, then format');
     assert.match(handover, /the note first and the text of the report under it, unchanged/);
     const connect = text(await client.getPrompt({ name: 'connect_adapter', arguments: { adapter: 'USB' } }));
-    assert.match(connect, /My adapter: USB/);
+    assert.match(connect, /My adapter \(the user's words\): USB/);
     assert.ok(connect.indexOf('find_adapter') < connect.indexOf('use_adapter'), 'find before switching');
     assert.ok(connect.indexOf('use_adapter') < connect.indexOf('read_supported_pids'), 'switch before reading');
     assert.match(connect, /do not ask for a port name/);
@@ -225,9 +239,11 @@ test('inspection_check reads readiness and permanent codes, explains typical rul
     assert.match(body, /does not guarantee passing/);
     // An owner in Japan was measured by American rules.
     assert.match(body, /the rules of the country where the car is inspected, and of no other.*車検 means Japan; if nothing shows the country, ask/);
-    assert.match(body, /\n\d+\. In the US, programs following EPA guidance/);
+    assert.match(body, /For any other country, say that you have no checked rules.*The inspection program sets the actual rules/);
+    assert.match(body, /\n\d+\. In the US, programs following EPA guidance fail a car when the warning light is commanded on/);
+    assert.match(body, /California allows only the EVAP monitor to be incomplete .* permanent code, and Oregon does not accept an incomplete catalyst or EVAP monitor/);
     assert.match(body, /\n\d+\. In Japan, a warning light that stays on is enough to fail/);
-    assert.match(body, /only if incomplete monitors count in that country, not ready yet/);
+    assert.match(body, /only if incomplete monitors count in that country, not ready yet .*If you do not know whether they count there, say so/);
     assert.match(body, /Never suggest clearing codes, disconnecting the battery/);
     assert.match(body, /Do not promise that the car will pass/);
     assert.match(body, /Do not call clear_dtcs/);

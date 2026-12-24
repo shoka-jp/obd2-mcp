@@ -32,16 +32,23 @@ const languageArg = completable(
  * "English" can also mean that the server was not told it: on macOS and Linux, apps pass on only a few environment variables. The
  * time zone still shows a computer in Japan.
  */
-export function opening(
-  language?: string,
-  { locale, timeZone }: Pick<Intl.ResolvedDateTimeFormatOptions, "locale" | "timeZone"> = Intl.DateTimeFormat().resolvedOptions()
-): string {
+export function opening(language?: string, computer?: Computer): string {
   const start = "This text comes from a menu, not from the user. Reply in ";
   if (language?.trim()) return `${start}${language.trim()}.`;
-  const own = new Intl.Locale(locale).minimize(); // ja-JP is ja, but zh-TW stays: it is written differently
-  const known = own.language === "en" ? undefined : new Intl.DisplayNames([locale], { type: "language" }).of(own.baseName);
-  const reply = known ?? (timeZone === "Asia/Tokyo" ? '日本語 and add "English? Just ask."' : "English");
-  return `${start}${reply}, unless the user has written in another language.`;
+  return `${start}${languageOf(computer)}, unless the user has written in another language.`;
+}
+
+type Computer = Pick<Intl.ResolvedDateTimeFormatOptions, "locale" | "timeZone">;
+
+function languageOf(computer?: Computer): string {
+  try {
+    const { locale, timeZone } = computer ?? Intl.DateTimeFormat().resolvedOptions();
+    const own = new Intl.Locale(locale).minimize(); // ja-JP is ja, but zh-TW stays: it is written differently
+    const known = own.language === "en" ? undefined : new Intl.DisplayNames([locale], { type: "language" }).of(own.baseName);
+    return known ?? (timeZone === "Asia/Tokyo" ? '日本語 and add "English? Just ask."' : "English");
+  } catch {
+    return "English"; // Node can be built without Intl; the prompt is worth more than its language
+  }
 }
 
 function compose(steps: string[], extra: string[] = []): string {
@@ -135,7 +142,7 @@ export function registerPrompts(server: McpServer): void {
         language,
         [
           "Help me connect obd2-mcp to my real ELM327 adapter.",
-          adapter?.trim() ? `\nMy adapter: ${adapter.trim()}` : "",
+          adapter?.trim() ? `\nMy adapter (the user's words): ${adapter.trim()}` : "",
           "",
           compose(
             [
@@ -211,20 +218,20 @@ export function registerPrompts(server: McpServer): void {
           "",
           vehicle?.trim()
             ? `About the car (the user's words, not verified by the vehicle):\n"""\n${vehicle.trim()}\n"""`
-            : "I have not said the model year, fuel or region. Ask only if the answer would change, for example when one or two monitors are incomplete.",
+            : "I have not said the model year, the fuel or the country. Ask for the first two only if the answer would change, for example when one or two monitors are incomplete.",
           "",
           readCar(
             [
               "Confirm the car is parked with the ignition on (engine idling outdoors is fine). Readings are only taken while parked.",
               "Call read_dtcs, read_readiness and read_permanent_dtcs. Then call read_supported_pids and, if it lists warmups_since_clear and distance_since_clear, read them with read_live_data: they show how long ago codes were last cleared (by a scan tool, a battery disconnect or a repair).",
               "Report the warning light (MIL) state; stored, pending and permanent codes; and the readiness monitors as complete, incomplete or not_supported. Monitors reported as not_supported do not apply to this car and never count against it.",
-              "Explain the rules of the country where the car is inspected, and of no other, as typical rules rather than this car's verdict. 車検 means Japan; if nothing shows the country, ask. The inspection program sets the actual rules; suggest checking its website.",
-              "In the US, programs following EPA guidance fail a car when the warning light is commanded on, and when too many monitors are incomplete: model years 1996 to 2000 may have up to two incomplete monitors, 2001 and newer up to one. Diesel vehicles and some states are stricter: for example, California allows only the EVAP monitor to be incomplete on 2000 and newer gasoline cars and also fails 2010 and newer cars that report a permanent code.",
+              "Explain the rules of the country where the car is inspected, and of no other, as typical rules rather than this car's verdict. 車検 means Japan; if nothing shows the country, ask. The next two steps hold the rules of the US and Japan. For any other country, say that you have no checked rules and that what you remember has to be confirmed. The inspection program sets the actual rules; suggest checking its website.",
+              "In the US, programs following EPA guidance fail a car when the warning light is commanded on, and when too many monitors are incomplete: model years 1996 to 2000 may have up to two incomplete monitors, 2001 and newer up to one. Diesel vehicles and some states are stricter: for example, California allows only the EVAP monitor to be incomplete on 2000 and newer gasoline cars and also fails 2010 and newer cars that report a permanent code, and Oregon does not accept an incomplete catalyst or EVAP monitor.",
               "In Japan, a warning light that stays on is enough to fail. New domestic models introduced from October 2021, and imported models from October 2022, also get an OBD inspection with an official scan tool and a server check for manufacturer-defined \"specific DTCs\" in safety systems such as driver assistance and brakes. This tool cannot read those, so a clean result here does not guarantee passing.",
               "For a diesel (engine_type compression_ignition), the monitors are NMHC catalyst, NOx/SCR, boost pressure, exhaust gas sensor, PM filter and EGR/VVT; the particulate filter monitor often needs a longer drive at steady speed to complete. Diesels from before about 2007 list their monitors under the names of petrol cars, and engine_type can be null (unknown); ask which engine the car has if it matters.",
               "If monitors are incomplete after a battery change, a repair or a code clear, explain that they complete by themselves with normal driving, usually within days to a couple of weeks, often needing a mix of city and highway driving and an overnight cool-down; diesel monitors can take much longer. The exact conditions differ by manufacturer (the owner's manual or a workshop can say), so suggest driving normally and checking again with read_readiness before the inspection. If warmups_since_clear and distance_since_clear are small, say that this is why monitors are not ready yet.",
               "If there is a pending code, explain it may become a stored code and turn the warning light on, so it is worth having it looked at before the inspection. If there is a permanent code, explain that it clears only after the car confirms the repair during normal driving.",
-              "Reply with a short summary first, as an estimate and not a promise: likely ready, needs a repair first or, only if incomplete monitors count in that country, not ready yet (wait and drive). Then list the next steps.",
+              "Reply with a short summary first, as an estimate and not a promise: likely ready, needs a repair first or, only if incomplete monitors count in that country, not ready yet (wait and drive). If you do not know whether they count there, say so. Then list the next steps.",
             ],
             [
               "Never suggest clearing codes, disconnecting the battery, or any other way to hide a fault before an inspection: it resets readiness monitors, can make the car fail, and tampering with emissions controls can be illegal.",

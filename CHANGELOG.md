@@ -86,8 +86,8 @@
 
 - The ready-made prompts, after AIs had followed them in test conversations with simulated cars:
   - `workshop_handover`: the note said nearly everything again that the report has, and stood behind it, so the mechanic got about twice the text. The note now comes first and holds at most ten lines: the driver's words, what could not be read, and questions.
-  - `inspection_check` explained American rules to everybody, also for the 車検 in Japan. It now explains only the rules of the country where the car is inspected.
-  - All prompts now begin with the language to answer in: the one that you name, or else the one that you write in, or else that of your computer. If the app does not tell the server the language of the computer, the time zone of Japan stands for Japanese with a line in English, any other for English. Until now the English text of the prompt could lead to an English answer, also when a field was filled in in Japanese.
+  - `inspection_check` explained American rules to everybody, also for the 車検 in Japan. It now explains only the rules of the country where the car is inspected. It holds those of the US and Japan; for any other country, the AI is told to say that it has no checked rules.
+  - All prompts now begin with the language to answer in: the one that you name, or else the one that you write in, or else that of your computer. If that is English, or if the app does not tell the server the language, the time zone of Japan stands for Japanese with a line that offers English, any other for English. Until now the English text of the prompt could lead to an English answer, also when a field was filled in in Japanese.
 
 ## [0.10.0] - 2026-12-23
 
