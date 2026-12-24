@@ -547,6 +547,15 @@ test('a report on such a car: one request more, the modules by name in English a
   assert.match(japanese, /- 制御ユニットごとの応答：\n  - 7E8（通常はエンジン）：警告灯 点灯／記録 P0730／保留中 なし／消去しても残る なし\n  - 7E9（通常は変速機）：警告灯 点灯／記録 P0715／保留中 なし／消去しても残る 応答なし\n/);
   assert.match(japanese, /7E9（通常は変速機）には P0715 のフリーズフレームがあります/);
   assert.doesNotMatch(await alone('format_diagnostic_report'), /control module|7E8/);
+  // Another module gave this value in the second report, with a counter of its own: no sign that codes were cleared.
+  const distance = (module, value) => ({ ...report, sections: { ...report.sections, read_live_data: { is_error: false, data: { live_data: { distance_since_clear: { value, unit: 'km', ...(module ? { module } : {}) } } } } } });
+  const counted = (...reports) => compareReports(...reports.map(report => ({ report })));
+  const { live_data: { distance_since_clear: other }, observations } = counted(distance('7E8', 5000), distance('7E9', 300));
+  assert.deepEqual([other.earlier, other.later, other.change], [5000, 300, null]);
+  assert.match(other.note, /different control modules/);
+  assert.doesNotMatch(observations.join(), /cleared/);
+  // A name in only one of the reports is no difference: the car may have named its modules only then.
+  for (const module of ['7E8', undefined]) assert.match(counted(distance('7E8', 5000), distance(module, 300)).observations.join(), /distance_since_clear went down \(5000 to 300\)/);
   // The codes of a module that was silent in one report are neither new nor gone.
   const result = compareReports({ report: before }, { report });
   assert.deepEqual([result.stored_dtcs.status, result.stored_dtcs.reason], ['unknown', 'not the same control modules answered in both reports']);
