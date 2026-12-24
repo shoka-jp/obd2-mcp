@@ -6,7 +6,7 @@ import { codeInfo } from "./dtc-info.js";
 import { PIDS, PID_BY_NAME, DEFAULT_PIDS, FREEZE_PIDS, oxygenLayoutError, resolvePidName, unknownPidMessage } from "./pids.js";
 import { NotShownError, requireBytes, sensorReader, type Reading } from "./sensors.js";
 import { discoverSupportedPids } from "./supported-pids.js";
-import { allCodes, anyOn, decodeAnswers, moduleName, type ModuleAnswer, type ModuleValue } from "./modules.js";
+import { allCodes, anyOn, decodeAnswers, listsEngineMonitors, moduleName, type ModuleAnswer, type ModuleValue } from "./modules.js";
 import { listSerialPorts } from "./ports.js";
 import { registerPrompts } from "./prompts.js";
 import { registerResources, KEPT_REPORTS, type SessionRecord } from "./resources.js";
@@ -299,8 +299,7 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
   /** The warning light, the number of stored codes and whether there are monitors, by module (0101). */
   const decodeStatus = (b: number[]) => {
     requireBytes(b, 4, "0101");
-    // Misfire, fuel system and the monitors in the third byte are those of an engine. A gearbox has at most "components".
-    const engine_monitors = (b[1] & 0x03) !== 0 || b[2] !== 0;
+    const engine_monitors = listsEngineMonitors(b);
     return { mil_on: (b[0] & 0x80) !== 0, dtc_count: b[0] & 0x7f, reports_monitors: engine_monitors || (b[1] & 0x04) !== 0, engine_monitors };
   };
 

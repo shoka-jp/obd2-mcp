@@ -1,4 +1,4 @@
-import { answerSizes, CAN_SENDER, engineOf, isOlderCodeLine, isRefusal, splitByModule, type ModuleAnswer } from "./modules.js";
+import { answerSizes, CAN_SENDER, engineOf, isOlderCodeLine, isRefusal, listsEngineMonitors, splitByModule, type ModuleAnswer } from "./modules.js";
 import { DEFAULT_TIMEOUT, type Transport } from "./transport.js";
 
 export class NoDataError extends Error {
@@ -391,8 +391,7 @@ export class Elm327 {
     for (const { module, bytes, error } of answers) {
       if (module === null || error) continue;
       this.seen.set(module, (this.seen.get(module) ?? new Set()).add(cmd));
-      // Misfire, fuel system and the monitors in the third byte are those of an engine. A gearbox has at most "components".
-      if (cmd === "0101" && bytes.length === 4) (this.engineMonitors ??= new Map()).set(module, (bytes[1] & 0x03) !== 0 || bytes[2] !== 0);
+      if (cmd === "0101" && bytes.length === 4) (this.engineMonitors ??= new Map()).set(module, listsEngineMonitors(bytes));
     }
   }
 
