@@ -1,4 +1,6 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { RequestHandlerExtra } from "@modelcontextprotocol/sdk/shared/protocol.js";
+import { ErrorCode, McpError, type ServerNotification, type ServerRequest } from "@modelcontextprotocol/sdk/types.js";
 import { z } from "zod";
 import { Elm327, NoDataError, NotSupportedError } from "./elm327.js";
 import { decodeDtcPair, isFilledUp, needsProtocol, parseDtcPayload } from "./dtc.js";
@@ -89,7 +91,7 @@ export interface ServerDeps {
   connect?: (connection: string, baud?: number) => { transport: Transport; mock: boolean };
   /** Waiting between watch_live_data samples; tests replace it to run instantly. */
   sleep?: (ms: number) => Promise<void>;
-  /** Clock for watch_live_data timestamps, in milliseconds. */
+  /** Clock for watch_live_data timestamps and the time limits, in milliseconds. */
   now?: () => number;
   /** Report history folder; undefined reads OBD2MCP_REPORT_DIR, null turns history off. */
   reportDir?: string | null;
@@ -105,6 +107,16 @@ const MOCK_NOTE = "Mock vehicle data — no real car is connected. If the user m
  * maxCallSeconds covers the whole call, including the search for the vehicle: MCP clients commonly give up after 60 seconds.
  */
 export const WATCH_LIMITS = { maxPids: 4, minSeconds: 5, maxSeconds: 30, minInterval: 1, maxInterval: 5, maxCallSeconds: 55 } as const;
+
+/** Seconds after which a report asks the car for nothing more: when the client gives up, everything read so far is lost, too. */
+const REPORT_SECONDS = 45;
+const NO_TIME = `Not read: this report had already taken ${REPORT_SECONDS} seconds, and many programs give up after 60. Read this part on its own.`;
+
+/** MCP progress, so clients can show it and keep waiting during a long call. */
+async function tellProgress({ _meta, sendNotification }: Pick<RequestHandlerExtra<ServerRequest, ServerNotification>, "_meta" | "sendNotification">, progress: number, total: number, message: string): Promise<void> {
+  const progressToken = _meta?.progressToken;
+  if (progressToken !== undefined) await sendNotification({ method: "notifications/progress", params: { progressToken, progress, total, message } }).catch(() => undefined);
+}
 
 /** Switching for use_adapter: the same parsing and validation as the OBD2MCP_CONNECTION setting. */
 function defaultConnect(connection: string, baud?: number) {
@@ -687,7 +699,7 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
     return null;
   };
 
-  const readLiveData = async ({ pids }: { pids?: string[] }) => {
+  const readLiveData = async ({ pids }: { pids?: string[] }, late = () => false) => {
     const values: Record<string, Reading | { error: string }> = {};
     const renamed: Record<string, string> = {};
     // Asked at most once per call, and only when a requested sensor depends on it.
@@ -703,6 +715,10 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
       const name = resolved.name;
       if (name !== input.trim().toLowerCase()) renamed[input] = name;
       if (name in values) continue;
+      if (late()) {
+        values[name] = { error: NO_TIME };
+        continue;
+      }
       const def = PID_BY_NAME.get(name)!;
       try {
         if (def.layout) {
@@ -732,7 +748,7 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
       inputSchema: { pids: z.array(z.string()).optional().describe("PID names to read; omit for the default set") },
       annotations: READ_ONLY,
     },
-    readLiveData
+    args => readLiveData(args)
   );
 
   server.registerTool(
@@ -804,14 +820,7 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
           if (i === 0 && name === names[0] && now() - started > interval_seconds * 1000) started = now();
         }
         samples.push({ t, values });
-        // MCP progress, so clients can show it and keep waiting during the watch.
-        const progressToken = extra._meta?.progressToken;
-        if (progressToken !== undefined) {
-          await extra.sendNotification({
-            method: "notifications/progress",
-            params: { progressToken, progress: samples.length, total: count, message: `Sample ${samples.length} of ${count}` },
-          }).catch(() => undefined);
-        }
+        await tellProgress(extra, samples.length, count, `Sample ${samples.length} of ${count}`);
       }
       const summary: Record<string, { unit: string; min: number | null; max: number | null; first: number | null; last: number | null; readings: number; failed: number; module?: string; error?: string }> = {};
       for (const name of names) {
@@ -1018,8 +1027,12 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
       inputSchema: { pids: z.array(z.string()).optional().describe("Live PID names to read; omit or pass an empty list for the default set") },
       annotations: READ_ONLY,
     },
-    async ({ pids }, { signal }) => {
+    async ({ pids }, extra) => {
+      const { signal } = extra;
       const { elm } = session;
+      const now = deps.now ?? (() => Date.now());
+      const begun = now();
+      const late = () => now() - begun > REPORT_SECONDS * 1000;
       const startedAt = new Date().toISOString();
       const sections: Record<string, {
         collected_at: string;
@@ -1038,17 +1051,18 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
       const needsLayout = () => additions().some(a => "pidsByLayout" in a);
       const addedPids = () => [...new Set(additions().flatMap(a => [...a.pids, ...("pidsByLayout" in a && additionLayout ? a.pidsByLayout[additionLayout] : [])]))];
       const readers = [
-        ["read_dtcs", readDtcs],
-        ["read_permanent_dtcs", readPermanentDtcs],
-        ["read_freeze_frame", readFreezeFrame],
-        ["read_live_data", async () => {
+        ["read_dtcs", "trouble codes", readDtcs],
+        ["read_permanent_dtcs", "permanent codes", readPermanentDtcs],
+        ["read_freeze_frame", "freeze frame", readFreezeFrame],
+        ["read_live_data", "live data", async () => {
           if (needsLayout()) additionLayout = (await readOxygenSensors())?.pid ?? null;
-          return readLiveData({ pids: matched.size > 0 ? [...DEFAULT_PIDS, ...addedPids()] : pids });
+          return readLiveData({ pids: matched.size > 0 ? [...DEFAULT_PIDS, ...addedPids()] : pids }, late);
         }],
-        ["read_readiness", readReadiness],
+        ["read_readiness", "readiness monitors", readReadiness],
       ] as const;
-      for (const [name, read] of readers) {
-        const result = await read();
+      for (const [i, [name, title, read]] of readers.entries()) {
+        await tellProgress(extra, i + 1, readers.length, `Reading ${title} (${i + 1} of ${readers.length})`);
+        const result = late() ? fail(new Error(NO_TIME)) : await read();
         // Never keep or save a report the user stopped, or one of two cars.
         if (session.elm !== elm) return fail(new Error(SWITCHED));
         if (signal.aborted) return fail(new Error("The report was stopped before it was complete, so it was not kept."));
@@ -1074,12 +1088,12 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
           }
         }
         if (name === "read_live_data" && matched.size > 0 && data.live_data && typeof data.live_data === "object") {
-          const live = data.live_data as Record<string, object>;
+          const live = data.live_data as Record<string, { value?: unknown; error?: string }>;
           const answered: string[] = [];
           const notAnswered: string[] = [];
           for (const sensor of addedPids()) {
             if (live[sensor] && "value" in live[sensor]) answered.push(sensor);
-            else {
+            else if (live[sensor]?.error !== NO_TIME) {
               notAnswered.push(sensor);
               delete live[sensor];
             }
@@ -1508,7 +1522,8 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
             },
           }, { timeout: 120000, signal }); // stopping the call withdraws the question
           if (response.action !== "accept" || response.content?.approve !== true) return fail("Not cleared: user approval was not granted.");
-        } catch {
+        } catch (err) {
+          if (err instanceof McpError && err.code === ErrorCode.RequestTimeout) return fail("Not cleared: the approval question was not answered within two minutes. Ask the user whether to show it again.");
           return fail("Not cleared: the MCP client did not provide a usable user confirmation. Use a client that supports form elicitation.");
         }
         // The approval was for the car that was connected when the question was asked.

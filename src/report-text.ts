@@ -276,6 +276,7 @@ const T = {
 /** Why a section is missing, in a Japanese report. The error text is English and helps nobody at the counter, so other reasons are left out. */
 const WHY_JA: Array<[RegExp, string]> = [
   [/asked for more time/, "制御ユニットの応答が間に合いませんでした"],
+  [/^Not read: this report had already taken/, "時間がかかったため途中で打ち切りました"],
   [/UNABLE TO CONNECT|BUS INIT/, "車と通信できませんでした"],
   [/^Vehicle returned NO DATA/, "車から応答がありませんでした"],
   [/^The vehicle answered that it does not support/, "車がこの読み取りに対応していません"],
