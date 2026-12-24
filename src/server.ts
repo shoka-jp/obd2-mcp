@@ -210,6 +210,7 @@ const REPORT_ADDITIONS = [
 
 /** In results of cars on which several control modules answer. */
 const SEVERAL_MODULES = "Several control modules of this car answered. modules shows what each one said, so say which one a code comes from. null means that a module did not answer, not that it has no codes. usual_role is what the address usually stands for, not something the module said.";
+const ENGINE_BY_MONITORS = "Its readiness monitors: no other module lists any for misfire, fuel system or emission control (0101). The addresses do not show it.";
 
 /** A USB adapter has power from the computer, so it can go from car to car without losing its connection. */
 const SILENT_MODULE = " A module that answered before and now says nothing at all may belong to another car: if the adapter was moved, call reconnect and read again.";
@@ -253,8 +254,10 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
     })) as unknown as McpServer["registerTool"];
 
   const wrap = (data: Record<string, unknown>) => {
+    const engine = session.elm.engineByMonitors();
     const payload = {
       ...data,
+      ...(engine ? { engine_module: { address: engine, known_by: ENGINE_BY_MONITORS } } : {}),
       source: session.elm.describe(),
       ...(session.mock ? { simulated: true, note: data.note ?? MOCK_NOTE } : {}),
     };

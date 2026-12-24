@@ -78,6 +78,8 @@ export class Elm327 {
   private nameless = false;
   /** The modules seen with headers on, each with the requests that it has answered. */
   private seen = new Map<string, Set<string>>();
+  /** What modules have said to 0101: whether they list monitors that only an engine has. */
+  private engineMonitors = new Map<string, boolean>();
   /** Those that fill up short CAN frames: a shorter one from them has lost something. */
   private padded = new Set<string>();
   /** The car has filled up a line of trouble codes with zeros, as the older protocols demand. It does so with every line. */
@@ -129,6 +131,7 @@ export class Elm327 {
         this.failedStart = null;
         this.several = this.nameless = this.fillsLines = this.ownSizes = false;
         this.seen.clear();
+        this.engineMonitors.clear();
         this.padded.clear();
         return identity;
       } catch (err) {
@@ -307,7 +310,8 @@ export class Elm327 {
    */
   engineAnswer(cmd: string, answers: ModuleAnswer[], orOther = false): ModuleAnswer {
     const names = answers.flatMap(({ module }) => module ?? []);
-    const engine = engineOf([...new Set([...this.seen.keys(), ...names])]);
+    const modules = [...new Set([...this.seen.keys(), ...names])];
+    const engine = engineOf(modules) ?? this.engineByMonitors(modules);
     const single = answers.length === 1 ? answers[0] : undefined;
     const standsIn = !engine || (orOther && !this.seen.get(engine)?.has(cmd));
     // The codes of one module are never passed off as those of the car.
@@ -320,6 +324,17 @@ export class Elm327 {
   }
 
   /**
+   * The engine of an older car whose addresses do not show it: the only module that lists monitors of an engine (0101). One
+   * that has not said what it lists could be another. On CAN, where addresses have more than two digits, a standard sets
+   * them: if none is the engine's, the engine has not answered.
+   */
+  engineByMonitors(modules = [...this.seen.keys()]): string | undefined {
+    const engines = modules.filter(module => this.engineMonitors.get(module));
+    const isClear = engines.length === 1 && modules.every(module => module.length === 2 && this.engineMonitors.has(module));
+    return isClear && !engineOf(modules) ? engines[0] : undefined;
+  }
+
+  /**
    * What each control module answers. On most cars only one does; it is asked without headers and stays without a name
    * (module null). When several answer, the same request is repeated once with headers, which name the sender. From
    * then on headers stay on, so that every later request is sent only once. A module that is silent, or does not
@@ -328,7 +343,12 @@ export class Elm327 {
   async answers(cmd: string, prefix: string): Promise<ModuleAnswer[]> {
     return this.exclusive(async () => {
       await this.ensureInit();
-      return this.several ? this.askModules(cmd, prefix) : this.askCar(cmd, prefix);
+      const answers = await (this.several ? this.askModules(cmd, prefix) : this.askCar(cmd, prefix));
+      // Codes are read from every module, but any other value has to be that of the engine (see engineByMonitors).
+      if (answers.length > 1 && answers[0].module?.length === 2 && /^0[129]/.test(cmd) && this.engineMonitors.size === 0 && !engineOf([...this.seen.keys()])) {
+        await this.askModules("0101", "4101").catch(() => undefined);
+      }
+      return answers;
     });
   }
 
@@ -339,8 +359,11 @@ export class Elm327 {
 
   /** Remember which modules the car has. */
   private note(cmd: string, answers: ModuleAnswer[]): void {
-    for (const { module, error } of answers) {
-      if (module !== null && !error) this.seen.set(module, (this.seen.get(module) ?? new Set()).add(cmd));
+    for (const { module, bytes, error } of answers) {
+      if (module === null || error) continue;
+      this.seen.set(module, (this.seen.get(module) ?? new Set()).add(cmd));
+      // Misfire, fuel system and the monitors in the third byte are those of an engine. A gearbox has at most "components".
+      if (cmd === "0101" && bytes.length === 4) this.engineMonitors.set(module, (bytes[1] & 0x03) !== 0 || bytes[2] !== 0);
     }
   }
 
