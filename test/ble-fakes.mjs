@@ -125,20 +125,26 @@ export class Radio extends EventEmitter {
   async waitForPoweredOnAsync() {}
   startScanningAsync() {
     this.calls.push('start');
-    return new Promise(resolve => setTimeout(() => {
-      clearInterval(this.scanning);
-      const reported = new Set();
-      const begun = Date.now();
-      this.scanning = setInterval(() => {
-        for (const device of this.devices) {
-          if (reported.has(device) || Date.now() - begun < device.advertiseMs || (device.link && !device.bluez && !device.advertisesWhileConnected)) continue;
-          reported.add(device);
-          device.trusted = device.bluez && device.link;
-          this.emit('discover', device);
-        }
-      }, 5).unref();
-      resolve();
-    }, this.startMs));
+    return new Promise(resolve => {
+      const begin = () => {
+        clearInterval(this.scanning);
+        const reported = new Set();
+        const begun = Date.now();
+        const look = () => {
+          for (const device of this.devices) {
+            if (reported.has(device) || Date.now() - begun < device.advertiseMs || (device.link && !device.bluez && !device.advertisesWhileConnected)) continue;
+            reported.add(device);
+            device.trusted = device.bluez && device.link;
+            this.emit('discover', device);
+          }
+        };
+        this.scanning = setInterval(look, 5).unref();
+        resolve();
+        look();
+      };
+      // What is in range is seen before any timer runs out: a slow machine must not end a short scan before its first look.
+      if (this.startMs) setTimeout(begin, this.startMs); else queueMicrotask(begin);
+    });
   }
   /** Without effect while the scan is still starting, as with BlueZ. */
   async stopScanningAsync() {
