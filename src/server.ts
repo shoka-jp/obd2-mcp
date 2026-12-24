@@ -294,7 +294,9 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
   /** The warning light, the number of stored codes and whether there are monitors, by module (0101). */
   const decodeStatus = (b: number[]) => {
     requireBytes(b, 4, "0101");
-    return { mil_on: (b[0] & 0x80) !== 0, dtc_count: b[0] & 0x7f, reports_monitors: (b[1] & 0x07) !== 0 || b[2] !== 0 };
+    // Misfire, fuel system and the monitors in the third byte are those of an engine. A gearbox has at most "components".
+    const engine_monitors = (b[1] & 0x03) !== 0 || b[2] !== 0;
+    return { mil_on: (b[0] & 0x80) !== 0, dtc_count: b[0] & 0x7f, reports_monitors: engine_monitors || (b[1] & 0x04) !== 0, engine_monitors };
   };
 
   const sensors = sensorReader(() => session.elm);
@@ -499,9 +501,11 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
   const readDtcs = async () => {
     try {
       const readStatus = async () => decodeAnswers(await session.elm.answers("0101", "4101"), decodeStatus);
+      let refused = false;
       const readList = (mode: "03" | "07", answer: string) => readCodes(mode, answer).catch(e => {
-        if (e instanceof NoDataError) return [];
-        throw e;
+        if (!(e instanceof NoDataError)) throw e;
+        if (mode === "03") refused = e instanceof NotSupportedError;
+        return [];
       });
       let status = await readStatus();
       let stored = await readList("03", "43");
@@ -510,8 +514,13 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
       const unnamed = (values: ModuleValue<unknown>[]) => session.elm.modules.length > 0 && values.some(v => v.module === null);
       if (unnamed(stored)) stored = await readList("03", "43");
       if (unnamed(status)) status = await readStatus();
-      // On J1850 and ISO 9141-2, a module without codes need not answer 03. Its own count then says that there are none.
-      const silent: string[] = [];
+      // On J1850 and ISO 9141-2 (protocols 1 to 3), a module without codes need not answer 03. Its own status can then say
+      // that there are none, if nothing in it speaks against that: a light that is on belongs to a code, and a status that
+      // names no monitor may not be filled in at all. To refuse 03 is not silence. And the engine has to be among the modules
+      // that were heard, because nobody else can speak for it.
+      const quiet = status.filter(({ module, value }) => value?.dtc_count === 0 && !value.mil_on && value.reports_monitors && !stored.some(v => v.module === module));
+      const possible = quiet.length > 0 && !refused && status.some(({ value }) => value?.engine_monitors);
+      const silent = possible && /^[123]$/.test(protocolNumber([await session.elm.at("ATDPN")]) ?? "") ? quiet.map(({ module }) => module) : [];
       const modules = modulesIn(status, stored, pending).map(module => {
         const of = <T>(values: ModuleValue<T>[]) => values.find(v => v.module === module);
         const [light, codes, early] = [of(status), of(stored), of(pending)];
@@ -519,12 +528,11 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
         const received = codes?.value?.length ?? 0;
         const missing = count !== null && received < count ? `Incomplete stored DTC response: vehicle reports ${count} code(s), received ${received}` : undefined;
         if (missing && module === null) throw new Error(missing);
-        if (count === 0 && !codes) silent.push(module ?? "The car");
         return {
           ...moduleName(module),
           mil_on: light?.value?.mil_on ?? null,
           dtc_count: count,
-          stored_dtcs: codes?.value ?? (count === 0 && !codes ? [] : null),
+          stored_dtcs: codes?.value ?? (silent.includes(module) ? [] : null),
           pending_dtcs: early?.value ?? null,
           ...errorsOf({ mil_on: light?.error, stored_dtcs: codes?.error ?? missing, pending_dtcs: early?.error }),
         };
@@ -535,7 +543,7 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
         mil_on: anyOn(modules.map(m => m.mil_on)),
         dtc_count: counts.includes(null) ? null : counts.reduce((sum: number, count) => sum + count!, 0),
         stored_dtcs: all,
-        ...(silent.length ? { stored_dtcs_note: `${silent.join(", ")} did not answer the request for stored codes (03), as older cars without codes may do. The count in the warning light status (0101) is 0, so there are none.` } : {}),
+        ...(silent.length ? { stored_dtcs_note: `${silent.map(module => module ?? "The car").join(", ")} sent no list of stored codes (03), as older cars may do when there are none. The status (0101) of the same control module shows that there are none: its count is 0 and it does not turn the warning light on.` } : {}),
         pending_dtcs: allPending,
       }, modules, [...(all ?? []), ...(allPending ?? [])], modules.some(m => !m.errors && [m.mil_on, m.stored_dtcs, m.pending_dtcs].every(said => said === null)) ? SILENT_MODULE : "");
     } catch (err) {

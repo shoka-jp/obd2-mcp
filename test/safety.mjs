@@ -199,21 +199,28 @@ test('does not report an empty code list when the vehicle reports a stored code'
   } finally { await client.close(); await server.close(); }
 });
 
-test('NO DATA is reported as unavailable; only for stored codes, a count of 0 from the same module says that there are none', async () => {
-  const [counted, light] = ['41 01 00 07 65 04', '41 01 80 07 65 04'];
-  // Older cars (J1850, ISO 9141-2) without codes may stay silent when they are asked for them.
-  for (const [label, status, list, how] of [
-    ['silent', counted, 'NO DATA', true],
-    ['refused as not supported', counted, '7F 03 11', true],
-    ['the light is on without a code', light, 'NO DATA', true],
-    ['an empty list needs no explanation', counted, '43 00 00 00 00 00 00', false],
+test('NO DATA is reported as unavailable; only stored codes can be "none" then, when the protocol allows silence and the status of the car speaks for it', async () => {
+  const counted = '41 01 00 07 65 04';
+  for (const [label, answers, stored, explained] of [
+    ['silent on ISO 9141-2', {}, [], true],
+    ['silent on J1850', { ATDPN: 'A2' }, [], true],
+    ['an empty list needs no explanation', { '03': '43 00 00 00 00 00 00' }, [], false],
+    ['the light is on, so there should be a code', { '0101': '41 01 80 07 65 04' }, null, false],
+    ['a status that may not be filled in', { '0101': '41 01 00 00 00 00' }, null, false],
+    ['only a gearbox was heard, and it cannot speak for the engine', { '0101': '41 01 00 04 00 00' }, null, false],
+    ['an engine that names only one monitor', { '0101': '41 01 00 01 00 00' }, [], true],
+    ['the same with one of the third byte', { '0101': '41 01 00 00 01 00' }, [], true],
+    ['a refusal is not silence', { '03': '7F 03 11' }, null, false],
+    ['on KWP a car has to answer', { ATDPN: 'A5' }, null, false],
+    ['on CAN a car has to answer', { ATDPN: 'A6' }, null, false],
+    ['the adapter does not name the protocol', { ATDPN: '?' }, null, false],
   ]) {
-    const { client, server } = await clientFor({ '0101': status, '03': list, '07': 'NO DATA', '0A': 'NO DATA' });
+    const { client, server } = await clientFor({ ATDPN: 'A3', '0101': counted, '03': 'NO DATA', '07': 'NO DATA', '0A': 'NO DATA', ...answers });
     try {
       const read = async name => JSON.parse((await client.callTool({ name, arguments: {} })).content[0].text);
       const codes = await read('read_dtcs');
-      assert.deepEqual([codes.stored_dtcs, codes.pending_dtcs], [[], null], label);
-      assert.equal(/^The car did not answer the request for stored codes \(03\).* The count in the warning light status \(0101\) is 0, so there are none\.$/.test(codes.stored_dtcs_note), how, label);
+      assert.deepEqual([codes.stored_dtcs, codes.pending_dtcs], [stored, null], label);
+      assert.equal(/^The car sent no list of stored codes \(03\).* shows that there are none: its count is 0 and it does not turn the warning light on\.$/.test(codes.stored_dtcs_note), explained, label);
       assert.equal((await read('read_permanent_dtcs')).permanent_dtcs, null, label);
     } finally { await client.close(); await server.close(); }
   }
