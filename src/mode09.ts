@@ -30,11 +30,13 @@ const OTHER_PROTOCOLS: Record<string, string> = {
   older: "older than CAN (ISO 9141-2, ISO 14230-4 KWP or SAE J1850)",
 };
 
-/** The protocol number from ATDPN ("A6" while automatic, "6" when fixed); null if unreadable or not yet found. */
+/**
+ * The protocol number from ATDPN ("A6" while automatic, "6" when fixed); null if unreadable or not yet found. The search is
+ * always automatic here (ATSP0), so "A" alone is an answer that has lost its number, not protocol A.
+ */
 export function protocolNumber(lines: string[]): string | null {
-  const match = /^A?([0-9A-C])$/i.exec(lines.join("").trim());
-  if (!match || match[1] === "0") return null;
-  return match[1].toUpperCase();
+  const match = /^A?([0-9A-C])$/.exec(lines.join("").trim().toUpperCase());
+  return !match || match[0] === "A" || match[1] === "0" ? null : match[1];
 }
 
 /**

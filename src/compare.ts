@@ -1,3 +1,4 @@
+import { usualRole } from "./modules.js";
 import { PID_BY_NAME } from "./pids.js";
 import { engineFor, REFRIGERANT_NOTE } from "./vehicle-info.js";
 
@@ -58,6 +59,8 @@ function section(report: Report, name: string, label: string): Known<Record<stri
  */
 const sources = (data: Record<string, unknown>, key: string) =>
   (Array.isArray(data.modules) ? data.modules : []).filter(m => isObject(m) && m[key] !== null && m[key] !== undefined).map(m => String(m.address)).sort().join();
+/** Without names, the only module that answered stands for the car. That is the engine, so it is the same as when only the engine is named. */
+const sameSources = (a = "", b = "") => a === b || [a, b].every(from => from === "" || usualRole(from) === "engine");
 const OTHER_MODULES_ANSWERED = { status: "unknown" as const, reason: "not the same control modules answered in both reports" };
 
 function codeList(report: Report, key: "stored_dtcs" | "pending_dtcs" | "permanent_dtcs", label: string): Known<string[]> {
@@ -169,7 +172,7 @@ const monitorList = (names: string[]) => list(names.map(name => (name === "ac_re
 function diffCodes(a: Known<string[]>, b: Known<string[]>) {
   if (!a.known) return { status: "unknown" as const, reason: a.reason };
   if (!b.known) return { status: "unknown" as const, reason: b.reason };
-  if (a.from !== b.from) return OTHER_MODULES_ANSWERED;
+  if (!sameSources(a.from, b.from)) return OTHER_MODULES_ANSWERED;
   return {
     status: "compared" as const,
     earlier: a.value,
@@ -195,7 +198,7 @@ export function compareReports(earlierInput: CompareInput, laterInput: CompareIn
   const milE = milState(earlier, "earlier");
   const milL = milState(later, "later");
   const warningLight = milE.known && milL.known
-    ? milE.from !== milL.from ? OTHER_MODULES_ANSWERED : { status: "compared" as const, earlier: milE.value, later: milL.value, changed: milE.value !== milL.value }
+    ? !sameSources(milE.from, milL.from) ? OTHER_MODULES_ANSWERED : { status: "compared" as const, earlier: milE.value, later: milL.value, changed: milE.value !== milL.value }
     : { status: "unknown" as const, reason: !milE.known ? milE.reason : (milL as { reason: string }).reason };
 
   const stored = diffCodes(codeList(earlier, "stored_dtcs", "earlier"), codeList(later, "stored_dtcs", "later"));

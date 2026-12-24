@@ -71,8 +71,8 @@ export const SAME_CAR = 10000;
 const BUSY_WAIT = 1500;
 
 /**
- * All these waits together, in milliseconds, until the car has had a rest (SAME_CAR). A report is one row of requests: with
- * a slow search it takes up to 47 s, and programs often give up after 60 s.
+ * All these waits together, in milliseconds, until the car has had a rest (SAME_CAR). A report is one row of requests. It
+ * begins nothing new after 45 s (REPORT_SECONDS), and programs often give up after 60 s.
  */
 const BUSY_LIMIT = 6000;
 
@@ -236,11 +236,12 @@ export class Elm327 {
   }
 
   private async headersOn<T>(fn: (send: (cmd: string) => Promise<string[]>) => Promise<T>): Promise<T> {
-    const on = clean(await this.transport.sendRaw("ATH1"));
-    if (!on.includes("OK")) throw new Error(`Adapter rejected ATH1: ${on.join(" | ")}`);
     try {
+      const on = clean(await this.transport.sendRaw("ATH1"));
+      if (!on.includes("OK")) throw new Error(`Adapter rejected ATH1: ${on.join(" | ")}`);
       return await fn(async cmd => splitPending(await this.wholeLines(cmd, true), cmd).lines);
     } finally {
+      // Also after an answer other than OK: perhaps only that was damaged on the way, and the headers are on.
       let restored = this.several;
       try {
         restored ||= clean(await this.transport.sendRaw("ATH0")).includes("OK");
@@ -304,7 +305,9 @@ export class Elm327 {
     const text = second.map(compact).join("");
     const repaired = second.length >= Math.max(data.length, 1) && second.every(whole) && data.every(l => (whole(l) ? second.includes(l) : isPartOf(compact(l), text)));
     const same = sorted(second) === sorted(lines);
-    this.ownSizes = same && !data.every(whole);
+    // Twice the same line that is too short only for a car that fills up its lines: this one does not. It is another car.
+    if (same && this.fillsLines && lines.every(line => hasWholeSize(line, cmd, headers, false))) this.fillsLines = false;
+    else this.ownSizes = same && !data.every(whole);
     if (!same && !repaired) {
       throw new Error(`Incomplete response to "${cmd}": a line is not whole, and a second read did not match (${lines.join(" | ")}, then ${second.join(" | ") || "no data"})`);
     }
@@ -415,8 +418,8 @@ export class Elm327 {
   /**
    * What each control module answers. On most cars only one does; it is asked without headers and stays without a name
    * (module null). When several answer, the same request is repeated once with headers, which name the sender. From
-   * then on headers stay on, so that every later request is sent only once. A module that is silent, or does not
-   * support the request, is not in the result; one whose answer cannot be used is there with the reason.
+   * then on headers stay on, so that no later request has to be repeated for the names. A module that is silent, or does
+   * not support the request, is not in the result; one whose answer cannot be used is there with the reason.
    */
   async answers(cmd: string, prefix: string): Promise<ModuleAnswer[]> {
     return this.exclusive(async () => {

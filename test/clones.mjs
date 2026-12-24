@@ -166,7 +166,7 @@ test('a list that the car fills up with zeros is P0420 on CAN, but P0104 and P20
       [[], ['ATDPN', 'ATH1', '03', 'ATH0'], ['P0420'], ['ATDPN']],
       [['ATDPN'], ['ATDPN', 'ATH1', '03', 'ATH0'], ['P0420']],
       // Nothing tells it: read as before, because on an older car every single code from P0100 to P02FF looks like this.
-      [['ATDPN', 'ATH1'], ['ATDPN', 'ATH1'], ['P0104', 'P2000']],
+      [['ATDPN', 'ATH1'], ['ATDPN', 'ATH1', 'ATH0'], ['P0104', 'P2000']],
     ]) {
       assert.deepEqual(await read(new Adapter({ unknown })), { codes: [codes, []], error: undefined, sent: ['0101', '03', ...asked, '07'] });
       const sent = ['0101', '03', ...onOlder, '07'];
@@ -231,7 +231,7 @@ test('a NUL byte can stand for lost characters or a whole lost line', async () =
   for (let count = 1; count <= 6; count++) for (let at = 0; at + count <= '4A010420'.length; at++) assert.match(String(await read('0A', '4A', lost(at, count))), /response to "0A"/, `${count} at ${at}`);
   // A second control module had a code, had the warning light on, or refused to clear: its whole line is lost.
   for (const [command, prefix, line] of [['0A', '4A', '4A00'], ['07', '47', '4700'], ['0101', '4101', '41010007E504'], ['04', '44', '44']]) {
-    for (const rest of [`${line}\r\0\r\r>`, `\0\r${line}\r\r>`, `\0${line}\r\r>`, `${line}\0\r\r>`]) assert.match(String(await read(command, prefix, () => rest)), new RegExp(`^Incomplete response to "${command}"`), JSON.stringify(rest));
+    for (const rest of [`${line}\r\0\r\r>`, `\0\r${line}\r\r>`, `\0${line}\r\r>`, `${line}\0\r\r>`]) assert.match(String(await read(command, prefix, out => (adapter.sent.at(-1).startsWith('ATH') ? out : rest))), new RegExp(`^Incomplete response to "${command}"`), JSON.stringify(rest));
   }
   // The adapter's own values: 14V is not the voltage, and A is not the protocol.
   adapter.text = lost(1, 2);
