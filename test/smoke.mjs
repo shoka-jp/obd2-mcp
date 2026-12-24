@@ -31,7 +31,8 @@ function request(method, params) {
   const id = nextId++;
   return new Promise((resolve, reject) => {
     pending.set(id, resolve);
-    setTimeout(() => reject(new Error(`timeout waiting for ${method}`)), 10000);
+    // Only for a server that hangs: a busy machine can need seconds to start it before it answers the first request.
+    setTimeout(() => reject(new Error(`timeout waiting for ${method}`)), 60000);
     child.stdin.write(JSON.stringify({ jsonrpc: "2.0", id, method, params }) + "\n");
   });
 }

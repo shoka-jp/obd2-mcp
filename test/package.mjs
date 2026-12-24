@@ -45,16 +45,16 @@ try {
   assert(existsSync(join(consumer, 'node_modules', '.bin', process.platform === 'win32' ? 'obd2-mcp.cmd' : 'obd2-mcp')),
     'npm must create the CLI executable');
   const demoOutput = execFileSync(process.execPath, ['dist/index.js', '--demo'], {
-    cwd: installed, encoding: 'utf8', timeout: 30000,
+    cwd: installed, encoding: 'utf8', timeout: 60000,
     env: { ...process.env, OBD2MCP_CONNECTION: 'tcp:127.0.0.1:1' },
   });
   assert.match(demoOutput, /"simulated": true/);
   assert.match(demoOutput, /P0420/);
   execFileSync(process.execPath, [join(root, 'test/smoke.mjs')], {
-    cwd: installed, stdio: 'inherit', timeout: 30000,
+    cwd: installed, stdio: 'inherit', timeout: 120000, // longer than its own limit, whose message says what hangs
   });
   const demo = execFileSync(process.execPath, ['examples/mock-demo.mjs'], {
-    cwd: installed, encoding: 'utf8', timeout: 30000, stdio: ['ignore', 'pipe', 'inherit'],
+    cwd: installed, encoding: 'utf8', timeout: 60000, stdio: ['ignore', 'pipe', 'inherit'],
   });
   assert(demo.includes('read_freeze_frame') && demo.includes('P0420'), 'installed demo must return mock diagnostic data');
   console.log('PASS: clean npm package, isolated installation, mock smoke test, and packaged demo');

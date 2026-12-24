@@ -181,7 +181,9 @@ test('a check with no failed step adds no next-step line', async () => {
 function run(args) {
   const env = { ...process.env };
   delete env.OBD2MCP_CONNECTION;
-  return spawnSync(process.execPath, [entry, ...args], { env, encoding: 'utf8', timeout: 20000 });
+  const result = spawnSync(process.execPath, [entry, ...args], { env, encoding: 'utf8', timeout: 60000 }); // only for one that hangs: a busy Mac needs seconds to start a process
+  assert.ifError(result.error);
+  return result;
 }
 
 test('the --check command', () => {

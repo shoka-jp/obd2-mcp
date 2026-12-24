@@ -17,7 +17,7 @@ function run(args, connection) {
   const result = spawnSync(process.execPath, [entry, ...args], {
     env,
     encoding: "utf8",
-    timeout: 5000,
+    timeout: 60000, // only for one that hangs: a busy Mac has needed more than 5 s to start a process
   });
   assert.ifError(result.error);
   return result;

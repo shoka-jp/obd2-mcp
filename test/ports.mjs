@@ -11,6 +11,8 @@ import { formatPortList, listSerialPorts, SERIALPORT_MISSING } from '../dist/por
 import { buildServer } from '../dist/server.js';
 
 const entry = fileURLToPath(new URL('../dist/index.js', import.meta.url));
+// A busy Mac has needed more than 5 s to start a process. The limit is only for one that hangs.
+const timeout = 60000;
 const fake = ports => async () => ({ SerialPort: { list: async () => ports } });
 
 test('ports are summarized with connection values, sorted, and without device identifiers', async () => {
@@ -95,7 +97,7 @@ test('the text listing explains how to use a port and what to do when none are f
 });
 
 test('--list-ports runs without starting the server', () => {
-  const result = spawnSync(process.execPath, [entry, '--list-ports'], { encoding: 'utf8', timeout: 15000 });
+  const result = spawnSync(process.execPath, [entry, '--list-ports'], { encoding: 'utf8', timeout });
   assert.ifError(result.error);
   assert.equal(result.status, 0, result.stderr);
   assert.match(result.stdout, /Serial ports found: \d+|No serial ports found/);
@@ -103,7 +105,8 @@ test('--list-ports runs without starting the server', () => {
 });
 
 test('--list-ports rejects options for other modes', () => {
-  const result = spawnSync(process.execPath, [entry, '--list-ports', '--demo'], { encoding: 'utf8', timeout: 15000 });
+  const result = spawnSync(process.execPath, [entry, '--list-ports', '--demo'], { encoding: 'utf8', timeout });
+  assert.ifError(result.error);
   assert.equal(result.status, 1);
   assert.match(result.stderr, /--list-ports cannot be combined with --demo/);
 });
