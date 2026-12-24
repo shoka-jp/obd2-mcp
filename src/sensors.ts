@@ -111,7 +111,7 @@ export function sensorReader(adapter: () => Elm327) {
   const read = async (def: PidDef, mode: "01" | "02" = "01", again = true): Promise<Reading> => {
     let answer: ModuleAnswer;
     try {
-      answer = await ask(mode, def.pid, [def.bytes]);
+      answer = await ask(mode, def.pid, def.otherBank ? [def.bytes, def.bytes + 1] : [def.bytes]);
     } catch (err) {
       const newer = err instanceof NoDataError ? await readNewer(def, mode) : undefined;
       if (newer) return newer;

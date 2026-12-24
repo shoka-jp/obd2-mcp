@@ -289,6 +289,19 @@ test('a value of the freeze frame that cannot be read costs only itself, and sta
   for (const [lang, line] of [['en', '| Vehicle speed | Not read |'], ['ja', '| 車速 | 読み取れず |']]) assert.ok(renderReport(report, lang).includes(line), lang);
 });
 
+test('fuel trims with a second byte, for bank 3 or 4, are read; any other length stays an error', async t => {
+  const { client, server } = await clientFor({
+    '0100': '41 00 1F 80 00 00', '0106': '41 06 90 7F', '0107': '41 07 70', '0108': '41 08 80 80 80', '0104': '41 04 80 00', '020200': '42 02 00 01 71', '020600': '42 06 00 90 7F',
+    ...Object.fromEntries(['04', '05', '07', '0B', '0C', '0D'].map(pid => [`02${pid}00`, 'NO DATA'])),
+  });
+  t.after(async () => { await client.close(); await server.close(); });
+  const call = async (name, args = {}) => JSON.parse((await client.callTool({ name, arguments: args })).content[0].text);
+  const { live_data } = await call('read_live_data', { pids: ['stft_b1', 'ltft_b1', 'stft_b2', 'engine_load'] });
+  assert.deepEqual([live_data.stft_b1, live_data.ltft_b1], [{ value: 12.5, unit: '%' }, { value: -12.5, unit: '%' }]);
+  assert.deepEqual([live_data.stft_b2.error, live_data.engine_load.error], ['Ambiguous response to "0108": expected 1 bytes, got 3', 'Ambiguous response to "0104": expected 1 bytes, got 2']);
+  assert.deepEqual((await call('read_freeze_frame')).freeze_frame.conditions, { stft_b1: { value: 12.5, unit: '%' } });
+});
+
 test('diesel readiness uses the diesel monitor meanings, never the petrol labels', async () => {
   // B: bit 3 diesel, misfire and components available; C: NMHC, NOx/SCR, boost, exhaust gas sensor, PM filter, EGR/VVT; D: PM filter and NOx/SCR incomplete.
   const { client, server } = await clientFor({ '0101': '41 01 81 0D EB 42' });
