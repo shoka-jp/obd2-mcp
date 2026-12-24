@@ -260,7 +260,7 @@ test('an error of read_vin does not contain the number either, but still says wh
     [carWith({ 10: VIN }, without(2)), /^Ambiguous or invalid response to "0902" \(the answer is not shown, because it can contain the number of the car\)$/, /lost on the way.*Read again/],
     [carWith({ 10: VIN, 18: VIN }), /^Ambiguous or invalid response to "0902" \(the answer is not shown/, /More than one control module.*read_dtcs.*read the number again/],
     [carWith({ '7E8': `${ZEROS}${CHASSIS}` }, text => text.replace('\r1:', ' <DATA ERROR\r1:')), /^Adapter error for "0902" \(the answer is not shown/, /could not exchange clean data/],
-    [carWith({ '7E8': VIN }, without(0)), /^Ambiguous multi-frame response to "0902"$/, undefined],
+    [carWith({ '7E8': VIN }, without(0)), /^Ambiguous multi-frame response to "0902"$/, /lost on the way.*Read again/],
     [carWith({ '7E8': VIN }, () => '7F0911\r\r'), /^The vehicle answered that it does not support "0902" \(7F0911\)$/, undefined],
   ]) {
     const result = await read(await session(t, car));

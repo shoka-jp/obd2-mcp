@@ -621,6 +621,15 @@ test('an adapter that shows no headers, or does not know ATH1: an error as befor
   }
 });
 
+test('two modules, a long answer among them, and an adapter that names neither: the error says so, and does not advise to read again', async t => {
+  for (const gearbox of [['P0740', 'P0730', 'P0720'], ['P0740']]) {
+    const car = carWith({ '7E8': says({ stored: ['P0171', 'P0113', 'P0455'] }), '7E9': { '03': says({ stored: gearbox })['03'] } }, { ignoresHeaders: true });
+    const { error, hint } = await (await session(t, car))('read_dtcs');
+    assert.equal(error, 'Ambiguous multi-frame response to "03": more than one answer, and the adapter does not name the control modules');
+    assert.match(hint, /^More than one control module/);
+  }
+});
+
 test('after the adapter has restarted, headers are turned on again', async t => {
   const car = carWith({ '7E8': says({ stored: ['P0420'] }), '7E9': says({ stored: ['P0730'] }) });
   const call = await session(t, car);
