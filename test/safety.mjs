@@ -758,7 +758,7 @@ test('the numbered VIN lines of older protocols are joined only when complete, i
       const result = await client.callTool({ name: 'read_vin', arguments: {} });
       assert.equal(result.isError, true, wrong.join(' | '));
       assert.doesNotMatch(result.content[0].text, /1HGFC2F56GA000042/);
-      assert.deepEqual(requests(car), ['0902'], 'only trouble codes are ever read a second time');
+      assert.deepEqual(requests(car), ['0100', '0902'], 'only trouble codes are ever read a second time');
     } finally { await client.close(); await server.close(); }
   }
 });
@@ -785,17 +785,60 @@ test('when the car does not answer, reading many values causes one protocol sear
     const live = (await read('read_live_data')).live_data;
     assert.ok(Object.keys(live).length > 5);
     for (const [sensor, value] of Object.entries(live)) assert.match(value.error, /UNABLE TO CONNECT/, sensor);
-    assert.deepEqual(requests(car), ['010C']);
+    assert.deepEqual(requests(car), ['0100']);
     car.clock += 1000;
     const report = await read('read_diagnostic_report');
     assert.match(report.sections.read_dtcs.data.error, /UNABLE TO CONNECT/);
     assert.match(report.sections.read_dtcs.data.hint, /ignition ON/);
     assert.equal(report.sections.read_readiness.is_error, true);
-    assert.deepEqual(requests(car), ['010C', '0101']);
+    assert.deepEqual(requests(car), ['0100', '0101']);
     ignition = true;
     car.clock += 1000;
     assert.equal((await read('read_live_data', { pids: ['rpm'] })).live_data.rpm.value, 1726);
   } finally { await client.close(); await server.close(); }
+});
+
+test('a car that does not know the first request is found all the same: the adapter looks for it with 0100, once', async () => {
+  const answers = { '0100': '41 00 BE 3E B8 11', '0101': '41 01 00 07 65 04', '03': '43 00', '07': '47 00', '010C': '41 0C 1A F8' };
+  const ask = async (tool, args = {}) => {
+    // On CAN and J1850 an adapter searches with the request that it gets, and finds the car only if a module answers it.
+    const car = { ...adapter(), sent: [], found: false };
+    car.sendRaw = async command => {
+      car.sent.push(command);
+      if (command.startsWith('AT')) return command === 'ATZ' ? 'ELM327' : 'OK';
+      const status = car.found ? '' : 'SEARCHING...\r';
+      car.found ||= command in answers;
+      return `${status}${answers[command] ?? (car.found ? 'NO DATA' : 'UNABLE TO CONNECT')}\r\r`;
+    };
+    const { client, server } = await clientFor(car);
+    try {
+      const { text } = (await client.callTool({ name: tool, arguments: args })).content[0];
+      const first = requests(car);
+      await client.callTool({ name: tool, arguments: args });
+      return { text, first, again: requests(car).slice(first.length) };
+    } finally { await client.close(); await server.close(); }
+  };
+  for (const [tool, args, command, says] of [
+    ['read_permanent_dtcs', {}, '0A', /No answer to Mode 0A: the vehicle may not support permanent codes/],
+    ['read_vin', {}, '0902', /NO DATA for \\"0902\\" \(parameter not supported/],
+    ['read_freeze_frame', {}, '020200', /Freeze frame unavailable: the vehicle returned no data/],
+    ['read_live_data', { pids: ['odometer'] }, '01A6', /No data: the PID may be unsupported/],
+  ]) {
+    const { text, first, again } = await ask(tool, args);
+    assert.match(text, says, tool);
+    assert.deepEqual([first, again], [['0100', command], [command]], tool);
+  }
+  // Two calls at the same time look for the car together.
+  const car = adapter({ ATDPN: 'A6', '0100': answers['0100'], '0A': '4A 00', '010C': answers['010C'] });
+  const { client, server } = await clientFor(car);
+  try {
+    await Promise.all([['read_permanent_dtcs', {}], ['read_live_data', { pids: ['rpm'] }]].map(([name, args]) => client.callTool({ name, arguments: args })));
+    assert.deepEqual(requests(car).sort(), ['0100', '010C', '0A']);
+  } finally { await client.close(); await server.close(); }
+  // Every car answers the first request of these, and an unknown name is not a reason to ask the car anything.
+  assert.deepEqual((await ask('read_dtcs')).first, ['0101', '03', '07']);
+  assert.equal((await ask('read_supported_pids')).first.filter(command => command === '0100').length, 1);
+  assert.deepEqual((await ask('read_live_data', { pids: ['boost'] })).first, []);
 });
 
 test('after a failed search, adapter commands still work', async t => {

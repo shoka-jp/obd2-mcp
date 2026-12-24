@@ -259,6 +259,15 @@ test("a quick failure costs only its own value; failures that add up to more tha
   assert.equal((await ask("010C")).value?.length, 2, "the pause starts the count again");
 });
 
+test("a search with 0100 in vain is not repeated for the next request, however short it was; another failure says less", async t => {
+  const { ask, pass } = slowAdapter(t, [["SEARCHING...\rUNABLE TO CONNECT", 3000], ["CAN ERROR", 100], [RPM, 100]]);
+  assert.match((await ask("0100")).message, /UNABLE TO CONNECT$/);
+  assert.equal((await ask("0A")).sent, false);
+  pass(1000);
+  assert.match((await ask("0100")).message, /CAN ERROR$/);
+  assert.equal((await ask("010C")).value?.length, 2);
+});
+
 test("a quick failure long after a search in vain costs only its own value", async t => {
   for (const [seconds, sent] of [[300, true], [6, true], [4, false]]) {
     await t.test(`${seconds} s later`, async t => {

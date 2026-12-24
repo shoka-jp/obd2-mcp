@@ -75,6 +75,8 @@ export class Elm327 {
   private retired = false;
   /** Until this is true, a request can include a search through all protocols. */
   private vehicleAnswered = false;
+  /** Calls at the same time look for the car together (findCar). */
+  private finding: Promise<unknown> | null = null;
   /** Time spent on failed requests and searches in a row since the vehicle last answered, and when the last one ended. */
   private unanswered = { ms: 0, ended: 0 };
   private pause: { until: number; text: string } | null = null;
@@ -310,8 +312,9 @@ export class Elm327 {
       const before = sent - this.unanswered.ended > FAILURE_GAP ? 0 : this.unanswered.ms;
       this.unanswered = { ms: before + ms, ended: sent + ms };
       // When that is not certain, this search may still have found the vehicle. The next request will show it, so
-      // for now only the time before this request counts.
-      if ((lost ? this.unanswered.ms : before) > DEFAULT_TIMEOUT) {
+      // for now only the time before this request counts. When a search with 0100, which every car answers, was in vain,
+      // the next request would only repeat it.
+      if ((lost ? this.unanswered.ms : before) > DEFAULT_TIMEOUT || (cmd === "0100" && failure?.includes("UNABLE TO CONNECT"))) {
         this.pause = { until: performance.now() + SEARCH_PAUSE, text: failure ?? lines.join(" | ") };
         this.unanswered.ms = 0;
       }
@@ -384,6 +387,18 @@ export class Elm327 {
       }
       return answers;
     });
+  }
+
+  /**
+   * Let the adapter find the car, if the car has not answered yet, with a request that every car answers (0100). An adapter
+   * looks for the car with the request that it gets, and a protocol counts as found only when a control module answers. So
+   * a car that does not know a request, for example the one for permanent codes, was not found at all. Whether it worked
+   * shows in the next request.
+   */
+  async findCar(): Promise<void> {
+    if (this.initialized && this.vehicleAnswered) return;
+    this.finding ??= this.answers("0100", "4100").catch(() => undefined).finally(() => { this.finding = null; });
+    await this.finding;
   }
 
   /** The same, but with headers also when only one module answers: its address shows whether the car uses CAN. */

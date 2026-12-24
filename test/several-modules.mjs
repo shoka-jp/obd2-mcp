@@ -122,6 +122,16 @@ test('modules that fill up their lists with zeros: the address of each one shows
   }
 });
 
+test('a list as the first thing that is asked: 0100 shows before that the car has two modules', async t => {
+  // Without that, two lists that are filled up with zeros looked like the lines of an older car.
+  for (const second of ['4A00', '4A020705070600']) {
+    const car = carWith({ '7E8': { ...ENGINE, '0A': '4A010420000000' }, '7E9': { ...GEARBOX, '0A': second } });
+    const { modules, error } = await (await session(t, car))('read_permanent_dtcs');
+    assert.deepEqual(modules?.map(m => [m.address, m.permanent_dtcs]), [['7E8', ['P0420']], ['7E9', second === '4A00' ? [] : ['P0705', 'P0706']]], error);
+    assert.deepEqual(requests(car), ['0100', '0100', '0A']);
+  }
+});
+
 test('no codes, and a light that is off, only if every module says so', async t => {
   const read = async gearbox => (await session(t, carWith({ '7E8': says({ permanent: [] }), '7E9': gearbox })))('read_diagnostic_report').then(report => ({ ...report.sections.read_dtcs.data, ...report.sections.read_permanent_dtcs.data }));
   const all = await read(says({ permanent: [] }));
@@ -237,7 +247,7 @@ test('an older car: a list with codes is read twice for every module, and a line
   for (const [tool, command, damaged] of [['read_permanent_dtcs', '0A', ['4A042001710301', '4A04550128', '4A030001130000']], ['read_vin', '0902', ['49020100000031', '49020248474643', '490']]]) {
     const car = carWith({ 10: { [command]: { raw: damaged } } });
     assert.match((await (await session(t, car))(tool)).error, new RegExp(`^Ambiguous or invalid response to "${command}"`));
-    assert.deepEqual(requests(car), [command]);
+    assert.deepEqual(requests(car), ['0100', command]);
   }
 });
 
@@ -374,11 +384,12 @@ test('older cars whose addresses do not say which module is the engine: the only
   assert.equal((await ask('read_supported_pids')).module, '10');
   assert.deepEqual(requests(usual), ['0100', '0100']);
   assert.ok(!('engine_module' in await ask('read_readiness')));
-  // Codes are read from all modules, so nothing is asked for in addition.
+  // Codes are read from all modules and need no engine. But when they are the first thing of a session, the adapter looks for the
+  // car with 0100 before. That is a value of the engine, so it is settled at once which module that is: one request more (0101).
   const car = carWith({ '7A': { ...engine, ...says({ permanent: ['P0420'], ...older }) }, '6E': { ...gearbox, ...says({ permanent: [], monitors: '040000', ...older }) } });
   const call = await session(t, car);
   await call('read_permanent_dtcs');
-  assert.ok(!car.sent.includes('0101'));
+  assert.deepEqual(requests(car), ['0100', '0100', '0101', '0A', '0A']);
   const report = await call('read_diagnostic_report', { pids: ['coolant_temp'] });
   assert.deepEqual([report.engine_module.address, JSON.stringify(report).match(/engine_module/g).length], ['7A', 1], 'once for the whole report');
   assert.match(await call('format_diagnostic_report'), /\n  - 6E: light off; .*\n  - 7A: light off; .*\n  - 7A is taken as the engine: no other module lists monitors of an engine\.\n\n[^]*- Read from 7A\. The monitors of 6E are not shown here\./);
@@ -389,7 +400,7 @@ test('older cars whose addresses do not say which module is the engine: the only
 test('after a pause it is asked again which module is the engine: an adapter with USB power can be in another car', async t => {
   let clock = 0;
   t.mock.method(performance, 'now', () => clock);
-  const engine = { ...says({ can: false }), ...ENGINE }, gearbox = { ...says({ monitors: '040000', can: false }), ...GEARBOX, '0104': '410480' };
+  const engine = { ...says({ permanent: ['P0420'], can: false }), ...ENGINE }, gearbox = { ...says({ permanent: [], monitors: '040000', can: false }), ...GEARBOX, '0104': '410480' };
   const car = carWith({ '7A': engine, '6E': gearbox });
   const call = await session(t, car);
   const coolant = async () => {
@@ -397,9 +408,13 @@ test('after a pause it is asked again which module is the engine: an adapter wit
     const { live_data: { coolant_temp }, engine_module } = await call('read_live_data', { pids: ['coolant_temp'] });
     return [coolant_temp.value, coolant_temp.module, engine_module?.address, requests(car).join(' ')];
   };
-  assert.deepEqual(await coolant(), [83, '7A', '7A', '0105 0105 0101']);
+  assert.deepEqual(await coolant(), [83, '7A', '7A', '0100 0100 0101 0105']);
   clock += 10000;
   assert.deepEqual(await coolant(), [83, '7A', '7A', '0105'], 'nobody moves an adapter in ten seconds');
+  clock += 10001;
+  car.sent.length = 0;
+  assert.deepEqual((await call('read_permanent_dtcs')).permanent_dtcs, ['P0420']);
+  assert.deepEqual(requests(car), ['0A', '0A'], 'codes are read from all modules, so nothing is asked for in addition');
   clock += 10001;
   Object.assign(car.modules, { '7A': gearbox, '6E': engine });
   assert.deepEqual(await coolant(), [83, '6E', '6E', '0105 0101'], 'the same addresses, but the other way round');
@@ -440,7 +455,7 @@ test('the monitors do not decide which module is the engine when anything about 
   const car = carWith({ '7A': { ...status('076504'), '0101': undefined }, '6E': { ...status('040000'), '0101': undefined } });
   const { live_data } = await (await session(t, car))('read_live_data', { pids: ['coolant_temp', 'rpm', 'vehicle_speed'] });
   assert.ok(Object.values(live_data).every(value => /2 control modules answered/.test(value.error)));
-  assert.deepEqual(requests(car), ['0105', '0105', '0101', '010C', '010D']);
+  assert.deepEqual(requests(car), ['0100', '0100', '0101', '0105', '010C', '010D']);
   // On CAN, an answer that only one module gives is shown with its name, whatever it lists.
   const newer = await session(t, carWith({ '7EA': status('040000', true), '7EB': { ...status('076504', true), '0101': undefined } }));
   await newer('read_live_data', { pids: ['coolant_temp'] });
@@ -453,7 +468,8 @@ test('the first read with headers: a frame that lost characters is an error, not
     ['read_permanent_dtcs', {}, '0A', '7E8', '7E8044A010000', result => result.permanent_dtcs], // P0420 would become an empty list
     ['read_live_data', { pids: ['rpm'] }, '010C', '7E8', '7E804410C0BAA', result => result.live_data?.rpm.value], // 750 rpm would become 746.5
   ]) {
-    const modules = { '7E8': { ...ENGINE, ...says({ permanent: ['P0420'] }) }, '7E9': { ...ENGINE, ...says({ permanent: ['P0730'] }) } };
+    // Without an answer to 0100, this is also the first request that both modules answer.
+    const modules = { '7E8': { ...ENGINE, '0100': undefined, ...says({ permanent: ['P0420'] }) }, '7E9': { ...ENGINE, '0100': undefined, ...says({ permanent: ['P0730'] }) } };
     const whole = modules[module][command];
     modules[module][command] = read => (read === 2 ? { raw: [damaged] } : whole);
     const call = await session(t, carWith(modules));
@@ -626,16 +642,16 @@ test('a scale that a car states for itself (PID 4F, 50) is that of the module wh
   // Several modules answer only the second request. So the first one is sent again, to learn whose value it was.
   const engine = await read({ '7E8': turbo, '7E9': { '0140': without } });
   assert.deepEqual(engine.live, { maf: { value: 62.5, unit: 'g/s', module: '7E8' }, intake_map: { value: 137.25, unit: 'kPa', module: '7E8' } });
-  assert.deepEqual(requests(engine.car), ['0110', '0140', '0140', '0110', '0150', '010B', '014F']);
+  assert.deepEqual(requests(engine.car), ['0100', '0110', '0140', '0140', '0110', '0150', '010B', '014F']);
   // The scale of another module is not used, also when the addresses do not show which one is the engine.
   const plain = { '0140': without, '0110': '41101000', '010B': '410B64' };
   for (const [first, second] of [['7E8', '7E9'], ['7EA', '7EB']]) {
     const { car, live } = await read({ [first]: plain, [second]: { '0140': with4F, '014F': turbo['014F'], '0150': turbo['0150'] } });
     assert.deepEqual([live.maf, live.intake_map], [{ value: 40.96, unit: 'g/s', module: first }, { value: 100, unit: 'kPa', module: first }]);
-    assert.deepEqual(requests(car), ['0110', '0140', '0140', '0110', '010B'], 'and it is not even asked for');
+    assert.deepEqual(requests(car), ['0100', '0110', '0140', '0140', '0110', '010B'], 'and it is not even asked for');
   }
   // When no module has its own scale, nobody has to ask whose value it is.
-  assert.deepEqual(requests((await read({ '7E8': plain, '7E9': { '0140': without } })).car), ['0110', '0140', '0140', '010B']);
+  assert.deepEqual(requests((await read({ '7E8': plain, '7E9': { '0140': without } })).car), ['0100', '0110', '0140', '0140', '010B']);
   // An adapter that shows no headers: the list of two modules cannot be read, but the scale can.
   const [own, usual] = [await read({ '7E8': turbo, '7E9': { '0140': without } }, { ignoresHeaders: true }), await read({ '7E8': plain, '7E9': { '0140': without } }, { ignoresHeaders: true })];
   assert.deepEqual([own.live.maf.value, own.live.intake_map.value, usual.live.maf.value, usual.live.intake_map.value], [62.5, 137.25, 40.96, 100]);
@@ -643,11 +659,11 @@ test('a scale that a car states for itself (PID 4F, 50) is that of the module wh
   await usual.call('read_live_data', { pids: ['maf', 'intake_map'] });
   assert.deepEqual(usual.car.sent.slice(from), ['0110', '010B'], 'and it is asked for only once');
   // Every request is answered by one module only, but not by the same one. Before a scale without a name is used, 0100, which
-  // every module answers, shows that there are several.
-  const [list, engineOnly] = [{ '0100': '4100983B0001' }, { '0110': '41101000', '010B': '410B64' }];
+  // every module answers, shows that there are several. (Here they were silent when the car was looked for with it.)
+  const [list, engineOnly] = [{ '0100': read => (read === 1 ? null : '4100983B0001') }, { '0110': '41101000', '010B': '410B64' }];
   const mixed = await read({ '7E8': { ...list, ...engineOnly }, '7E9': { ...list, '0140': with4F, '014F': turbo['014F'], '0150': turbo['0150'] } });
   assert.deepEqual([mixed.live.maf, mixed.live.intake_map], [{ value: 40.96, unit: 'g/s', module: '7E8' }, { value: 100, unit: 'kPa', module: '7E8' }]);
-  assert.deepEqual(requests(mixed.car), ['0110', '0140', '0150', '0100', '0100', '0110', '0140', '010B']);
+  assert.deepEqual(requests(mixed.car), ['0100', '0110', '0140', '0150', '0100', '0100', '0110', '0140', '010B']);
   // The second module answers only the request for the scale. And here each of the two has a scale of its own.
   const scale = kind => ({ '0140': with4F, '014F': turbo['014F'], '0150': `4150${kind}000000` });
   for (const [modules, module] of [[{ '7E8': turbo, '7E9': { '0150': '415032000000' } }, '7E8'], [{ '7E8': scale('32'), '7E9': { ...scale('64'), '0110': '41101000' } }, '7E9']]) {
@@ -777,7 +793,7 @@ test('more time for a long answer: the VIN, also with the echo on, and with the 
     const between = carWith({ [first]: ENGINE, [second]: { '0902': wait('0902') } });
     const { vin, module } = await (await session(t, between))('read_vin');
     assert.deepEqual([vin, module], ['1HGFC2F56GA000042', first]);
-    assert.deepEqual(requests(between), ['0902', '0902']);
+    assert.deepEqual(requests(between), ['0100', '0902', '0902']);
   }
 });
 
@@ -903,7 +919,7 @@ test('a new connection, or a pause: a slow module of the next car is not overloo
     await toAnotherCar(call);
     car.sent.length = 0;
     assert.match((await coolant(call)).error, /7E8 asked for more time/, way);
-    assert.deepEqual(requests(car), ['0105', '0105'], way);
+    assert.deepEqual(requests(car), [...(way === 'reconnect' ? ['0100'] : []), '0105', '0105'], way);
     // The engine that was known by its monitors: in the next car, the other module is it, and has not said so yet.
     const older = carWith({ '7A': slow(engine), '6E': slow(gearbox) });
     const ask = await session(t, older);

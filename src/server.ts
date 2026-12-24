@@ -574,6 +574,7 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
     try {
       let permanent: ModuleValue<string[]>[] = [];
       let note: string | undefined;
+      await session.elm.findCar();
       try {
         permanent = await readCodes("0A", "4A");
       } catch (e) {
@@ -646,7 +647,9 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
     const renamed: Record<string, string> = {};
     // Asked at most once per call, and only when a requested sensor depends on it.
     let oxygenLayout: "13" | "1D" | null | undefined;
-    for (const input of pids && pids.length > 0 ? pids : DEFAULT_PIDS) {
+    const wanted = pids && pids.length > 0 ? pids : DEFAULT_PIDS;
+    if (wanted.some(input => "name" in resolvePidName(input))) await session.elm.findCar();
+    for (const input of wanted) {
       const resolved = resolvePidName(input);
       if (!("name" in resolved)) {
         values[input] = { error: unknownPidMessage(input, resolved.suggestions) };
@@ -709,6 +712,7 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
       const sleep = deps.sleep ?? ((ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms)));
       const now = deps.now ?? (() => Date.now());
       const called = now();
+      await session.elm.findCar();
       // A sensor whose PID depends on the oxygen sensor numbering is watched only when the vehicle confirms it.
       if (names.some(name => PID_BY_NAME.get(name)!.layout)) {
         const answered = (await readOxygenSensors())?.pid ?? null;
@@ -798,6 +802,7 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
     const more = () => (others.length ? { other_modules: others } : {});
     try {
       const { elm } = session;
+      await elm.findCar();
       const frameCode = (b: number[]) => {
         requireBytes(b, 2, "020200");
         return decodeDtcPair(b[0], b[1]);
@@ -1180,6 +1185,7 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
     async () => {
       try {
         const { elm } = session;
+        await elm.findCar();
         const answers = await elm.answers("0902", "4902");
         const { module, bytes } = elm.engineAnswer("0902", answers, true);
         requireBytes(bytes, 18, "0902");
