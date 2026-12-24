@@ -188,7 +188,7 @@ test('the --check command', () => {
   const ok = run(['--check', '--connection', 'mock']);
   assert.equal(ok.status, 0, ok.stderr);
   assert.match(ok.stdout, /### obd2-mcp check/);
-  assert.match(ok.stderr, /read-only; no VIN, no clearing/);
+  assert.match(ok.stderr, /read-only; no VIN or chassis number, no clearing/);
   assert.match(run(['--check', '--demo']).stderr, /--check cannot be combined with --demo/);
   assert.match(run(['--wifi']).stderr, /--wifi requires --check/);
   assert.match(run(['--ble']).stderr, /--ble requires --check/);

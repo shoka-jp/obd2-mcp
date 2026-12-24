@@ -130,10 +130,12 @@ function countryOf(wmi: string): string | null {
 
 /**
  * Read what a valid 17-character VIN says by itself. Returns null for anything
- * that is not 17 characters of the VIN alphabet (no I, O or Q).
+ * that is not 17 characters of the VIN alphabet (no I, O or Q). None begins
+ * with 0, which stands for no region: zeros in front only fill up a shorter
+ * number, and a control module without a VIN can have nothing but zeros.
  */
 export function decodeVin(vin: string, now: Date = new Date()): VinDecoded | null {
-  if (!/^[A-HJ-NPR-Z0-9]{17}$/.test(vin)) return null;
+  if (!/^(?!0)[A-HJ-NPR-Z0-9]{17}$/.test(vin)) return null;
   const wmi = vin.slice(0, 3);
   const country = countryOf(wmi);
   const region = country !== null && NORTH_AMERICA.has(country)
@@ -219,7 +221,7 @@ export async function readCarNumber(elm: Pick<Elm327, "answers" | "engineAnswer"
   const doubtful = number.vin === null || answers.some(a => a.error);
   if (doubtful && (await read()).bytes.join() !== bytes.join()) throw new Error('Ambiguous response to "0902": a second read did not match');
   const different = answers.filter(a => a.module !== module && a.bytes.join() !== bytes.join()).map(a => a.module);
-  const note = [number.note, different.length && `The answer of ${different.join(", ")} to the same request is different or could not be read.`].filter(Boolean).join(" ");
+  const note = [number.note, different.length && `The answer of ${different.join(", ")} to the same request is different or could not be read. Compare the number with the registration document.`].filter(Boolean).join(" ");
   return { ...number, ...(module ? { module } : {}), ...(note ? { note } : {}) };
 }
 
@@ -237,10 +239,18 @@ function formOf(bytes: number[]): string {
   return bytes.map(symbol).join("").replace(/(\[..\])\1+/g, (run, one: string) => `${one}x${run.length / one.length}`);
 }
 
+const NOT_SHOWN = "(the answer is not shown, because it can contain the number of the car)";
+
 /**
  * Errors quote what the adapter printed. For 0902 that is the number of the car in hexadecimal digits, where each of its
  * characters begins with a digit (31 is "1", 5A is "Z"). So everything from the first digit on is left out. A time limit,
  * the number of control modules, and who asked for more time without an answer after it, are no part of an answer.
  */
 export const withoutNumber = (error: string) =>
-  error.replace(/("0902"\D*?)(?: from)?[\s:(|]*(?!\d+ (?:ms|control modules)\b|(?:[\dA-F]+ asked for more time \()?7F0978\),)\d.*$/s, "$1 (the answer is not shown, because it can contain the number of the car)");
+  error.replace(/("0902"\D*?)(?: from)?(?:[\s:(|]+[A-F]*)?(?!\d+ (?:ms|control modules)\b|(?:[\dA-F]+ asked for more time \()?7F0978\),)\d.*$/s, `$1 ${NOT_SHOWN}`);
+
+/**
+ * When an adapter sends one prompt too many, every later answer comes one request late. Then the error of any other request
+ * can quote the answer to 0902, also in a report that is meant to be shared. It begins with 4902 and the number of a line.
+ */
+export const withoutLateNumber = (text: string) => text.replace(/49 ?02 ?0[1-5](?: ?[\dA-F]{2}){3}.*$/s, NOT_SHOWN);

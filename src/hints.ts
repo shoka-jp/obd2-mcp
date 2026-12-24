@@ -41,9 +41,13 @@ const HINTS: Array<[RegExp, string]> = [
     "The car's answer is neither a complete VIN nor a chassis number in its usual form, so it is not shown. Read again. If that does not help, this car has no number stored or writes it in another way: take it from the registration document. A setup report with this error text would help; the text shows only the form of the answer, not the number.",
   ],
   [
-    // Two lines that begin with the same answer code (4101... | 4101...). For the VIN, the older protocols number the lines of
-    // one module (490201... | 490202...), so there the same number has to come twice.
-    /Ambiguous or invalid response to "(?:(?!0902)[^"]*": (4[\dA-F]{1,3})[\dA-F ]* \| \1|0902": (?:.* \| )?(49 ?02 ?\d\d).* \| \2)/i,
+    // The older protocols number the lines of a VIN (490201... | 490202...). The same number twice: two modules.
+    /Ambiguous or invalid response to "0902": (?:.* \| )?(49 ?02 ?\d\d).* \| \1/i,
+    "More than one control module of the car sent the VIN or chassis number, and the answer does not show which line is whose. This is not a fault of the car. Read the trouble codes once (read_dtcs): obd2-mcp then knows that this car has several control modules. After that, read the number again. If that does not help, take it from the registration document.",
+  ],
+  [
+    // Two lines that begin with the same answer code (4101... | 4101...).
+    /Ambiguous or invalid response to "(?!0902)[^"]*": (4[\dA-F]{1,3})[\dA-F ]* \| \1/i,
     "More than one control module of the car answered this request, for example the engine and the automatic transmission, but the answer does not show which line is whose, and obd2-mcp does not mix them. This is not a fault of the car. Readings that only the engine answers still work, for example rpm (read_live_data). For the others, use another adapter or ask a workshop.",
   ],
   [

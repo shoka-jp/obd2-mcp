@@ -75,7 +75,7 @@ El vehículo simulado también sirve para ver cómo es una nota para el taller a
 
 «Prepara una nota para el taller con los datos del vehículo simulado. Muestra el informe con formato sin cambios y después una nota breve de presentación. Mantén el freeze frame separado de las lecturas en vivo y no añadas un diagnóstico.»
 
-El prompt le pide a Claude que recoja un informe de diagnóstico (`read_diagnostic_report`), muestre la versión legible (`format_diagnostic_report`) y añada una nota breve con preguntas para el taller. No pide el VIN ni borra códigos. El informe con formato solo existe en inglés o en japonés; la nota breve sí puede ir en español si lo pides. La redacción de la nota varía y aquí todo describe el vehículo simulado. Con un coche real, lee la nota antes de compartirla: el texto de error del adaptador puede contener datos del dispositivo. Este ejemplo no se ha ejecutado en un cliente MCP.
+El prompt le pide a Claude que recoja un informe de diagnóstico (`read_diagnostic_report`), muestre la versión legible (`format_diagnostic_report`) y añada una nota breve con preguntas para el taller. No pide el VIN ni el número de chasis, ni borra códigos. El informe con formato solo existe en inglés o en japonés; la nota breve sí puede ir en español si lo pides. La redacción de la nota varía y aquí todo describe el vehículo simulado. Con un coche real, lee la nota antes de compartirla: el texto de error del adaptador puede contener datos del dispositivo. Este ejemplo no se ha ejecutado en un cliente MCP.
 
 ## Seguridad
 

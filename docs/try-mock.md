@@ -106,7 +106,7 @@ The mock is also a place to see what a handover note looks like before you need 
 
 "Prepare a handover note for a workshop from the mock vehicle. Show the formatted report unchanged, then a short covering note. Keep the freeze frame separate from live readings, and do not add a diagnosis."
 
-The prompt asks Claude to collect a diagnostic report (`read_diagnostic_report`), show the readable version (`format_diagnostic_report`, English or Japanese) and add a short covering note with questions for the workshop. It does not ask for the VIN and does not clear codes. The wording of the covering note varies, and here everything describes the simulated car. With a real car, read the note before you share it: adapter error text can contain device details.
+The prompt asks Claude to collect a diagnostic report (`read_diagnostic_report`), show the readable version (`format_diagnostic_report`, English or Japanese) and add a short covering note with questions for the workshop. It does not ask for the VIN or chassis number and does not clear codes. The wording of the covering note varies, and here everything describes the simulated car. With a real car, read the note before you share it: adapter error text can contain device details.
 
 ## If it does not work
 

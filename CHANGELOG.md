@@ -7,7 +7,7 @@
 - `read_vin` reads the chassis number (車台番号) of cars sold in Japan, for example `ABC12-1234567` (made up). Such cars usually have no 17-character VIN, and their answer was an error. `vin` is now `null`, `chassis_number` holds the number, and `type_code` is the part before the hyphen, usually the type code (型式) without a prefix such as `DAA-`. A note says that nothing is wrong with the reading, and which of the two a recall lookup in Japan asks for. Unlike a VIN, the number is not decoded.
   - It has to have its usual form with a hyphen, filled up with zeros or spaces to the length of a VIN, and the car has to give the same answer twice. So a damaged VIN cannot pass for a chassis number. Everything else stays an error. The error now shows the form of the answer, for example `[01][00]x4AAA99-9999999`, but not the number: if your car answers in another way, a report with this text helps.
   - Privacy is the same as for the VIN. Reports, comparisons and `obd2-mcp --check` do not contain the number.
-  - Errors of `read_vin` no longer quote the answer of the car. Up to v0.10.0 they could contain the VIN in hexadecimal digits.
+  - Errors of `read_vin` no longer quote the answer of the car. Up to v0.10.0 they could contain the VIN in hexadecimal digits. This could also happen to errors of other tools and to reports, if an adapter sent a prompt too many and every later answer came one request late. They no longer quote such an answer either.
   - When the answer of another control module arrived damaged, a part of it can have got into the VIN. The VIN is then read a second time, too.
 
   From SAE J1979 as remembered, not checked against its text. Tested with simulated cars only.
@@ -66,7 +66,9 @@
 
 - On cars on which several control modules answer, a gap in the VIN's answer could give a wrong VIN without an error: when six characters were lost at the end of a line on the way from the adapter, two lines became one, and for example a G turned into a B. The same could happen to a list of exactly nine trouble codes, where P0304 could become P0204. Such a line is now an error. This also concerns v0.10.0. Tested with simulated cars only.
 
-- When a line of the VIN was lost on the way from the adapter on a car with an older protocol, the advice was about several control modules and a workshop. It now says to read again.
+- When a line of the VIN was lost on the way from the adapter on a car with an older protocol, the advice was about several control modules and a workshop. It now says to read again. If two modules of such a car really do send their number at the same time, it now says what helps: read the trouble codes once, then the number.
+
+- A control module that has no VIN and answers with zeros (`00000000000000000`) was shown as a car with this VIN, and a shorter number with zeros in front could be taken for a VIN, too. Both are now an error with a next step. As remembered, no VIN begins with 0. Tested with simulated cars only.
 
 ## [0.10.0] - 2026-12-23
 

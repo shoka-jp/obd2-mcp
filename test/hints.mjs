@@ -26,7 +26,7 @@ test('common adapter and vehicle errors get a plain-language next step', () => {
     ['read ECONNRESET', /ask Claude to reconnect/],
     ...['"0101": 410183076504 | 410181040000', '"0A": 4A 00 | 4A 00', '"020200": 4202000420 | 4202000000 | 4202000000'].map(text => [`Ambiguous or invalid response to ${text}`, /More than one control module.*not a fault/]),
     // The older protocols number the lines of a VIN. The same number twice: two modules. Otherwise a line is missing or damaged.
-    ...['49020100000031 | 49020100000031 | 49020248474643', '49 02 01 00 00 00 31 | 49 02 02 48 47 46 43 | 49 02 01 00 00 00 31'].map(text => [`Ambiguous or invalid response to "0902": ${text}`, /More than one control module.*not a fault/]),
+    ...['49020100000031 | 49020100000031 | 49020248474643', '49 02 01 00 00 00 31 | 49 02 02 48 47 46 43 | 49 02 01 00 00 00 31'].map(text => [`Ambiguous or invalid response to "0902": ${text}`, /More than one control module.*not a fault.*read_dtcs.*read the number again/]),
     ...['49020100000031 | 49020332463536', '49 02 01 00 00 00 31 | 49 02 02 48 47'].map(text => [`Ambiguous or invalid response to "0902": ${text}`, /lost on the way.*Read again/]),
     ...['Incomplete VIN response. Its form', 'Invalid or ambiguous VIN response. Its form', 'Invalid or incomplete VIN response. Its form'].map(text => [text, /neither a complete VIN nor a chassis number.*Read again\..*registration document.*not the number/]),
     ...['a second read did not match', 'a second read with headers did not match (4100 | 4100, then 4100)'].map(text => [`Ambiguous response to "0902": ${text}`, /not give the same answer twice.*Read again/]),

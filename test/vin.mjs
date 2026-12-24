@@ -78,6 +78,8 @@ test('anything that is not a 17-character VIN is not decoded', () => {
   assert.equal(decodeVin('1HGFC2F59GA00004', NOW), null);
   assert.equal(decodeVin('1HGFC2F59GA00004O', NOW), null);
   assert.equal(decodeVin('', NOW), null);
+  // Zeros in front fill up a shorter number, and a module without a VIN can have nothing but zeros. Their check digit even matches.
+  for (const text of ['00000ABC121234567', '0'.repeat(17)]) assert.equal(decodeVin(text, NOW), null, text);
 });
 
 test('read_vin returns the VIN with the offline decode', async (t) => {
@@ -166,7 +168,7 @@ test('a car sold in Japan: its chassis number and type code, from an answer that
 
 test('with several control modules, the chassis number is that of the engine module', async t => {
   for (const [engine, gearbox] of [['7E8', '7E9'], ['10', '18']]) {
-    for (const [other, note] of [[`${ZEROS}${CHASSIS}`, /remove it before sharing this result\.$/], ['\0'.repeat(17), new RegExp(`not a 17-character VIN.*The answer of ${gearbox} to the same request is different`)]]) {
+    for (const [other, note] of [[`${ZEROS}${CHASSIS}`, /remove it before sharing this result\.$/], ['\0'.repeat(17), new RegExp(`not a 17-character VIN.*The answer of ${gearbox} to the same request is different.*registration document`)]]) {
       const client = await session(t, carWith({ [engine]: `${ZEROS}${CHASSIS}`, [gearbox]: other }));
       await read(client, 'read_dtcs'); // on the older protocols, only this shows that the car has several modules
       const result = await read(client);
@@ -195,6 +197,7 @@ test('what is not certainly a VIN or a chassis number is an error that shows onl
     [can(`\0\0\0ABC12-12345678`), '[01][00]x3AAA99-99999999'],
     [can(`\0\0${ZEROS}ABC12-12345`), '[01][00]x6AAA99-99999'],
     [can(`0000${CHASSIS}`), '[01]9999AAA99-9999999'],
+    [can('00000ABC121234567'), '[01]99999AAA999999999'], [can('0'.repeat(17)), '[01]99999999999999999'],
     [can(`${CHASSIS}\xff\xff\xff\xff`), '[01]AAA99-9999999[FF]x4'],
     [can(CHASSIS), '[01]AAA99-9999999'], // not filled up
     [[...can(`${ZEROS}${CHASSIS}`).slice(1)], '[00]x4AAA99-9999999'], // no count
@@ -210,9 +213,9 @@ test('what is not certainly a VIN or a chassis number is an error that shows onl
 });
 
 /** Whether a text gives away a part of the number, as characters or in hexadecimal digits. */
-function givesAway(text, number) {
+function givesAway(text, number, size = 3) {
   const digits = text.replace(/[^0-9A-Fa-f]/g, '').toUpperCase();
-  return Array.from({ length: number.length - 2 }, (_, i) => number.slice(i, i + 3)).some(part => text.includes(part) || digits.includes(hex(part)));
+  return Array.from({ length: number.length - size + 1 }, (_, i) => number.slice(i, i + size)).some(part => text.includes(part) || digits.includes(hex(part)));
 }
 
 test('a damaged answer gives the right number or an error, and the error does not contain the number', async () => {
@@ -255,7 +258,7 @@ test('an error of read_vin does not contain the number either, but still says wh
   const without = i => text => text.split('\r').filter((_, n) => n !== i).join('\r');
   for (const [car, error, hint] of [
     [carWith({ 10: VIN }, without(2)), /^Ambiguous or invalid response to "0902" \(the answer is not shown, because it can contain the number of the car\)$/, /lost on the way.*Read again/],
-    [carWith({ 10: VIN, 18: VIN }), /^Ambiguous or invalid response to "0902" \(the answer is not shown/, /More than one control module/],
+    [carWith({ 10: VIN, 18: VIN }), /^Ambiguous or invalid response to "0902" \(the answer is not shown/, /More than one control module.*read_dtcs.*read the number again/],
     [carWith({ '7E8': `${ZEROS}${CHASSIS}` }, text => text.replace('\r1:', ' <DATA ERROR\r1:')), /^Adapter error for "0902" \(the answer is not shown/, /could not exchange clean data/],
     [carWith({ '7E8': VIN }, without(0)), /^Ambiguous multi-frame response to "0902"$/, undefined],
     [carWith({ '7E8': VIN }, () => '7F0911\r\r'), /^The vehicle answered that it does not support "0902" \(7F0911\)$/, undefined],
@@ -273,6 +276,36 @@ test('an error of read_vin does not contain the number either, but still says wh
     assert.equal(withoutNumber(text), text);
   }
   assert.ok(!givesAway(withoutNumber(`Ambiguous response to "0902": a second read with headers did not match (7F0978 | 490201${hex(VIN)}, then 7E8037F0978)`), VIN));
+  // A module is not named by half of its address.
+  for (const [what, address] of [['Invalid response to "0902": Incomplete frame', ' from 7E8'], ['Ambiguous response to "0902": a line does not name its control module', ' (E8101449020131)']]) {
+    assert.equal(withoutNumber(what + address), `${what} (the answer is not shown, because it can contain the number of the car)`);
+  }
+});
+
+test('on an older car with two modules that both send the number, the advice helps', async t => {
+  const client = await session(t, carWith({ 10: VIN, 18: VIN }));
+  assert.match((await read(client)).hint, /Read the trouble codes once \(read_dtcs\)/);
+  await read(client, 'read_dtcs');
+  const { vin, module } = await read(client);
+  assert.deepEqual([vin, module], [VIN, '10']);
+});
+
+test('an answer that comes one request late does not put the number into another tool or a report', async t => {
+  for (const address of ['7E8', '10']) {
+    const car = carWith({ [address]: `${ZEROS}${CHASSIS}` }), send = car.sendRaw, client = await session(t, car);
+    await read(client, 'read_dtcs');
+    // As after one prompt too many: from now on, every answer is that to the request before.
+    let before = '\r\r';
+    car.sendRaw = async command => { const answer = before; before = await send(command); return answer; };
+    for (const name of ['connection_status', 'read_dtcs', 'read_live_data', 'read_diagnostic_report']) {
+      await read(client);
+      const result = JSON.stringify(await client.callTool({ name, arguments: {} }));
+      assert.match(result, /the answer is not shown, because it can contain the number of the car/, name);
+      assert.ok(!givesAway(result, CHASSIS, 4), result);
+    }
+    const report = JSON.stringify(await client.callTool({ name: 'format_diagnostic_report', arguments: {} }));
+    assert.ok(!givesAway(report, CHASSIS, 4), report);
+  }
 });
 
 test('a VIN of which the car itself has lost characters never becomes a chassis number', () => {
