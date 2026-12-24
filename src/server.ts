@@ -71,12 +71,12 @@ const DESTRUCTIVE = { readOnlyHint: false, destructiveHint: true, idempotentHint
 const CLEAR_APPROVAL = {
   en: {
     message:
-      "Clear the trouble codes of the connected car? This cannot be undone, and it does not repair anything. The codes of all control modules that answer, such as engine and transmission, are cleared together; you cannot choose one code or one module. The record of the moment when the fault appeared (freeze frame) is erased too, and a workshop may need it. The car's self-tests (readiness monitors) start over. They usually finish after days or weeks of normal driving; until then, the car may fail an emissions inspection. Approve only when the car is safely parked and you understand this.",
+      "Clear the trouble codes of the connected car? This cannot be undone, and it does not repair anything. The codes of all control modules that answer, such as engine and transmission, are cleared together; you cannot choose one code or one module. The record of the moment when the fault appeared (freeze frame) is erased too, and a workshop may need it. The car's self-tests (readiness monitors) start over. They usually finish after days or weeks of normal driving; until then, the car may fail an emissions inspection in some countries. Approve only when the car is safely parked and you understand this.",
     approve: "Approve clearing the trouble codes",
   },
   ja: {
     message:
-      "接続中の車の故障コードを消しますか？消すと元に戻せず、消しても故障は直りません。応答する制御ユニット（エンジンや変速機など）のコードがまとめて消え、コード1つやユニット1つだけを選んで消すことはできません。故障したときの記録（フリーズフレーム）も消えますが、整備工場で必要になることがあります。車の自己診断（レディネスモニター）は最初からやり直しになります。ふつうは数日から数週間の走行で終わりますが、それまでは排出ガス検査に通らないことがあります。車を安全な場所に停め、内容を理解した場合だけ承認してください。",
+      "接続中の車の故障コードを消しますか？消すと元に戻せず、消しても故障は直りません。応答する制御ユニット（エンジンや変速機など）のコードがまとめて消え、コード1つやユニット1つだけを選んで消すことはできません。故障したときの記録（フリーズフレーム）も消えますが、整備工場で必要になることがあります。車の自己診断（レディネスモニター）は最初からやり直しになります。ふつうは数日から数週間の走行で終わりますが、それまでは、国によっては排出ガス検査に通らないことがあります。車を安全な場所に停め、内容を理解した場合だけ承認してください。",
     approve: "故障コードの消去を承認する",
   },
 } as const;

@@ -449,8 +449,8 @@ test('the approval question is in the language that was asked for, and says what
   const old = process.env.OBD2MCP_ENABLE_CLEAR;
   process.env.OBD2MCP_ENABLE_CLEAR = '1';
   try {
-    const en = [/^Clear the trouble codes .*cannot be undone, and it does not repair anything\. The codes of all control modules that answer.* cleared together; you cannot choose one code or one module\. .*freeze frame.* erased too.*readiness monitors.* start over\. .*may fail an emissions inspection\. .*safely parked/, 'Approve clearing the trouble codes'];
-    const ja = [/^接続中の車の故障コードを消しますか？消すと元に戻せず、消しても故障は直りません。応答する制御ユニット.*まとめて消え、コード1つやユニット1つだけを選んで消すことはできません。.*フリーズフレーム.*も消えます.*レディネスモニター.*最初からやり直し.*排出ガス検査に通らないことがあります。.*安全な場所に停め/, '故障コードの消去を承認する'];
+    const en = [/^Clear the trouble codes .*cannot be undone, and it does not repair anything\. The codes of all control modules that answer.* cleared together; you cannot choose one code or one module\. .*freeze frame.* erased too.*readiness monitors.* start over\. .*may fail an emissions inspection in some countries\. .*safely parked/, 'Approve clearing the trouble codes'];
+    const ja = [/^接続中の車の故障コードを消しますか？消すと元に戻せず、消しても故障は直りません。応答する制御ユニット.*まとめて消え、コード1つやユニット1つだけを選んで消すことはできません。.*フリーズフレーム.*も消えます.*レディネスモニター.*最初からやり直し.*国によっては排出ガス検査に通らないことがあります。.*安全な場所に停め/, '故障コードの消去を承認する'];
     // There is no question in Spanish: such a call is refused, and nothing is asked.
     for (const [language, question] of [[{}, en], [{ language: 'en' }, en], [{ language: 'ja' }, ja], [{ language: 'es' }]]) {
       const asked = [], car = adapter({ '04': '44' });
