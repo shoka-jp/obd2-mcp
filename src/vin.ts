@@ -204,7 +204,7 @@ export function carNumber(bytes: number[]): CarNumber {
     vin: null,
     chassis_number: number,
     type_code: type,
-    note: "This is a chassis number (車台番号), not a 17-character VIN. Cars sold in Japan usually have such a number, so nothing is wrong with the reading. type_code is the part before the hyphen, usually the type code (型式) without a prefix such as DAA-. For recalls, the whole number belongs in the maker's lookup, not in the transport ministry's, which goes by the type code like automotive-ai-skills. The number identifies the car like a VIN: remove it before sharing this result.",
+    note: "This is a chassis number (車台番号), not a 17-character VIN. Cars sold in Japan usually have such a number, so nothing is wrong with the reading. type_code is the part before the hyphen, usually the type code (型式) without a prefix such as DAA-. For recalls in Japan, the whole number belongs in the maker's lookup, not in the transport ministry's, which goes by the type code, as automotive-ai-skills does. The number identifies the car like a VIN: remove it before sharing this result.",
   };
 }
 

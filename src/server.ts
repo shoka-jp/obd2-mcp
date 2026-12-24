@@ -1460,7 +1460,7 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
     "clear_dtcs",
     {
       title: "Clear trouble codes (destructive)",
-      description: "Clear all stored DTCs of all control modules and turn off the MIL (mode 04); it cannot clear one code or one module alone. DESTRUCTIVE: also erases freeze frame data and resets readiness monitors, which can make the vehicle fail an emissions inspection until drive cycles complete. On a real vehicle it is disabled unless the user has enabled it: say so before you ask for approval. Call read_dtcs and read_freeze_frame first, and only call this with confirm=true after the user explicitly agrees.",
+      description: "Clear the stored DTCs of every control module that answers OBD-II requests and turn off the MIL (mode 04); it cannot clear one code or one module alone. Permanent DTCs stay. DESTRUCTIVE: also erases freeze frame data and resets readiness monitors, which can make the vehicle fail an emissions inspection until drive cycles complete. On a real vehicle it is disabled unless the user has enabled it: say so before you ask for approval. Call read_dtcs and read_freeze_frame first, and only call this with confirm=true after the user explicitly agrees.",
       inputSchema: { confirm: z.boolean().describe("Must be true. Confirms the user understands freeze frame data will be lost and readiness monitors reset.") },
       annotations: DESTRUCTIVE,
     },

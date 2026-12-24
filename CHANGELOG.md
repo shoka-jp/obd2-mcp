@@ -76,7 +76,7 @@
 
 - `clear_dtcs` on a car with several control modules could say that the codes were cleared although one module had not confirmed it. That happened when the status of this module (`0101`), which is read right before, could not be used, for example because it was damaged, or when the module was silent then. Now every module that has answered anything since the connection was opened has to confirm, unless its own list of what it supports (`0100`) says that it has no status and it has never reported codes. If one does not, the result says which one, and that it is not certain whether the codes were cleared. A car with a module that never answers the request to clear always gets this result. The request is still sent only once. This also concerns v0.10.0. Tested with simulated cars only.
 
-- The description of `clear_dtcs` says that it clears the codes of all control modules, and that one code or one module alone cannot be cleared. In test conversations with a simulated car, an AI had offered the owner to clear only the code of the gearbox.
+- The description of `clear_dtcs` says that it clears the stored codes of every control module that answers OBD-II requests, that one code or one module alone cannot be cleared, and that permanent codes stay. In test conversations with a simulated car, an AI had offered the owner to clear only the code of the gearbox.
 
 ## [0.10.0] - 2026-12-23
 
