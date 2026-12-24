@@ -102,7 +102,7 @@ export class Elm327 {
   private ownSizes = false;
   /**
    * Whether the car has only one module, by the last 0101, which every module answers, if only with a refusal. False if
-   * one asked for more time then and did not show up; null if it is not known.
+   * one asked for more time then and did not show up; null if it is not known, also after a pause (see engineMonitors).
    */
   private alone: boolean | null = null;
   /** Serializes requests, so a headers-on section (withHeaders) never interleaves with another request. */
@@ -301,6 +301,7 @@ export class Elm327 {
       this.unanswered.ms = 0;
       if (performance.now() - this.answered > SAME_CAR) {
         this.engineMonitors = undefined;
+        this.alone = null;
         this.cars++;
       }
       this.answered = performance.now();

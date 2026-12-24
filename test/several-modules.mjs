@@ -875,31 +875,36 @@ test('older cars: more time for 0101 does not confuse which module is the engine
   }
 });
 
-test('a new connection forgets that the last car had one module, and which one was its engine', async t => {
+test('a new connection, or a pause, forgets that the last car had one module, and which one was its engine', async t => {
+  let clock = 0;
+  t.mock.method(performance, 'now', () => clock);
   const coolant = async call => (await call('read_live_data', { pids: ['coolant_temp'] })).live_data.coolant_temp;
-  const car = carWith({ '7E8': slow({ ...says({}), ...ENGINE }) });
-  const call = await session(t, car);
-  await call('read_dtcs');
-  car.sent.length = 0;
-  assert.equal((await coolant(call)).value, 83);
-  assert.deepEqual(requests(car), ['0105'], 'an answer behind 78 is that of the only module');
-  Object.assign(car.modules, { '7E8': { '0105': wait('0105') }, '7E9': GEARBOX });
-  await call('reconnect');
-  car.sent.length = 0;
-  assert.match((await coolant(call)).error, /7E8 asked for more time/);
-  assert.deepEqual(requests(car), ['0105', '0105']);
-  // The engine that was known by its monitors: in the next car, the other module is it, and has not said so yet.
   const engine = { ...says({ can: false }), ...ENGINE }, gearbox = { ...says({ monitors: '040000', can: false }), ...GEARBOX };
-  const older = carWith({ '7A': slow(engine), '6E': slow(gearbox) });
-  const ask = await session(t, older);
-  assert.equal((await coolant(ask)).module, '7A');
-  Object.assign(older.modules, { '7A': gearbox, '6E': { ...engine, '0101': read => (read <= 2 ? wait('0101') : engine['0101']) } });
-  older.reads = {};
-  await ask('reconnect');
-  assert.match((await coolant(ask)).error, /^Ambiguous response to "0105"/);
-  await ask('read_readiness');
-  await ask('read_readiness');
-  assert.deepEqual(await coolant(ask), { value: 83, unit: 'degC', module: '6E' });
+  for (const [way, toAnotherCar] of [['reconnect', call => call('reconnect')], ['a pause', () => { clock += 10001; }]]) {
+    const car = carWith({ '7E8': slow({ ...says({}), ...ENGINE }) });
+    const call = await session(t, car);
+    await call('read_dtcs');
+    clock += 10000;
+    car.sent.length = 0;
+    assert.equal((await coolant(call)).value, 83, way);
+    assert.deepEqual(requests(car), ['0105'], 'an answer behind 78 is that of the only module');
+    Object.assign(car.modules, { '7E8': { '0105': wait('0105') }, '7E9': GEARBOX });
+    await toAnotherCar(call);
+    car.sent.length = 0;
+    assert.match((await coolant(call)).error, /7E8 asked for more time/, way);
+    assert.deepEqual(requests(car), ['0105', '0105'], way);
+    // The engine that was known by its monitors: in the next car, the other module is it, and has not said so yet.
+    const older = carWith({ '7A': slow(engine), '6E': slow(gearbox) });
+    const ask = await session(t, older);
+    assert.equal((await coolant(ask)).module, '7A', way);
+    Object.assign(older.modules, { '7A': gearbox, '6E': { ...engine, '0101': read => (read <= 2 ? wait('0101') : engine['0101']) } });
+    older.reads = {};
+    await toAnotherCar(ask);
+    assert.match((await coolant(ask)).error, /^Ambiguous response to "0105"/, way);
+    await ask('read_readiness');
+    await ask('read_readiness');
+    assert.deepEqual(await coolant(ask), { value: 83, unit: 'degC', module: '6E' }, way);
+  }
 });
 
 test('clearing codes: 44 behind a 78 of the same module confirms it, 78 alone does not, and 04 is sent once', async t => {
