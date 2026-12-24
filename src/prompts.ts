@@ -82,7 +82,7 @@ export function registerPrompts(server: McpServer): void {
     "workshop_handover",
     {
       title: "Prepare a workshop handover note",
-      description: "Collect a timestamped diagnostic report and turn it into a concise note to share with a mechanic, with unknowns and errors kept visible.",
+      description: "Collect a timestamped diagnostic report for a mechanic and put a short note in front of it: your words, what could not be read, and questions.",
       argsSchema: { symptoms: optionalText("Symptoms to include as reported by the driver."), language: languageArg },
     },
     ({ symptoms, language }) =>
@@ -94,13 +94,12 @@ export function registerPrompts(server: McpServer): void {
           "",
           readCar(
             [
-              "Call read_diagnostic_report with no arguments, then format_diagnostic_report (language ja if the reply is in Japanese, otherwise en) and give its text to the user unchanged as the report to hand over.",
-              "Then add a short covering note with these sections: collection time and data source; driver-reported symptoms (quoted, marked as reported); stored, pending and permanent codes with MIL state; freeze frame; live readings; readiness monitors; values that were unavailable, unknown or failed, with the error text; questions for the workshop.",
-              "Keep freeze-frame values separate from live readings and keep the original units.",
-              "Keep the covering note short enough to read at the counter. Do not add a diagnosis or repair recommendation, and do not edit the formatted report.",
+              "Call read_diagnostic_report with no arguments, then format_diagnostic_report (language ja if the reply is in Japanese, otherwise en).",
+              "Write a note of at most ten lines, to be read at the counter: the user's words, quoted and marked as theirs; in one plain line, what could not be read and why, without error text; and questions for the workshop. Repeat nothing else from the report. No diagnosis and no repair recommendation.",
+              "Give the user the note first and the text of the report under it, unchanged.",
             ],
             language,
-            ["Leave out the VIN or chassis number, names, contact details, licence plates and private network addresses. Adapter error text can contain device details; shorten it if it is not useful to the mechanic."]
+            ["Leave out the VIN or chassis number, names, contact details, licence plates and private network addresses."]
           ),
         ].join("\n")
       )

@@ -104,9 +104,9 @@ With the default scenario, `compare_diagnostic_reports` shows P0420 gone, the wa
 
 The mock is also a place to see what a handover note looks like before you need one. Use the guided prompt `workshop_handover` (in Claude Code: `/mcp__obd2__workshop_handover`; you can add symptoms and a reply language), or ask in your own words:
 
-"Prepare a handover note for a workshop from the mock vehicle. Show the formatted report unchanged, then a short covering note. Keep the freeze frame separate from live readings, and do not add a diagnosis."
+"Prepare a handover note for a workshop from the mock vehicle. Put a short covering note in front, then show the formatted report unchanged. Keep the freeze frame separate from live readings, and do not add a diagnosis."
 
-The prompt asks Claude to collect a diagnostic report (`read_diagnostic_report`), show the readable version (`format_diagnostic_report`, English or Japanese) and add a short covering note with questions for the workshop. It does not ask for the VIN or chassis number and does not clear codes. The wording of the covering note varies, and here everything describes the simulated car. With a real car, read the note before you share it: adapter error text can contain device details.
+The prompt asks Claude to collect a diagnostic report (`read_diagnostic_report`), put a short covering note with questions for the workshop in front, and show the readable version (`format_diagnostic_report`, English or Japanese). It does not ask for the VIN or chassis number and does not clear codes. The wording of the covering note varies, and here everything describes the simulated car. With a real car, read the note before you share it: adapter error text can contain device details.
 
 ## If it does not work
 
@@ -203,9 +203,9 @@ claude mcp add obd2 --env OBD2MCP_CONNECTION=mock -- node "/absolute/path/to/obd
 
 模擬車両は、整備工場に渡すメモがどう見えるかを、必要になる前に確かめる場所にもなります。ガイド付きプロンプト `workshop_handover`（Claude Codeでは `/mcp__obd2__workshop_handover`。症状と返答の言語を添えられます）を使うか、自分の言葉で頼みます。
 
-「モック車両のデータから、整備工場に渡すメモを作って。整形済みのレポートはそのまま見せて、そのあとに短い添え書きを付けて。フリーズフレームとライブデータは分けて、診断は書かないで」
+「モック車両のデータから、整備工場に渡すメモを作って。最初に短い添え書きを付けて、そのあとに整形済みのレポートをそのまま見せて。フリーズフレームとライブデータは分けて、診断は書かないで」
 
-このプロンプトは、診断レポートを集め（`read_diagnostic_report`）、読みやすい形のレポート（`format_diagnostic_report`、英語または日本語）を示し、整備工場への質問を含む短い添え書きを付けるようClaudeに頼みます。車台番号は求めず、コードも消去しません。添え書きの言い回しは毎回変わり、ここでの内容はすべて模擬車両のものです。実車で使うときは、渡す前に内容を確認してください。アダプターのエラー文に機器の情報が含まれることがあります。
+このプロンプトは、診断レポートを集め（`read_diagnostic_report`）、整備工場への質問を含む短い添え書きのあとに、読みやすい形のレポート（`format_diagnostic_report`、英語または日本語）を示すようClaudeに頼みます。車台番号は求めず、コードも消去しません。添え書きの言い回しは毎回変わり、ここでの内容はすべて模擬車両のものです。実車で使うときは、渡す前に内容を確認してください。アダプターのエラー文に機器の情報が含まれることがあります。
 
 ## Next steps / 次にできること
 

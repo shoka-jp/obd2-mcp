@@ -84,6 +84,9 @@
 
 - `format_diagnostic_report` and the readable report resources show the time of the computer, for example `2026-12-24 21:53 UTC+9`. It was the time in UTC, so in Japan a note for the workshop was nine hours off, and before nine in the morning it carried the date of the day before. In the Japanese report, the reason why something could not be read is now in Japanese, too, or left out. It was an English error text.
 
+- The ready-made prompts, after AIs had followed them in test conversations with simulated cars:
+  - `workshop_handover`: the note said nearly everything again that the report has, and stood behind it, so the mechanic got about twice the text. The note now comes first and holds at most ten lines: the driver's words, what could not be read, and questions.
+
 ## [0.10.0] - 2026-12-23
 
 Reads cars that v0.9.0 could not. On cars with CAN (most cars since about 2008), v0.9.0 usually showed an error instead of the trouble codes when there were three or more, and it could fail to connect to older cars with a K-line connection (many Japanese cars from before about 2008), or connect without showing their codes. On cars on which several control modules answer, for example the engine and an automatic transmission, it showed an error; now the codes of all of them are read. The first connection fails less often, more adapters can be used, and Claude is now told to say first when it is reading the simulated car and not yours. New: the diagnostic report reads a few related sensors when certain codes are present; 63 live sensors instead of 38; the region, the maker and the possible model years that the VIN itself gives; the fuel type and the fitted oxygen sensors that the car reports; next steps that fit the error; and, as an experiment, adapters with Bluetooth LE only. Checked with simulated cars and adapters only, not with real ones.

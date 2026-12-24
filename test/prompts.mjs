@@ -165,10 +165,9 @@ test('workshop_handover excludes identifying data and connect_adapter finds the 
     const handover = text(await client.getPrompt({ name: 'workshop_handover', arguments: {} }));
     assert.match(handover, /Leave out the VIN or chassis number/);
     assert.match(handover, /Do not request the VIN or chassis number/);
-    assert.match(handover, /unavailable, unknown or failed/);
+    assert.match(handover, /at most ten lines.*: the user's words, .*what could not be read and why, without error text; and questions.*Repeat nothing else from the report/);
     assert.ok(handover.indexOf('read_diagnostic_report') < handover.indexOf('format_diagnostic_report'), 'collect, then format');
-    assert.match(handover, /give its text to the user unchanged/);
-    assert.match(handover, /do not edit the formatted report/);
+    assert.match(handover, /the note first and the text of the report under it, unchanged/);
     const connect = text(await client.getPrompt({ name: 'connect_adapter', arguments: { adapter: 'USB' } }));
     assert.match(connect, /My adapter: USB/);
     assert.ok(connect.indexOf('find_adapter') < connect.indexOf('use_adapter'), 'find before switching');
