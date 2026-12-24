@@ -783,6 +783,8 @@ test('more time for module information and monitor tests; without an answer they
   const [late, partly] = await read({ ...info, '0904': wait('0904'), '0601': wait('0601') });
   assert.deepEqual(late, { address: '7E8', not_supported: ['name', 'calibration_verification_numbers'], errors: { calibration_ids: '7E8 asked for more time (7F0978), but its answer did not come in time' } });
   assert.deepEqual([partly.tests.length, partly.errors], [1, { '01': '7E8 asked for more time (7F0678), but its answer did not come in time' }]);
+  const [unread] = await read({ ...info, '0900': wait('0900') });
+  assert.deepEqual(unread, { address: '7E8', errors: { supported_information: '7E8 asked for more time (7F0978), but its answer did not come in time' } });
 });
 
 test('a module that only asks for more time: an error that says so, never "no codes" or "not supported"', async t => {
@@ -821,9 +823,83 @@ test('a module that is still busy on the second read is not overlooked: its code
     const ready = await (await session(t, car(engine[command])))(tool);
     assert.deepEqual([ready.isError, ready.stored_dtcs ?? ready.permanent_dtcs], [false, ['P0420']]);
   }
+  // It can have missed 0101 as well, and then the car seems to have one module: the list of that one is not the car's.
+  for (const [first, second, can] of [['7E8', '7E9', true], ['10', '18', false]]) {
+    const car = carWith({ [first]: { '03': read => (read === 1 ? wait('03') : null) }, [second]: says({ can }) });
+    assert.match((await (await session(t, car))('read_dtcs')).error, /^Ambiguous response to "03": a second read with headers did not match/);
+  }
   // The value of the engine is enough, whoever else asked for more time.
   const car = carWith({ '7E8': ENGINE, '7E9': { '0105': read => (read === 1 ? wait('0105') : null) } });
   assert.deepEqual((await (await session(t, car))('read_live_data', { pids: ['coolant_temp'] })).live_data.coolant_temp, { value: 83, unit: 'degC' });
+});
+
+test('older cars: a module that has asked for more time is neither silent nor refusing, so it never ends as "no codes"', async t => {
+  const quiet = says({ can: false });
+  const read = async modules => (await session(t, carWith(modules)))('read_dtcs');
+  const late = { 'only 78': wait, '78 once, then nothing': command => read => (read === 1 ? wait(command) : null) };
+  const others = { nobody: undefined, 'a list': quiet, 'silent about codes': { ...quiet, '03': undefined }, 'silent on 0101': { ...quiet, '0101': undefined }, 'refuses 0101': { ...quiet, '0101': '7F0111' } };
+  for (const [first, second] of [['10', '18'], ['18', '10'], ['7A', '6E']]) for (const [kind, line] of Object.entries(late)) for (const [beside, other] of Object.entries(others)) {
+    for (const module of [{ ...quiet, '03': line('03') }, { ...quiet, '03': undefined, '0101': line('0101') }]) {
+      const { isError, error, stored_dtcs, modules } = await read({ [first]: module, ...(other ? { [second]: other } : {}) });
+      const label = `${first} ${module['0101'] === quiet['0101'] ? '03' : '0101'}: ${kind}, beside it: ${beside}`;
+      assert.deepEqual([isError, stored_dtcs?.length === 0, modules?.find(m => m.address === first)?.stored_dtcs?.length === 0], [true, false, false], label);
+      assert.match(error, /asked for more time|a second read with headers did not match/, label);
+    }
+  }
+  // Without the 78, the same module has none by its own count, and 78 before a refusal is a refusal.
+  assert.deepEqual((await read({ 10: { ...quiet, '03': undefined } })).stored_dtcs, []);
+  const refused = await read({ 10: { ...quiet, '03': [wait('03'), '7F0311'] } });
+  assert.deepEqual([refused.isError, refused.stored_dtcs, refused.stored_dtcs_note], [false, null, undefined]);
+});
+
+test('older cars: more time for 0101 does not confuse which module is the engine', async t => {
+  const engine = { ...says({ stored: ['P0420'], can: false }), ...ENGINE }, gearbox = { ...says({ monitors: '040000', can: false }), ...GEARBOX };
+  const coolant = async call => (await call('read_live_data', { pids: ['coolant_temp'] })).live_data.coolant_temp;
+  for (const [first, second] of [[slow(engine), gearbox], [engine, slow(gearbox)], [slow(engine, 2), slow(gearbox)]]) for (const before of ['read_dtcs', 'read_readiness', undefined]) {
+    const call = await session(t, carWith({ '7A': first, '6E': second }));
+    if (before) await call(before);
+    assert.deepEqual(await coolant(call), { value: 83, unit: 'degC', module: '7A' });
+    const { module, readiness_monitors, engine_module } = await call('read_readiness');
+    assert.deepEqual([module, readiness_monitors.misfire, engine_module.address], ['7A', 'complete', '7A']);
+  }
+  // One that has only asked for more time can be the engine or not. As soon as it has answered, the engine is known.
+  for (const late of ['7A', '6E']) {
+    const modules = { '7A': engine, '6E': gearbox };
+    const status = modules[late]['0101'];
+    modules[late] = { ...modules[late], '0101': read => (read <= 2 ? wait('0101') : status) };
+    const call = await session(t, carWith(modules));
+    assert.match((await coolant(call)).error, /^Ambiguous response to "0105": 2 control modules answered \(6E, 7A\)/);
+    assert.match((await call('read_readiness')).error, /^Ambiguous response to "0101": 2 control modules answered/);
+    assert.equal((await call('read_readiness')).engine_module.address, '7A');
+    assert.deepEqual(await coolant(call), { value: 83, unit: 'degC', module: '7A' });
+  }
+});
+
+test('a new connection forgets that the last car had one module, and which one was its engine', async t => {
+  const coolant = async call => (await call('read_live_data', { pids: ['coolant_temp'] })).live_data.coolant_temp;
+  const car = carWith({ '7E8': slow({ ...says({}), ...ENGINE }) });
+  const call = await session(t, car);
+  await call('read_dtcs');
+  car.sent.length = 0;
+  assert.equal((await coolant(call)).value, 83);
+  assert.deepEqual(requests(car), ['0105'], 'an answer behind 78 is that of the only module');
+  Object.assign(car.modules, { '7E8': { '0105': wait('0105') }, '7E9': GEARBOX });
+  await call('reconnect');
+  car.sent.length = 0;
+  assert.match((await coolant(call)).error, /7E8 asked for more time/);
+  assert.deepEqual(requests(car), ['0105', '0105']);
+  // The engine that was known by its monitors: in the next car, the other module is it, and has not said so yet.
+  const engine = { ...says({ can: false }), ...ENGINE }, gearbox = { ...says({ monitors: '040000', can: false }), ...GEARBOX };
+  const older = carWith({ '7A': slow(engine), '6E': slow(gearbox) });
+  const ask = await session(t, older);
+  assert.equal((await coolant(ask)).module, '7A');
+  Object.assign(older.modules, { '7A': gearbox, '6E': { ...engine, '0101': read => (read <= 2 ? wait('0101') : engine['0101']) } });
+  older.reads = {};
+  await ask('reconnect');
+  assert.match((await coolant(ask)).error, /^Ambiguous response to "0105"/);
+  await ask('read_readiness');
+  await ask('read_readiness');
+  assert.deepEqual(await coolant(ask), { value: 83, unit: 'degC', module: '6E' });
 });
 
 test('clearing codes: 44 behind a 78 of the same module confirms it, 78 alone does not, and 04 is sent once', async t => {
@@ -855,6 +931,14 @@ test('clearing codes: 44 behind a 78 of the same module confirms it, 78 alone do
     assert.match(result.error, /^Unexpected response to "04": one control module was still busy before/);
     assert.match(result.hint, /^It is not certain whether the codes were cleared/);
     assert.deepEqual(requests(car), ['0101', '0101', '04']);
+    // A module that refuses 0101 is there as well, so 44 behind a 78 can come from either of the two.
+    for (const refusal of ['7F0111', [wait('0101'), '7F0111']]) for (const [engine, gearbox] of [['7F0478', '44'], [['7F0478', '44'], '7F0478']]) {
+      const both = carWith({ '7E8': { ...codes, '04': engine }, '7E9': { '0101': refusal, '04': gearbox } });
+      const { isError, hint } = await (await session(t, both, true))('clear_dtcs', { confirm: true });
+      assert.equal(isError, true);
+      assert.match(hint, /^It is not certain whether the codes were cleared/);
+      assert.equal(requests(both).filter(command => command === '04').length, 1);
+    }
     // With a name, it is missing by name.
     const named = await (await session(t, carWith({ '7E8': { '0101': wait('0101') }, '7E9': { ...codes, '04': '44' } }), true))('clear_dtcs', { confirm: true });
     assert.equal(named.error, 'Not every control module confirmed "04": no answer from 7E8; confirmed by 7E9');

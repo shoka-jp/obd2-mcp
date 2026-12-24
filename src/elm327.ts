@@ -101,8 +101,8 @@ export class Elm327 {
   /** This car or adapter prints lines of other sizes, for example CAN frames without filler, so they are no sign of lost data. */
   private ownSizes = false;
   /**
-   * Whether the car has only one module, by the last 0101, which every module answers. False if one asked for more time
-   * then and did not show up; null if it is not known.
+   * Whether the car has only one module, by the last 0101, which every module answers, if only with a refusal. False if
+   * one asked for more time then and did not show up; null if it is not known.
    */
   private alone: boolean | null = null;
   /** Serializes requests, so a headers-on section (withHeaders) never interleaves with another request. */
@@ -379,7 +379,7 @@ export class Elm327 {
       await this.ensureInit();
       if (cmd === "0101") this.alone = null;
       const answers = await (this.several ? this.askModules(cmd, prefix) : this.askCar(cmd, prefix));
-      if (cmd === "0101") this.alone = (answers.length === 1 && answers[0].module === null) || null;
+      if (cmd === "0101") this.alone ||= null; // whoever asked for more time has shown up
       if (cmd === "04" && this.alone === false) throw new Error('Unexpected response to "04": one control module was still busy before, and it is not known whether it has confirmed');
       // Codes are read from every module, but any other value has to be that of the engine (see engineByMonitors). When this
       // brings nothing, it is not asked for again with every value.
@@ -441,10 +441,14 @@ export class Elm327 {
     const asked = raw.length - first.length;
     if (asked && cmd === "0101") this.alone = false; // until this has an answer
     const alone = this.alone === true;
-    const asOne = () => [{ module: null, bytes: this.payload(cmd, prefix, alone ? splitPending(raw, cmd).lines : raw) }];
+    const one = (bytes: number[], lines: string[]) => {
+      if (cmd === "0101") this.alone = lines.length === 1 || null;
+      return [{ module: null, bytes }];
+    };
+    const asOne = () => one(this.payload(cmd, prefix, alone ? splitPending(raw, cmd).lines : raw), raw);
     const sizes = answerSizes(first, cmd, prefix);
     // An answer behind 7F xx 78 can be the one of another module, unless there is only one. Lists of codes are not taken on
-    // trust, because nobody would notice that a part is missing.
+    // trust, because nobody would notice that a part is missing: a module that is busy can have missed 0101 as well.
     const doubtful = asked > 0 && first.length > 0 && !(alone && !CODE_REQUESTS.includes(cmd));
     // The request to clear codes is never sent twice.
     if (!(sizes.length > 1 || doubtful) || this.nameless || cmd === "04") return asOne();
@@ -474,7 +478,7 @@ export class Elm327 {
       const again = before.filter(l => !isRefusal(l, cmd)).every(item => rest.includes(item) && rest.splice(rest.indexOf(item), 1));
       const more = Math.max(0, good.length - before.length - good.filter(a => waits.includes(a.module!)).length);
       const engine = cmd !== "0101" && !CODE_REQUESTS.includes(cmd) && good.some(a => a.module === engineOf(answers.map(a => a.module!)));
-      return { second, answers, refused, agree: whole && again && (alone || engine || waits.length + more >= asked) };
+      return { second, answers, refused, agree: whole && again && (engine || waits.length + more >= asked) };
     }).catch(err => {
       if (/^Adapter rejected ATH1/.test(err.message)) return null;
       throw err;
@@ -484,7 +488,7 @@ export class Elm327 {
     if (agree && this.several) return answers;
     if (agree && refused) throw new NotSupportedError(cmd, second.join(" | "));
     // One module: a long list on the older protocols, or it sent the same answer twice, which is an error of its own.
-    if (answers.length === 1 && (agree || (!older && answers[0].error))) return [{ module: null, bytes: this.engineAnswer(cmd, answers).bytes }];
+    if (answers.length === 1 && (agree || (!older && answers[0].error))) return one(this.engineAnswer(cmd, answers).bytes, splitPending(second, cmd).lines);
     if (!older && answerSizes(second, cmd, prefix).length > (asked ? 0 : 1)) {
       this.nameless = true;
       return asOne();
