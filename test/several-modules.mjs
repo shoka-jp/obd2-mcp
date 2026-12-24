@@ -1233,6 +1233,9 @@ test('clearing codes: whoever was heard has to confirm, also if its answer to 01
   assert.match((await once('read_dtcs')).error, /^Ambiguous response to "0101"/);
   const { stored_dtcs, modules } = await once('read_dtcs');
   assert.deepEqual([stored_dtcs, modules], [['P0420'], undefined]);
+  // The other one keeps no codes, so the engine is the only one that has to confirm. It does have to.
+  const hybrid = { '0100': '410000080000', '0105': '410550', '04': '44' };
+  assert.equal(await clear({ '7E8': { ...engine, '04': undefined }, '7EA': hybrid }, true), 'Not every control module confirmed "04": no answer from 7E8; confirmed by 7EA');
   // Without names, one 44 is not enough when 0101 has shown more than one module, or one that did not answer in time.
   assert.match(await clear({ '7E8': { ...engine, '0101': wait('0101') } }), /^Unexpected response to "04": the answer to "0101" before it was not clear/);
   for (const answer of ['01000400', read => (read === 1 ? status : null)]) {

@@ -455,7 +455,7 @@ export class Elm327 {
    */
   get everyModule(): string[] {
     const all = new Set([...this.modules, ...[...this.seen.keys()].filter(module => !this.codeless.has(module)), ...this.there]);
-    return all.size > 1 ? [...all].sort() : [];
+    return this.seen.size > 1 || all.size > 1 ? [...all].sort() : [];
   }
 
   /** Whether this module has said that it does not support the request. */
