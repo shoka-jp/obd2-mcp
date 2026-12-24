@@ -60,6 +60,12 @@ const HINTS: Array<[RegExp, string]> = [
   ],
   [/Not every control module could be read/i, "The answer of a control module cannot be used, so the codes of this car are not complete. Read them again. What the other modules said is listed under modules."],
   [/a second read (?:with headers )?did not match/i, "The car did not give the same answer twice, for example because one control module stayed silent. Read again."],
+  [
+    // For example 410C... as the answer to 0105. After one prompt too many, every answer is that to the request before.
+    // A refusal (7F...) is an answer to the request itself.
+    /Unexpected (?:response|answer) (?:to|from) [^:]*: (?!7F|\(empty)/i,
+    "The adapter's answer does not fit the request, so it is not used. Perhaps its answers have got out of step. Ask Claude to reconnect (the reconnect tool), then read again. If it keeps happening, try another adapter.",
+  ],
 ];
 
 /** `connection` is the one in use: a timeout alone does not tell how the adapter is connected. */

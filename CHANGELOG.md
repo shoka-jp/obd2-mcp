@@ -68,6 +68,8 @@
 
 - When a line of the VIN was lost on the way from the adapter on a car with an older protocol, the advice was about several control modules and a workshop. It now says to read again. If two modules of such a car really do send their number at the same time, it now says what helps: read the trouble codes once, then the number.
 
+- When an adapter's answers no longer fit the requests, because it sent a prompt too many, every reading failed without a next step until the adapter was connected again. The error now says to reconnect.
+
 - A control module that has no VIN and answers with zeros (`00000000000000000`) was shown as a car with this VIN, and a shorter number with zeros in front could be taken for a VIN, too. Both are now an error with a next step. As remembered, no VIN begins with 0. Tested with simulated cars only.
 
 ## [0.10.0] - 2026-12-23
