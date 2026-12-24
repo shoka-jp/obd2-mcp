@@ -55,7 +55,7 @@ const ADDED_INTAKE_TEMP = ["ambient_temp"];
 const INTAKE_TEMP_CODE = /^P011[0-4]$/;
 /** A control module: a CAN address, or the sender byte on the older protocols. */
 const ADDRESS = /^(?:7E[89A-F]|(?:18DAF1)?[0-9A-F]{2})$/;
-const ISO_TIME = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})(?::\d{2}(?:\.\d+)?)?Z$/;
+const ISO_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?Z$/;
 
 const MONITORS: Record<string, { en: string; ja: string }> = {
   misfire: { en: "Misfire", ja: "失火" },
@@ -286,9 +286,15 @@ function section(report: Record<string, unknown>, name: string): { ok: true; dat
   return { ok: true, data: raw.data };
 }
 
+/** The time on the clock of this computer: whoever gets the report does not think in UTC. In Japan even the date would be wrong until nine. */
 function formatTime(value: unknown): string | null {
-  const match = typeof value === "string" ? ISO_TIME.exec(value) : null;
-  return match ? `${match[1]} ${match[2]} UTC` : null;
+  const at = new Date(typeof value === "string" && ISO_TIME.test(value) ? value : NaN);
+  if (Number.isNaN(at.getTime())) return null;
+  const two = (n: number) => String(n).padStart(2, "0");
+  const east = -at.getTimezoneOffset();
+  const [hours, minutes] = [Math.floor(Math.abs(east) / 60), Math.abs(east) % 60];
+  const zone = east === 0 ? "UTC" : `UTC${east < 0 ? "-" : "+"}${hours}${minutes ? `:${two(minutes)}` : ""}`;
+  return `${at.getFullYear()}-${two(at.getMonth() + 1)}-${two(at.getDate())} ${two(at.getHours())}:${two(at.getMinutes())} ${zone}`;
 }
 
 function unit(u: string): string {
