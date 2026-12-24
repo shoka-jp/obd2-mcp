@@ -12,6 +12,10 @@ const BLE_STOPPED = `The Bluetooth LE adapter stopped answering. Check that the 
 
 const HINTS: Array<[RegExp, string]> = [
   [
+    /asked for more time/i,
+    "A control module of the car was still working on its answer when the adapter stopped waiting for it. This is not a fault, and it says nothing about the codes. Leave the ignition ON, wait a few seconds and read again. If it always happens, this adapter does not wait long enough for this car: try another one, or ask a workshop.",
+  ],
+  [
     /UNABLE TO CONNECT|BUS INIT/i,
     "The adapter is working but could not talk to the car. Turn the ignition ON (the engine can stay off, or idle outdoors), push the adapter fully into the OBD-II port, wait a few seconds and try again. If that does not help, this adapter and car may not work together. Or the car does not answer the usual requests, like many electric cars, some of the newest cars (their newer standard, SAE J1979-2, is not supported yet) and some sold in Japan before about 2008. Codes may still be stored: a workshop can read them.",
   ],

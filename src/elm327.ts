@@ -1,4 +1,5 @@
-import { answerSizes, CAN_SENDER, engineOf, isOlderCodeLine, isRefusal, listsEngineMonitors, splitByModule, type ModuleAnswer } from "./modules.js";
+import { needsTime } from "./mode09.js";
+import { answerSizes, CAN_SENDER, engineOf, isOlderCodeLine, isPending, isRefusal, listsEngineMonitors, splitByModule, splitPending, type ModuleAnswer } from "./modules.js";
 import { DEFAULT_TIMEOUT, type Transport } from "./transport.js";
 
 export class NoDataError extends Error {
@@ -99,6 +100,11 @@ export class Elm327 {
   private fillsLines = false;
   /** This car or adapter prints lines of other sizes, for example CAN frames without filler, so they are no sign of lost data. */
   private ownSizes = false;
+  /**
+   * Whether the car has only one module, by the last 0101, which every module answers. False if one asked for more time
+   * then and did not show up; null if it is not known.
+   */
+  private alone: boolean | null = null;
   /** Serializes requests, so a headers-on section (withHeaders) never interleaves with another request. */
   private queue: Promise<unknown> = Promise.resolve();
 
@@ -147,6 +153,7 @@ export class Elm327 {
         this.pause = null;
         this.failedStart = null;
         this.several = this.nameless = this.fillsLines = this.ownSizes = false;
+        this.alone = null;
         this.seen.clear();
         this.engineMonitors = undefined;
         this.padded.clear();
@@ -200,7 +207,7 @@ export class Elm327 {
     const on = clean(await this.transport.sendRaw("ATH1"));
     if (!on.includes("OK")) throw new Error(`Adapter rejected ATH1: ${on.join(" | ")}`);
     try {
-      return await fn(cmd => this.wholeLines(cmd, true));
+      return await fn(async cmd => splitPending(await this.wholeLines(cmd, true), cmd).lines);
     } finally {
       let restored = this.several;
       try {
@@ -370,7 +377,10 @@ export class Elm327 {
   async answers(cmd: string, prefix: string): Promise<ModuleAnswer[]> {
     return this.exclusive(async () => {
       await this.ensureInit();
+      if (cmd === "0101") this.alone = null;
       const answers = await (this.several ? this.askModules(cmd, prefix) : this.askCar(cmd, prefix));
+      if (cmd === "0101") this.alone = (answers.length === 1 && answers[0].module === null) || null;
+      if (cmd === "04" && this.alone === false) throw new Error('Unexpected response to "04": one control module was still busy before, and it is not known whether it has confirmed');
       // Codes are read from every module, but any other value has to be that of the engine (see engineByMonitors). When this
       // brings nothing, it is not asked for again with every value.
       if (answers[0]?.module?.length === 2 && /^0[129]/.test(cmd) && !this.engineMonitors && !engineOf([...this.seen.keys()])) {
@@ -386,10 +396,10 @@ export class Elm327 {
     return this.withHeaders(async send => splitByModule(await send(cmd), cmd, prefix, this.padded) ?? []);
   }
 
-  /** Remember which modules the car has. */
+  /** Remember which modules the car has. One that asks for more time is there as well. */
   private note(cmd: string, answers: ModuleAnswer[]): void {
-    for (const { module, bytes, error } of answers) {
-      if (module === null || error) continue;
+    for (const { module, bytes, error, pending } of answers) {
+      if (module === null || (error && !pending)) continue;
       this.seen.set(module, (this.seen.get(module) ?? new Set()).add(cmd));
       if (cmd === "0101" && bytes.length === 4) (this.engineMonitors ??= new Map()).set(module, listsEngineMonitors(bytes));
     }
@@ -411,7 +421,8 @@ export class Elm327 {
     // So a list with codes is read twice (see askCar).
     if (CODE_REQUESTS.includes(cmd) && answers.some(({ module, bytes }) => module?.length === 2 && bytes.some(byte => byte > 0))) {
       const second = await this.repeat(cmd);
-      if (sorted(second) !== sorted(lines)) throw changed(cmd, lines, second);
+      const said = (read: string[]) => sorted(splitPending(read, cmd).lines);
+      if (said(second) !== said(lines)) throw changed(cmd, lines, second);
     }
     return answers;
   }
@@ -425,39 +436,58 @@ export class Elm327 {
   }
 
   private async askCar(cmd: string, prefix: string): Promise<ModuleAnswer[]> {
-    const first = await this.wholeLines(cmd);
-    const asOne = () => [{ module: null, bytes: this.payload(cmd, prefix, first) }];
+    const raw = await this.wholeLines(cmd);
+    const first = raw.filter(l => !isPending(l, cmd));
+    const asked = raw.length - first.length;
+    if (asked && cmd === "0101") this.alone = false; // until this has an answer
+    const alone = this.alone === true;
+    const asOne = () => [{ module: null, bytes: this.payload(cmd, prefix, alone ? splitPending(raw, cmd).lines : raw) }];
     const sizes = answerSizes(first, cmd, prefix);
+    // An answer behind 7F xx 78 can be the one of another module, unless there is only one. Lists of codes are not taken on
+    // trust, because nobody would notice that a part is missing.
+    const doubtful = asked > 0 && first.length > 0 && !(alone && !CODE_REQUESTS.includes(cmd));
     // The request to clear codes is never sent twice.
-    if (sizes.length < 2 || this.nameless || cmd === "04") return asOne();
+    if (!(sizes.length > 1 || doubtful) || this.nameless || cmd === "04") return asOne();
     const older = first.some(l => isOlderCodeLine(l, prefix));
-    const { second, answers, agree } = await this.headersOn(async () => {
+    const { second, answers, agree, refused } = await this.headersOn(async () => {
       const second = await this.repeat(cmd);
-      const answers = splitByModule(second, cmd, prefix, this.padded) ?? [];
+      const named = splitByModule(second, cmd, prefix, this.padded);
+      const refused = named?.length === 0;
+      const answers = named ?? [];
       const good = answers.filter(a => !a.error);
       // Both reads must agree. Lines of trouble codes on the older protocols are not counted or numbered, so they must
       // be the same ones, now with three header bytes and a checksum byte. Other answers must have the same sizes.
       const before = older ? first.map(compact) : sizes.map(String);
-      const now = older ? second.map(l => compact(l).slice(6, -2)) : good.map(a => String(prefix.length / 2 + a.bytes.length));
+      const { lines, waits } = splitPending(second, cmd);
+      const now = older ? lines.map(l => compact(l).slice(6, -2)) : good.map(a => String(prefix.length / 2 + a.bytes.length));
       const list = (items: string[]) => sorted(items.filter(l => !isRefusal(l, cmd)));
       // A CAN frame shorter than others that are filled up has probably lost data, and filler stands in its place.
-      const whole = this.padded.size === 0 || new Set(second.map(l => compact(l).length)).size === 1;
+      const whole = this.padded.size === 0 || new Set(lines.map(l => compact(l).length)).size === 1;
       // Headers stay on also when a part has changed, but not when these lines are not understood at all.
-      this.several = good.length > 1 && before.some(item => now.includes(item));
+      this.several = answers.filter(a => !a.error || a.pending).length > 1 && before.some(item => now.includes(item));
       if (this.several) this.note(cmd, answers);
-      return { second, answers, agree: whole && list(before) === list(now) };
+      if (!asked) return { second, answers, refused, agree: whole && list(before) === list(now) };
+      // Whoever asked for more time may have answered by now as well. A module that is still busy can be silent, so each 78
+      // of the first read has to be accounted for: by one with a name, or by an answer more. Only the value of the engine
+      // is enough by itself (see engineAnswer).
+      const rest = [...now];
+      const again = before.filter(l => !isRefusal(l, cmd)).every(item => rest.includes(item) && rest.splice(rest.indexOf(item), 1));
+      const more = Math.max(0, good.length - before.length - good.filter(a => waits.includes(a.module!)).length);
+      const engine = cmd !== "0101" && !CODE_REQUESTS.includes(cmd) && good.some(a => a.module === engineOf(answers.map(a => a.module!)));
+      return { second, answers, refused, agree: whole && again && (alone || engine || waits.length + more >= asked) };
     }).catch(err => {
       if (/^Adapter rejected ATH1/.test(err.message)) asOne(); // throws: there are several answers without names
       throw err;
     });
     if (agree && this.several) return answers;
+    if (agree && refused) throw new NotSupportedError(cmd, second.join(" | "));
     // One module: a long list on the older protocols, or it sent the same answer twice, which is an error of its own.
     if (answers.length === 1 && (agree || (!older && answers[0].error))) return [{ module: null, bytes: this.engineAnswer(cmd, answers).bytes }];
-    if (!older && answerSizes(second, cmd, prefix).length > 1) {
+    if (!older && answerSizes(second, cmd, prefix).length > (asked ? 0 : 1)) {
       this.nameless = true;
       return asOne();
     }
-    throw changed(cmd, first, second);
+    throw changed(cmd, raw, second);
   }
 
   /** The payload of one answer without headers. Anything that could come from two modules throws. */
@@ -465,6 +495,7 @@ export class Elm327 {
     // Beside another module's answer, a refusal says nothing about that answer. Clearing codes (04) keeps every line.
     const lines = cmd === "04" ? answer : answer.filter(l => !isRefusal(compact(l), cmd));
     if (answer.length > 0 && lines.length === 0) throw new NotSupportedError(cmd, answer.join(" | "));
+    if (splitPending(lines, cmd).pending.length > 0) throw new Error(`Unexpected response to "${cmd}": ${needsTime("the car", cmd)}`);
     // Reassemble hex. In multi-frame (ISO-TP) responses the adapter prints a
     // bare length line ("014") followed by "0: …", "1: …" frame lines — drop
     // the length line, strip the frame indices, and concatenate the rest.

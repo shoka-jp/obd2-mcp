@@ -1,4 +1,4 @@
-import { reassembleByHeader } from "./mode09.js";
+import { needsTime, reassembleByHeader } from "./mode09.js";
 
 /**
  * On many cars several control modules answer the same request, for example the engine and an automatic
@@ -14,6 +14,8 @@ export interface ModuleAnswer {
   bytes: number[];
   /** Why this module's answer cannot be used. */
   error?: string;
+  /** It asked for more time, and its answer did not come (see splitPending). */
+  pending?: true;
 }
 
 /** What an address usually stands for: 7E8 and 7E9 by ISO 15765-4, the others by SAE J2178. The module itself does not say it. */
@@ -62,12 +64,43 @@ export function answerSizes(raw: string[], cmd: string, prefix: string): number[
 export const CAN_SENDER = /^(?:7E[89A-F]|18DAF1[0-9A-F]{2})/;
 
 /**
+ * "Request received, answer follows" (7F, the mode, 78): a module that needs longer says so first. With headers that
+ * stands on CAN behind the address and the length, on the older protocols between three header bytes and a checksum
+ * byte. A line of codes can look like the latter, but it begins with the answer code.
+ */
+export function isPending(raw: string, cmd: string): boolean {
+  const [line, text, address] = [plain(raw), `7F${cmd.slice(0, 2)}78`, CAN_SENDER.exec(plain(raw))?.[0]];
+  return line === text || (address ? line.startsWith(`03${text}`, address.length) : line.length === 14 && line.startsWith(text, 6) && !line.startsWith(`4${cmd[1]}`));
+}
+
+/**
+ * Leaves out every 78 that stands in front of an answer of the same module; without headers all lines count as those of
+ * one module. `waits` names the sender of each 78, `pending` the modules that said nothing else ("" without headers).
+ */
+export function splitPending(raw: string[], cmd: string): { lines: string[]; waits: string[]; pending: string[] } {
+  const waits = raw.filter(line => isPending(line, cmd));
+  const unnamed = waits.some(line => plain(line).startsWith("7F"));
+  const sender = (line: string) => (unnamed ? "" : CAN_SENDER.exec(plain(line))?.[0] ?? plain(line).slice(4, 6));
+  const said = new Map<string, number[]>();
+  if (waits.length > 0) for (const [i, line] of raw.entries()) said.set(sender(line), [...(said.get(sender(line)) ?? []), i]);
+  const done = new Set<number>();
+  const pending: string[] = [];
+  for (const [module, own] of said) {
+    const answer = own.findIndex(i => !isPending(raw[i], cmd));
+    for (const i of own.slice(0, answer)) done.add(i); // without an answer (-1), the last one stays
+    if (answer < 0) pending.push(module);
+  }
+  return { lines: raw.filter((_, i) => !done.has(i)), waits: waits.map(sender), pending };
+}
+
+/**
  * What each module says, in lines with headers, sorted by address. A module that refuses the request as not supported
  * is left out, as if it were silent; not so for clearing codes (04). Null when no line has a header: the adapter
  * ignores ATH1, or it restarted and forgot it. `padded` remembers the modules that fill up their CAN frames.
  */
 export function splitByModule(raw: string[], cmd: string, prefix: string, padded: Set<string>): ModuleAnswer[] | null {
-  const lines = raw.map(plain);
+  const { lines: rest, pending } = splitPending(raw, cmd);
+  const lines = rest.map(plain);
   const can = lines.some(line => CAN_SENDER.test(line));
   // Older protocols: three header bytes, the third names the sender. A line of codes can look like that without them.
   const olderSender = (line: string) => (!isOlderCodeLine(line, prefix) && (line.startsWith(prefix, 6) || line.startsWith(`7F${cmd.slice(0, 2)}`, 6)) ? line.slice(4, 6) : undefined);
@@ -82,6 +115,10 @@ export function splitByModule(raw: string[], cmd: string, prefix: string, padded
   if (unnamed !== undefined) throw new Error(`Ambiguous response to "${cmd}": a line does not name its control module (${unnamed})`);
   const answers: ModuleAnswer[] = [];
   for (const [module, lines] of [...senders].sort(([a], [b]) => a.localeCompare(b))) {
+    if (pending.includes(module)) {
+      answers.push({ module, bytes: [], error: needsTime(module, cmd), pending: true });
+      continue;
+    }
     try {
       const hex = can ? canMessage(module, lines, padded) : olderMessage(module, lines, prefix);
       if (isRefusal(hex, cmd) && cmd !== "04") continue;
