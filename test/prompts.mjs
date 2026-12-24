@@ -227,6 +227,7 @@ test('inspection_check reads readiness and permanent codes, explains typical rul
     assert.match(body, /the rules of the country where the car is inspected, and of no other.*車検 means Japan; if nothing shows the country, ask/);
     assert.match(body, /\n\d+\. In the US, programs following EPA guidance/);
     assert.match(body, /\n\d+\. In Japan, a warning light that stays on is enough to fail/);
+    assert.match(body, /only if incomplete monitors count in that country, not ready yet/);
     assert.match(body, /Never suggest clearing codes, disconnecting the battery/);
     assert.match(body, /Do not promise that the car will pass/);
     assert.match(body, /Do not call clear_dtcs/);
