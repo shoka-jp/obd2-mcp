@@ -51,7 +51,7 @@ node -p "require('node:path').resolve('dist/index.js')"
 
 Replace `/absolute/path/to/obd2-mcp/dist/index.js` below with the absolute path
 printed by the last command. Windows JSON configuration can use forward
-slashes. Follow the main [README](../README.md) for Claude Desktop configuration
+slashes. For Claude Desktop, follow the [README](../README.md#from-source)
 instead.
 
 Register an explicitly simulated connection:
@@ -72,7 +72,7 @@ Or use the server's guided prompt `check_engine_light` (in Claude Code: `/mcp__o
 
 The documented mock scenario is a warm idling sedan with a stored P0420 and the malfunction indicator on. A successful demo means the tools return simulated diagnostic data. It does not establish the cause of a real fault or prove adapter compatibility.
 
-To explore other simulated cases, set `OBD2MCP_MOCK_SCENARIO` to `healthy`, `misfire`, `lean`, `evap`, `cleared`, `partial` or `diesel` in the MCP server's environment and restart it. See [mock scenarios](../README.md#try-another-mock-scenario) for setup and limitations.
+To explore other simulated cases, choose `healthy`, `misfire`, `lean`, `evap`, `cleared`, `partial` or `diesel` as **Mock scenario** in the Claude Desktop extension or as `OBD2MCP_MOCK_SCENARIO` in other clients ([setup and limitations](../README.md#try-another-mock-scenario)).
 
 ### A question to try in each scenario
 
@@ -116,7 +116,7 @@ Check Node.js availability and that the client can start the MCP server. For a r
 
 ### AIクライアントなしで試す
 
-AIクライアント・車・アダプターは不要です。Node.js 22または24とnpmがあれば、Gitを使わずにリリースパッケージを直接実行できます。
+AIクライアント・車・アダプタは不要です。Node.js 22または24とnpmがあれば、Gitを使わずにリリースパッケージを直接実行できます。
 
 ```bash
 npm exec --yes --package=https://github.com/shoka-jp/obd2-mcp/releases/download/v0.10.0/obd2-mcp-0.10.0.tgz -- obd2-mcp --demo --summary --lang ja
@@ -132,7 +132,7 @@ npm run demo
 npm run demo:ja
 ```
 
-`npm run demo` は英語、`npm run demo:ja` は日本語の要約を表示します。どちらもビルド後に模擬データを使用します。[模擬出力の例](./demo-results.md)も参照できます。実行できても実車の故障診断や、車両・アダプターとの互換性を証明するものではありません。
+`npm run demo` は英語、`npm run demo:ja` は日本語の要約を表示します。どちらもビルド後に模擬データを使用します。[模擬出力の例](./demo-results.md)も参照できます。実行できても実車の故障診断や、車両・アダプタとの互換性を証明するものではありません。
 
 ### 次の選択肢：MCPクライアントにつなぐ
 
@@ -161,7 +161,7 @@ node -p "require('node:path').resolve('dist/index.js')"
 claude mcp add obd2 --env OBD2MCP_CONNECTION=mock -- node "/absolute/path/to/obd2-mcp/dist/index.js"
 ```
 
-同名の登録がある場合は既存設定を確認し、モック接続であることを確認してから進んでください。Claude Desktopを使う場合は[設定例](../README.ja.md)を参照してください。
+同名の登録がある場合は既存設定を確認し、モック接続であることを確認してから進んでください。Claude Desktopを使う場合は[設定例](../README.ja.md#ソースからビルドする方法)を参照してください。
 
 次の順番で質問します。サーバーのガイド付きプロンプト `check_engine_light`（Claude Codeでは `/mcp__obd2__check_engine_light`）でも、同様の流れで確認できます。
 
@@ -171,7 +171,7 @@ claude mcp add obd2 --env OBD2MCP_CONNECTION=mock -- node "/absolute/path/to/obd
 
 モックは暖機済みのセダンで、P0420が記録され警告灯が点いた想定です。模擬データの取得を体験するもので、実車の故障原因やアダプタの適合を証明するものではありません。
 
-別の模擬例を試すには、MCPサーバーの環境変数 `OBD2MCP_MOCK_SCENARIO` に `healthy`、`misfire`、`lean`、`evap`、`cleared`、`partial`、`diesel` のいずれかを設定し、再起動してください。設定方法と注意点は[日本語README](../README.ja.md)を参照してください。
+別の模擬例を試すには、`healthy`、`misfire`、`lean`、`evap`、`cleared`、`partial`、`diesel` のいずれかを、Claude Desktopの拡張機能では **Mock scenario** に、ほかのクライアントでは `OBD2MCP_MOCK_SCENARIO` に指定します（[設定方法と注意点](../README.ja.md#別のモックシナリオを試す)）。
 
 #### シナリオごとの質問例
 
@@ -205,7 +205,7 @@ claude mcp add obd2 --env OBD2MCP_CONNECTION=mock -- node "/absolute/path/to/obd
 
 「モック車両のデータから、整備工場に渡すメモを作って。最初に短い添え書きを付けて、そのあとに整形済みのレポートをそのまま見せて。フリーズフレームとライブデータは分けて、診断は書かないで」
 
-このプロンプトは、診断レポートを集め（`read_diagnostic_report`）、整備工場への質問を含む短い添え書きのあとに、読みやすい形のレポート（`format_diagnostic_report`、英語または日本語）を示すようClaudeに頼みます。車台番号は求めず、コードも消去しません。添え書きの言い回しは毎回変わり、ここでの内容はすべて模擬車両のものです。実車で使うときは、渡す前に内容を確認してください。アダプターのエラー文に機器の情報が含まれることがあります。
+このプロンプトは、診断レポートを集め（`read_diagnostic_report`）、整備工場への質問を含む短い添え書きのあとに、読みやすい形のレポート（`format_diagnostic_report`、英語または日本語）を示すようClaudeに頼みます。車台番号は求めず、コードも消去しません。添え書きの言い回しは毎回変わり、ここでの内容はすべて模擬車両のものです。実車で使うときは、渡す前に内容を確認してください。アダプタのエラー文に機器の情報が含まれることがあります。
 
 ## Next steps / 次にできること
 
