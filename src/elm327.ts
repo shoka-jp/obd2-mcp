@@ -349,7 +349,9 @@ export class Elm327 {
     const standsIn = !engine || (orOther && !this.seen.get(engine)?.has(cmd));
     // The codes of one module are never passed off as those of the car.
     const own = single || !CODE_REQUESTS.includes(cmd) ? answers.find(({ module }) => module === engine) : undefined;
-    const answer = own ?? (standsIn ? single : undefined);
+    // A damaged line can seem to come from a module that the car does not have. It may be the engine's, so it is not "no data".
+    const stray = single?.error !== undefined && !this.seen.has(single.module ?? "");
+    const answer = own ?? (standsIn || stray ? single : undefined);
     if (!answer && engine && single) throw new NoDataError(cmd, `Engine module ${engine}`);
     if (!answer) throw new Error(`Ambiguous response to "${cmd}": ${names.length} control modules answered (${names.join(", ")})`);
     if (answer.error) throw new Error(`Invalid response to "${cmd}": ${answer.error}`);

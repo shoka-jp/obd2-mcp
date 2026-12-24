@@ -845,7 +845,7 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
           const { value, unit } = await sensors.read(PID_BY_NAME.get(name)!, "02");
           conditions[name] = { value, unit };
         } catch (err) {
-          // What the car did not store is left out. A value that could not be read costs only itself and stays visible.
+          // A value that the car gives no data for is left out. One that could not be read costs only itself and stays visible.
           if (!(err instanceof NoDataError)) conditions[name] = { error: String(err instanceof Error ? err.message : err) };
         }
       }
@@ -864,7 +864,7 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
     "read_freeze_frame",
     {
       title: "Read freeze frame",
-      description: "Read the freeze frame (frame 0): the DTC that froze it plus engine conditions captured at the moment the fault set. A condition with an error could not be read: say so, and read again. One that is missing was not stored by the car. Keep these values separate from live readings. Read this BEFORE clearing codes — clearing erases it.",
+      description: "Read the freeze frame (frame 0): the DTC that froze it plus engine conditions captured at the moment the fault set. A condition with an error could not be read: say so, and read again. One that is missing: the car gave no data for it. Keep these values separate from live readings. Read this BEFORE clearing codes — clearing erases it.",
       inputSchema: {},
       annotations: READ_ONLY,
     },

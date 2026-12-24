@@ -397,6 +397,30 @@ test('no other module stands in when the engine does not answer', async t => {
   assert.match(frame.note, /does not confirm that no frame is stored/);
 });
 
+test('a damaged line that seems to come from a module the car does not have is an error, not "no data" from the engine', async t => {
+  let damaged = false;
+  // Only the engine answers these three. One character of its address is lost: 18DAF110 03 41 ... reads like 18DAF100 34 1...
+  const often = message => () => (damaged ? { raw: printed('18DAF110', message, true).map(line => line.replace('F110', 'F10')) } : message);
+  const engine = { ...says({ stored: ['P0420'] }), ...ENGINE, '0105': often('41057B'), '0141': often('414100076504'), '020200': '4202000420', '020500': often('4205007B'), '020C00': '420C001F40' };
+  const other = { ...says({}), ...GEARBOX, '0105': undefined };
+  const call = await session(t, carWith({ '18DAF110': engine, '18DAF118': other }));
+  const coolant = async () => (await call('read_live_data', { pids: ['coolant_temp'] })).live_data.coolant_temp;
+  const frame = async () => (await call('read_freeze_frame')).freeze_frame.conditions;
+  assert.equal((await call('read_dtcs')).isError, false);
+  assert.deepEqual([(await coolant()).value, (await frame()).coolant_temp.value, (await call('read_readiness')).this_drive_cycle.enabled_count > 0], [83, 83, true]);
+  damaged = true;
+  assert.match((await coolant()).error, /^Invalid response to "0105"/);
+  assert.match((await frame()).coolant_temp.error, /^Invalid response to "020500"/, 'not left out like a value that the car did not store');
+  assert.equal((await frame()).rpm.value, 2000);
+  const readiness = await call('read_readiness');
+  assert.equal(readiness.this_drive_cycle, null);
+  assert.match(readiness.this_drive_cycle_error, /^Invalid response to "0141"/, 'the car did answer');
+  // A damaged answer of a module that the car has says nothing about the engine, which is silent here.
+  engine['020500'] = undefined;
+  other['020500'] = () => ({ raw: ['18DAF118044205007BAA'] });
+  assert.deepEqual(await frame(), { rpm: { value: 2000, unit: 'rpm' } });
+});
+
 test('when it is not clear which module is the engine, single values are not chosen, but the codes of all are read', async t => {
   for (const [first, second] of [['7EA', '7EB'], ['10', '11'], ['40', '28']]) {
     const can = first.length === 3;
