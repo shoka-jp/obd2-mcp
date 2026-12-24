@@ -5,7 +5,7 @@ import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { Elm327 } from '../dist/elm327.js';
 import { MockTransport } from '../dist/mock.js';
 import { buildServer } from '../dist/server.js';
-import { renderReport, reportLanguage } from '../dist/report-text.js';
+import { renderReport } from '../dist/report-text.js';
 import { VERSION } from '../dist/version.js';
 
 async function session(t, scenario = 'catalyst') {
@@ -322,11 +322,6 @@ test('the outside temperature added because of an intake air temperature sensor 
   const silent = renderReport(data, 'en');
   assert.match(silent, /Ambient air temperature/);
   assert.doesNotMatch(silent, /thermostat/);
-});
-
-test('language names map to en or ja', () => {
-  for (const value of ['ja', 'JA', 'Japanese', '日本語']) assert.equal(reportLanguage(value), 'ja');
-  for (const value of [undefined, '', 'English', 'Español', '中文']) assert.equal(reportLanguage(value), 'en');
 });
 
 test('format_diagnostic_report: local, defaults to the latest, selects by number', async t => {

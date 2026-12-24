@@ -529,8 +529,3 @@ function addedForCodes(added: unknown, lang: ReportLanguage): string[] {
   if (silent.length > 0) out.push(t.addedSilent(added.codes.join(comma), silent.join(comma), read.length > 0));
   return out;
 }
-
-/** "日本語", "Japanese", "ja" and similar → ja; anything else → en. */
-export function reportLanguage(language: string | undefined): ReportLanguage {
-  return language && /^(ja|jp|japanese|日本語|にほんご)/i.test(language.trim()) ? "ja" : "en";
-}
