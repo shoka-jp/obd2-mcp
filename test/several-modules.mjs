@@ -357,6 +357,36 @@ test('older cars whose addresses do not say which module is the engine: the only
   assert.match(await call('format_diagnostic_report', { language: 'ja' }), /\n  - 7Aはエンジンです（エンジンのモニターがあるのは、このユニットだけです）。\n/);
 });
 
+test('after a pause it is asked again which module is the engine: an adapter with USB power can be in another car', async t => {
+  let clock = 0;
+  t.mock.method(performance, 'now', () => clock);
+  const engine = { ...says({ can: false }), ...ENGINE }, gearbox = { ...says({ monitors: '040000', can: false }), ...GEARBOX, '0104': '410480' };
+  const car = carWith({ '7A': engine, '6E': gearbox });
+  const call = await session(t, car);
+  const coolant = async () => {
+    car.sent.length = 0;
+    const { live_data: { coolant_temp }, engine_module } = await call('read_live_data', { pids: ['coolant_temp'] });
+    return [coolant_temp.value, coolant_temp.module, engine_module?.address, requests(car).join(' ')];
+  };
+  assert.deepEqual(await coolant(), [83, '7A', '7A', '0105 0105 0101']);
+  clock += 10000;
+  assert.deepEqual(await coolant(), [83, '7A', '7A', '0105'], 'nobody moves an adapter in ten seconds');
+  clock += 10001;
+  Object.assign(car.modules, { '7A': gearbox, '6E': engine });
+  assert.deepEqual(await coolant(), [83, '6E', '6E', '0105 0101'], 'the same addresses, but the other way round');
+  clock += 10001;
+  delete car.modules['7A'];
+  car.modules['6E'] = { ...engine, '0105': '41055A' };
+  assert.deepEqual(await coolant(), [50, '6E', undefined, '0105 0101'], 'one module, whose address was that of a gearbox');
+  // An engine that is silent just after the pause: the gearbox does not stand in for it.
+  Object.assign(car.modules, { '7A': { ...engine, '0101': undefined, '0100': undefined }, '6E': gearbox });
+  clock += 10001;
+  assert.match((await call('read_readiness')).error, /^Module 7A, which can be the engine, returned NO DATA for "0101"/);
+  assert.match((await call('read_supported_pids')).error, /^No data/);
+  assert.deepEqual((await call('read_dtcs')).modules.map(m => [m.address, m.mil_on]), [['6E', false], ['7A', null]]);
+  assert.equal((await call('read_live_data', { pids: ['engine_load'] })).live_data.engine_load.module, '6E', 'a live value has its name');
+});
+
 test('the monitors do not decide which module is the engine when anything about it is unclear', async t => {
   const status = (monitors, can = false) => ({ ...says({ monitors, can }), ...ENGINE });
   for (const [label, modules, asked] of [
@@ -377,6 +407,15 @@ test('the monitors do not decide which module is the engine when anything about 
     // Once before the first value, and once by read_readiness and read_dtcs.
     assert.equal(requests(car).filter(command => command === '0101').length, asked ? 3 : 2, label);
   }
+  // When it brings nothing, it is not asked for again with every value.
+  const car = carWith({ '7A': { ...status('076504'), '0101': undefined }, '6E': { ...status('040000'), '0101': undefined } });
+  const { live_data } = await (await session(t, car))('read_live_data', { pids: ['coolant_temp', 'rpm', 'vehicle_speed'] });
+  assert.ok(Object.values(live_data).every(value => /2 control modules answered/.test(value.error)));
+  assert.deepEqual(requests(car), ['0105', '0105', '0101', '010C', '010D']);
+  // On CAN, an answer that only one module gives is shown with its name, whatever it lists.
+  const newer = await session(t, carWith({ '7EA': status('040000', true), '7EB': { ...status('076504', true), '0101': undefined } }));
+  await newer('read_live_data', { pids: ['coolant_temp'] });
+  assert.equal((await newer('read_readiness')).module, '7EA');
 });
 
 test('the first read with headers: a frame that lost characters is an error, not another value or "no codes"', async t => {

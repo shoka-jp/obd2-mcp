@@ -43,7 +43,7 @@ const HINTS: Array<[RegExp, string]> = [
   ],
   [
     /\d+ control modules answered/i,
-    "More than one control module of the car answered this request, and their addresses do not show which one is the engine, so obd2-mcp does not choose. This is not a fault of the car or the adapter. read_dtcs still shows the codes of every module. For the other readings, use another scan tool or ask a workshop.",
+    "More than one control module of the car answered this request, and their addresses and answers do not show which one is the engine, so obd2-mcp does not choose. This is not a fault of the car or the adapter. If the adapter was in another car before, call reconnect and read again. read_dtcs still shows the codes of every module. For the other readings, use another scan tool or ask a workshop.",
   ],
   [/Not every control module could be read/i, "The answer of a control module cannot be used, so the codes of this car are not complete. Read them again. What the other modules said is listed under modules."],
   [/a second read with headers did not match/i, "The car did not give the same answer twice, for example because one control module stayed silent. Read again."],

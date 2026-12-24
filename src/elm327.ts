@@ -57,6 +57,12 @@ const LATE_ANSWER = 1000;
 /** Failures further apart than this, in milliseconds, belong to different questions and do not add up. */
 const FAILURE_GAP = 5000;
 
+/**
+ * No adapter gets into another car and has that car's answer sooner than this, in milliseconds. One with USB power does
+ * not lose its connection on the way, so after a longer pause nothing shows that it is still the same car.
+ */
+export const SAME_CAR = 10000;
+
 /** Requests for trouble codes: stored, pending and permanent. */
 const CODE_REQUESTS = ["03", "07", "0A"];
 
@@ -78,8 +84,15 @@ export class Elm327 {
   private nameless = false;
   /** The modules seen with headers on, each with the requests that it has answered. */
   private seen = new Map<string, Set<string>>();
-  /** What modules have said to 0101: whether they list monitors that only an engine has. */
-  private engineMonitors = new Map<string, boolean>();
+  /**
+   * What modules have said to 0101: whether they list monitors that only an engine has. Undefined until it has been asked
+   * for, and again after a pause: in another car the same address can be that of another module.
+   */
+  private engineMonitors: Map<string, boolean> | undefined;
+  /** When the car last answered. */
+  private answered = 0;
+  /** Goes up when it answers after a pause in which the adapter can have gone to another car. */
+  cars = 0;
   /** Those that fill up short CAN frames: a shorter one from them has lost something. */
   private padded = new Set<string>();
   /** The car has filled up a line of trouble codes with zeros, as the older protocols demand. It does so with every line. */
@@ -131,7 +144,7 @@ export class Elm327 {
         this.failedStart = null;
         this.several = this.nameless = this.fillsLines = this.ownSizes = false;
         this.seen.clear();
-        this.engineMonitors.clear();
+        this.engineMonitors = undefined;
         this.padded.clear();
         return identity;
       } catch (err) {
@@ -275,6 +288,11 @@ export class Elm327 {
     if (failure === undefined && lines.some(l => /^[0-9A-F:\s]+$/i.test(l))) {
       this.vehicleAnswered = true;
       this.unanswered.ms = 0;
+      if (performance.now() - this.answered > SAME_CAR) {
+        this.engineMonitors = undefined;
+        this.cars++;
+      }
+      this.answered = performance.now();
       return lines;
     }
     // No answer can simply mean that the vehicle does not support this request. Not so after an adapter error, and
@@ -313,6 +331,11 @@ export class Elm327 {
     const modules = [...new Set([...this.seen.keys(), ...names])];
     const engine = engineOf(modules) ?? this.engineByMonitors(modules);
     const single = answers.length === 1 ? answers[0] : undefined;
+    // One that lists no monitors of an engine does not stand in for one that has not said what it lists (see engineByMonitors).
+    const unheard = modules.filter(module => module.length === 2 && !this.engineMonitors?.has(module));
+    if (!engine && !orOther && unheard.length > 0 && single?.module && this.engineMonitors?.get(single.module) === false) {
+      throw new NoDataError(cmd, `Module ${unheard.join(", ")}, which can be the engine,`);
+    }
     const standsIn = !engine || (orOther && !this.seen.get(engine)?.has(cmd));
     // The codes of one module are never passed off as those of the car.
     const own = single || !CODE_REQUESTS.includes(cmd) ? answers.find(({ module }) => module === engine) : undefined;
@@ -329,8 +352,8 @@ export class Elm327 {
    * them: if none is the engine's, the engine has not answered.
    */
   engineByMonitors(modules = [...this.seen.keys()]): string | undefined {
-    const engines = modules.filter(module => this.engineMonitors.get(module));
-    const isClear = engines.length === 1 && modules.every(module => module.length === 2 && this.engineMonitors.has(module));
+    const engines = modules.filter(module => this.engineMonitors?.get(module));
+    const isClear = engines.length === 1 && modules.every(module => module.length === 2 && this.engineMonitors?.has(module));
     return isClear && !engineOf(modules) ? engines[0] : undefined;
   }
 
@@ -344,8 +367,10 @@ export class Elm327 {
     return this.exclusive(async () => {
       await this.ensureInit();
       const answers = await (this.several ? this.askModules(cmd, prefix) : this.askCar(cmd, prefix));
-      // Codes are read from every module, but any other value has to be that of the engine (see engineByMonitors).
-      if (answers.length > 1 && answers[0].module?.length === 2 && /^0[129]/.test(cmd) && this.engineMonitors.size === 0 && !engineOf([...this.seen.keys()])) {
+      // Codes are read from every module, but any other value has to be that of the engine (see engineByMonitors). When this
+      // brings nothing, it is not asked for again with every value.
+      if (answers[0]?.module?.length === 2 && /^0[129]/.test(cmd) && !this.engineMonitors && !engineOf([...this.seen.keys()])) {
+        this.engineMonitors = new Map();
         await this.askModules("0101", "4101").catch(() => undefined);
       }
       return answers;
@@ -363,7 +388,7 @@ export class Elm327 {
       if (module === null || error) continue;
       this.seen.set(module, (this.seen.get(module) ?? new Set()).add(cmd));
       // Misfire, fuel system and the monitors in the third byte are those of an engine. A gearbox has at most "components".
-      if (cmd === "0101" && bytes.length === 4) this.engineMonitors.set(module, (bytes[1] & 0x03) !== 0 || bytes[2] !== 0);
+      if (cmd === "0101" && bytes.length === 4) (this.engineMonitors ??= new Map()).set(module, (bytes[1] & 0x03) !== 0 || bytes[2] !== 0);
     }
   }
 

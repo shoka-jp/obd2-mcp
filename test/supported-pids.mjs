@@ -448,6 +448,11 @@ test('the scale of one car is not used for the next one, with a new connection o
   answers['0140'] = LIST_WITH_SCALES;
   await client.callTool({ name: 'reconnect', arguments: {} });
   assert.equal(await maf(), 62.5);
+  // The same when the sensor was asked for all the time on the way, where nothing answers.
+  Object.assign(answers, { '0110': 'NO DATA', '0160': 'NO DATA' });
+  for (let i = 0; i < 3; i++, clock += 5000) assert.equal(await maf(), undefined);
+  Object.assign(answers, { '0110': RAW['0110'], '0140': LIST_WITHOUT });
+  assert.equal(await maf(), 40.96);
 });
 
 // Newer cars can report these values with another PID, whose first byte says which sensors there are.
