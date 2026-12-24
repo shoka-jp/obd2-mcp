@@ -24,7 +24,7 @@ La lista de [configuraciones comunicadas por usuarios](./compatibility.es.md) to
 ## Antes de usarlo
 
 - Las traducciones no han sido revisadas por un hablante nativo; si algo no está claro, la versión en inglés es la referencia.
-- Los nombres de las herramientas, sus resultados y los mensajes de error aparecen en inglés (o en japonés con `--lang ja`). Puedes pedirle a tu asistente que te responda en español.
+- Los nombres de las herramientas, sus resultados y los mensajes de error aparecen en inglés. Puedes pedirle a tu asistente que te responda en español.
 - Los resultados son observaciones, no un diagnóstico. Una lectura sin códigos de avería no significa que el coche esté en buen estado.
 - Trabaja con el vehículo aparcado en un lugar seguro y no uses el ordenador mientras conduces. Ante un problema de frenos, dirección, airbag o alta tensión en un vehículo eléctrico o híbrido, consulta a un profesional cualificado.
 

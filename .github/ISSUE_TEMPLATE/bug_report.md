@@ -26,7 +26,7 @@ Issueは公開されます。車台番号・ナンバー・認証情報・個人
 - obd2-mcp version / 版:
 - OS / Node.js version:
 - MCP client and version:
-- Connection: mock / serial / TCP
+- Connection: mock / serial / TCP / Bluetooth LE
 - Adapter model (if applicable):
 
 ## Sanitized output and limits / 個人情報を除いた出力・未確認事項

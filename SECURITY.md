@@ -12,7 +12,7 @@ Fixes are made on `main` and shipped in the next release. Please use the [latest
 
 ### Report privately
 
-Use [GitHub private vulnerability reporting](https://github.com/shoka-jp/obd2-mcp/security/advisories/new) for anything in the list below. Please do not open a public issue for it. Include the affected version, the connection type (mock, serial or tcp), steps to reproduce (with the mock vehicle where possible), and the impact you expect.
+Use [GitHub private vulnerability reporting](https://github.com/shoka-jp/obd2-mcp/security/advisories/new) for anything in the list below. Please do not open a public issue for it. Include the affected version, the connection type (mock, serial, tcp or ble), steps to reproduce (with the mock vehicle where possible), and the impact you expect.
 
 In scope:
 
@@ -40,7 +40,7 @@ obd2-mcpは、AIアシスタントがELM327アダプタ経由で車両にコマ�
 
 ### 非公開で報告する
 
-以下に当てはまるものは、公開Issueではなく[GitHubの非公開脆弱性報告](https://github.com/shoka-jp/obd2-mcp/security/advisories/new)から報告してください。影響するバージョン、接続方法（mock・serial・tcp）、再現手順（できれば模擬車両で）、想定される影響を記載してください。
+以下に当てはまるものは、公開Issueではなく[GitHubの非公開脆弱性報告](https://github.com/shoka-jp/obd2-mcp/security/advisories/new)から報告してください。影響するバージョン、接続方法（mock・serial・tcp・ble）、再現手順（できれば模擬車両で）、想定される影響を記載してください。
 
 対象：
 

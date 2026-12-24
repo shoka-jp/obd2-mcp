@@ -2,7 +2,7 @@
 
 [English / 日本語](./try-mock.md) | **Español** ([índice](./README.es.md))
 
-Esta guía usa datos simulados, no un vehículo real. Solo cubre la prueba con el vehículo simulado. También hay guías rápidas en español para [elegir un adaptador](./adapters.es.md), [resolver fallos de conexión](./troubleshooting.es.md) y [revisar un coche de segunda mano](./used-car-check.es.md); el resto de la documentación de obd2-mcp está en [inglés](../README.md) y [japonés](../README.ja.md). Los resultados de las herramientas y el resumen de la demo se muestran en inglés (o en japonés con `--lang ja`); todavía no hay salida en español, aunque puedes pedirle a tu asistente que te responda en español.
+Esta guía usa datos simulados, no un vehículo real. Solo cubre la prueba con el vehículo simulado. También hay guías rápidas en español para [elegir un adaptador](./adapters.es.md), [resolver fallos de conexión](./troubleshooting.es.md) y [revisar un coche de segunda mano](./used-car-check.es.md); el resto de la documentación de obd2-mcp está en [inglés](../README.md) y [japonés](../README.ja.md). Los resultados de las herramientas se muestran en inglés, y el resumen de la demo en inglés o en japonés (`--lang ja`); todavía no hay salida en español, aunque puedes pedirle a tu asistente que te responda en español.
 
 Una ejecución correcta no es un diagnóstico y no demuestra que un vehículo o un adaptador real sea compatible. obd2-mcp todavía no se ha verificado en un vehículo real.
 
@@ -14,7 +14,7 @@ No hace falta cliente de IA, coche ni adaptador. Con Node.js 22 o 24 y npm, ejec
 npm exec --yes --package=https://github.com/shoka-jp/obd2-mcp/releases/download/v0.10.0/obd2-mcp-0.10.0.tgz -- obd2-mcp --demo --summary
 ```
 
-El comando descarga el paquete, muestra observaciones simuladas y termina: un código almacenado `P0420`, datos congelados (freeze frame) a 98 km/h y 2210 rpm, y lecturas actuales a 0 km/h y unas 740 rpm. Puedes ver un [ejemplo de la salida](./demo-results.md) (en inglés y japonés).
+El comando descarga el paquete y muestra un resumen de un coche simulado: código almacenado `P0420`, testigo encendido y motor a unas 740 rpm. Sin `--summary` muestra las respuestas completas de las herramientas; hay un [ejemplo](./demo-results.md) (en inglés y japonés).
 
 O bien, desde el código fuente (requiere Git):
 

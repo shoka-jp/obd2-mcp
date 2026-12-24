@@ -62,7 +62,7 @@ Two more projects put the pieces together differently. They are described as the
 
 Not everything that lets an assistant read a car is an MCP server. [danielrosehill/Claude-OBD-Diagnostics-Plugin](https://github.com/danielrosehill/Claude-OBD-Diagnostics-Plugin) (`obd-diagnostics`, MIT) is a plugin for Claude Code: skills, two slash commands and a Python script (python-OBD) that capture a reading from an ELM327-class adapter into JSON files, kept in a repository you own for each vehicle, and then decode codes, diagnose from symptoms and plan maintenance from those files. As its README puts it on 2026-12-03, it is a work in progress at v0.1.0, its capture script has never been run against a vehicle (only its dry run), and it deliberately does not clear codes. This project has not run it.
 
-The shape differs from obd2-mcp in two ways. A plugin works in Claude Code only, while an MCP server works in any MCP client. And it keeps a history of readings as files per vehicle, while obd2-mcp reads the car live during the conversation and saves a report only when you ask for one.
+The shape differs from obd2-mcp in two ways. A plugin works in Claude Code only, while an MCP server works in any MCP client. And it keeps a history of readings as files per vehicle, while obd2-mcp reads the car live during the conversation and keeps reports only if you set a folder for them.
 
 ### A standalone program that calls the AI itself
 
@@ -154,7 +154,7 @@ obd2-mcp と比べると、この方式は Bluetooth LE のアダプタを使え
 
 AI アシスタントが車を読めるようにするものは、MCP サーバーだけではありません。[danielrosehill/Claude-OBD-Diagnostics-Plugin](https://github.com/danielrosehill/Claude-OBD-Diagnostics-Plugin)（`obd-diagnostics`、MIT）は Claude Code 用のプラグインです。スキル、2 つのスラッシュコマンド、Python のスクリプト（python-OBD）で構成され、ELM327 系のアダプタから読み取った内容を JSON ファイルにして、車ごとに自分で持つリポジトリに保存し、そのファイルをもとにコードの解読、症状からの診断、整備計画の作成を行います。2026-12-03 時点の README によると、v0.1.0 の開発途中で、読み取りスクリプトは実車で一度も実行されておらず（ドライランのみ）、コードの消去は意図的に実装していないとされています。このプロジェクトでは動かして確認していません。
 
-obd2-mcp との違いは 2 つあります。プラグインは Claude Code でだけ動きますが、MCP サーバーはどの MCP クライアントでも使えます。また、このプラグインは読み取り結果を車ごとのファイルとして蓄積しますが、obd2-mcp は会話の中でその場で車を読み、レポートは頼んだときだけ保存します。
+obd2-mcp との違いは 2 つあります。プラグインは Claude Code でだけ動きますが、MCP サーバーはどの MCP クライアントでも使えます。また、このプラグインは読み取り結果を車ごとのファイルとして蓄積しますが、obd2-mcp は会話の中でその場で車を読み、保存用のフォルダを設定したときだけレポートを残します。
 
 ### AI を自分で呼び出す単体のプログラム
 

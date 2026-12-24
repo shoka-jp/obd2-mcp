@@ -35,7 +35,7 @@ No AI client and no car needed: with Node.js 22 or 24 and npm installed, run
 npm exec --yes --package=https://github.com/shoka-jp/obd2-mcp/releases/download/v0.10.0/obd2-mcp-0.10.0.tgz -- obd2-mcp --demo --summary
 ```
 
-It downloads the package attached to the [v0.10.0 release](https://github.com/shoka-jp/obd2-mcp/releases/tag/v0.10.0) (no Git or build), prints simulated observations and exits: stored code `P0420`, a freeze frame at 98 km/h and 2,210 rpm, and current readings at 0 km/h and about 740 rpm. These are simulated observations, not a diagnosis. Add `--lang ja` for Japanese, or remove `--summary` for the complete tool responses. [See the output and what to check next](./docs/demo-results.md), or follow the [step-by-step mock demo](./docs/try-mock.md).
+It downloads the package attached to the [v0.10.0 release](https://github.com/shoka-jp/obd2-mcp/releases/tag/v0.10.0) (no Git or build) and prints a summary of a simulated car: stored code `P0420`, the warning light on, the engine at about 740 rpm. Add `--lang ja` for Japanese, or remove `--summary` for the complete tool responses. [See what they contain](./docs/demo-results.md), or follow the [step-by-step mock demo](./docs/try-mock.md).
 
 ## Choose how to start
 
@@ -113,7 +113,7 @@ The Codex CLI, Gemini CLI and VS Code settings follow each project's own source 
 
 ### From source
 
-Build from source using Git and Node.js/npm. Verify npm availability before using registry installation.
+With Git, Node.js and npm installed:
 
 ```bash
 git clone https://github.com/shoka-jp/obd2-mcp.git
@@ -334,7 +334,7 @@ With both installed, Claude reads the codes from your car *and* runs the diagnos
 git clone https://github.com/shoka-jp/obd2-mcp.git
 cd obd2-mcp
 npm ci
-npm test        # builds + runs the stdio smoke test against the mock vehicle
+npm test        # builds, then runs all tests against the mock vehicle
 npm run test:package  # tests an isolated installation of the actual npm tarball
 npm run build:mcpb    # stages the Claude Desktop extension in build/mcpb (see docs/releasing.md)
 node dist/index.js --help  # command-line options and environment variables

@@ -35,7 +35,7 @@ AIクライアントも車も不要です。Node.js 22または24とnpmを用意
 npm exec --yes --package=https://github.com/shoka-jp/obd2-mcp/releases/download/v0.10.0/obd2-mcp-0.10.0.tgz -- obd2-mcp --demo --summary --lang ja
 ```
 
-[v0.10.0リリース](https://github.com/shoka-jp/obd2-mcp/releases/tag/v0.10.0)に添付したパッケージを取得し（Gitやビルドは不要）、模擬データを表示して終了します。記録コード `P0420`、記録時は時速98 km・2,210 rpm、現在値は時速0 km・約740 rpm です。模擬データであり、故障診断ではありません。ツールの応答全体を見る場合は `--summary --lang ja` を外します。[出力例と確認事項を見る](./docs/demo-results.md)、または[車なしで試せるモック体験ガイド](./docs/try-mock.md#日本語)に沿って進めてください。
+[v0.10.0リリース](https://github.com/shoka-jp/obd2-mcp/releases/tag/v0.10.0)に添付したパッケージを取得し（Gitやビルドは不要）、模擬車両の要約を表示します。記録コードは `P0420`、警告灯は点灯、エンジン回転数は約740 rpmです。ツールの応答全体を見る場合は `--summary --lang ja` を外します（[応答の例](./docs/demo-results.md)）。[車なしで試せるモック体験ガイド](./docs/try-mock.md#日本語)もあります。
 
 ## 始め方を選ぶ
 
@@ -113,7 +113,7 @@ Codex CLI・Gemini CLI・VS Codeの設定は、2026-12-02時点の各プロジ�
 
 ### ソースからビルドする方法
 
-GitとNode.js/npmを用意し、ソースからビルドします。npm経由で導入する場合は、先にパッケージの公開状況を確認してください。
+Git、Node.js、npmを用意し、次を実行します。
 
 ```bash
 git clone https://github.com/shoka-jp/obd2-mcp.git
@@ -334,7 +334,7 @@ claude mcp add obd2 -- node "/absolute/path/to/obd2-mcp/dist/index.js"
 git clone https://github.com/shoka-jp/obd2-mcp.git
 cd obd2-mcp
 npm ci
-npm test        # ビルド+モック車両に対するstdioスモークテスト
+npm test        # ビルドし、モック車両ですべてのテストを実行
 npm run test:package  # 配布用tarballを別環境へインストールして検証
 npm run build:mcpb    # Claude Desktop拡張機能を build/mcpb に準備（docs/releasing.md 参照）
 node dist/index.js --help  # コマンドラインのオプションと環境変数の一覧

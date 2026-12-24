@@ -18,7 +18,7 @@ Browse [open good first issues](https://github.com/shoka-jp/obd2-mcp/issues?q=is
 1. Fork the repository and create a branch.
 2. Install dependencies with `npm ci`.
 3. Make one focused change.
-4. Run `npm test` (build and mock-vehicle smoke test).
+4. Run `npm test` (builds, then runs all tests against the mock vehicle).
 5. Open a pull request explaining the problem, the change, and validation.
 
 For packaging or installation changes, also run `npm run test:package`. This verifies a clean tarball and its mock demo after installation into a temporary consumer directory. See the [release checklist](./docs/releasing.md).
