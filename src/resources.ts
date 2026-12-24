@@ -3,7 +3,7 @@ import { McpServer, ResourceTemplate } from "@modelcontextprotocol/sdk/server/mc
 import { PIDS, PID_BY_NAME, DEFAULT_PIDS, FREEZE_PIDS } from "./pids.js";
 import { MOCK_SCENARIOS } from "./mock.js";
 import { describeDtc } from "./dtc-info.js";
-import { renderReport } from "./report-text.js";
+import { formatTime, renderReport } from "./report-text.js";
 import { unitSystem } from "./units.js";
 
 /**
@@ -171,7 +171,7 @@ export function registerResources(server: McpServer, record: SessionRecord): voi
           uri: `obd2://reports/${number}`,
           name: `report-${number}`,
           title: `Diagnostic report ${number}`,
-          description: `Collected ${typeof report.started_at === "string" ? report.started_at : "in this session"}${report.simulated === true ? " from the simulated vehicle" : ""}.`,
+          description: `Collected ${formatTime(report.started_at) ?? "in this session"}${report.simulated === true ? " from the simulated vehicle" : ""}.`,
           mimeType: "application/json",
         })),
       }),

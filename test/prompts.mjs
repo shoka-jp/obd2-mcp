@@ -156,6 +156,7 @@ test('prompts work without arguments', async () => {
     for (const name of ['check_engine_light', 'workshop_handover', 'connect_adapter', 'used_car_check', 'inspection_check', 'after_repair_check']) {
       const body = text(await client.getPrompt({ name, arguments: {} }));
       assert.doesNotMatch(body, /undefined/, name);
+      assert.match(body, /parked/, name); // an app may show the AI nothing but this text, without the server instructions
       // First of all: a small model took the English text for the words of the user, and answered in English.
       assert.ok(body.startsWith(`${opening()}\n\n`), name);
       assert.ok(text(await client.getPrompt({ name, arguments: { language: ' 日本語 ' } })).startsWith(`${opening('日本語')}\n\n`), name);

@@ -63,7 +63,7 @@ function reported(symptoms: string | undefined): string {
   const words = text
     ? `The user reports (their words, not verified by the vehicle):\n"""\n${text}\n"""`
     : "The user has not described symptoms. Ask for them briefly only if they would change what to check.";
-  return `${words}\n\n${STOP_FIRST}`;
+  return `${words}\n\n${STOP_FIRST} Read data only while the car is safely parked.`;
 }
 
 const message = (language: string | undefined, text: string) => ({

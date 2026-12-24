@@ -277,9 +277,14 @@ const T = {
 const WHY_JA: Array<[RegExp, string]> = [
   [/asked for more time/, "制御ユニットの応答が間に合いませんでした"],
   [/UNABLE TO CONNECT|BUS INIT/, "車と通信できませんでした"],
+  [/^Vehicle returned NO DATA/, "車から応答がありませんでした"],
+  [/^The vehicle answered that it does not support/, "車がこの読み取りに対応していません"],
   [/Timeout|unusable|closed/, "アダプターが応答しませんでした"],
   [/^(?:Incomplete|Invalid frame)|multi-frame response to "[^"]*"$/, "応答の一部が途中で失われました"],
 ];
+
+/** The report promises to name no port or address of the adapter, but an error can: "connect ECONNREFUSED 192.168.0.10:35000". */
+const WHERE = /\b(?:tcp:)?(?:\d{1,3}\.){3}\d{1,3}(?::\d+)?|\bserial:[^\s:]+|\bCOM\d+\b|\/dev\/[\w./-]+/g;
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 
@@ -288,14 +293,14 @@ function section(report: Record<string, unknown>, name: string): { ok: true; dat
   const raw = sections[name];
   if (!isObject(raw) || !isObject(raw.data)) return { ok: false, error: null };
   if (raw.is_error === true) {
-    const message = typeof raw.data.error === "string" ? raw.data.error.replace(/[\r\n|`<>]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 300) : null;
+    const message = typeof raw.data.error === "string" ? raw.data.error.replace(WHERE, "(adapter)").replace(/[\r\n|`<>]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 300) : null;
     return { ok: false, error: message };
   }
   return { ok: true, data: raw.data };
 }
 
 /** The time on the clock of this computer: whoever gets the report does not think in UTC. In Japan even the date would be wrong until nine. */
-function formatTime(value: unknown): string | null {
+export function formatTime(value: unknown): string | null {
   const at = new Date(typeof value === "string" && ISO_TIME.test(value) ? value : NaN);
   if (Number.isNaN(at.getTime())) return null;
   const two = (n: number) => String(n).padStart(2, "0");

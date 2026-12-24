@@ -104,12 +104,20 @@ test('unavailable values stay visible and are never shown as normal', () => {
     ['Timeout waiting for adapter response to "03" (8000 ms)', '（アダプターが応答しませんでした）'],
     ['Not every control module could be read (7E9 permanent_dtcs: 7E9 asked for more time (7F0A78), but its answer did not come in time)', '（制御ユニットの応答が間に合いませんでした）'],
     ['Adapter error for "03": UNABLE TO CONNECT', '（車と通信できませんでした）'],
+    ['Vehicle returned NO DATA for "03" (parameter not supported, or ignition off)', '（車から応答がありませんでした）'],
+    ['The vehicle answered that it does not support "03" (7F0311)', '（車がこの読み取りに対応していません）'],
+    ['Not every control module could be read (7E9 stored_dtcs: Vehicle returned NO DATA for "03")', ''],
     ['Ambiguous multi-frame response to "03"', '（応答の一部が途中で失われました）'], ['Incomplete multi-frame response to "03"', '（応答の一部が途中で失われました）'],
     ['Ambiguous multi-frame response to "03": more than one answer, and the adapter does not name the control modules', ''], ['Something new', ''],
   ]) {
     const report = { ...base, sections: { ...base.sections, read_dtcs: { is_error: true, data: { error } } } };
     assert.ok(renderReport(report, 'ja').includes(`- 記録されたコード：取得できず${why}\n`), error);
     assert.ok(renderReport(report, 'en').includes(`- Stored codes: not available (${error})\n`), error);
+  }
+
+  for (const [error, shown] of [['connect ECONNREFUSED 192.168.0.10:35000', 'connect ECONNREFUSED (adapter)'], ['Could not open serial:COM7: Access denied', 'Could not open (adapter): Access denied'], ['Opening /dev/ttyUSB0: no such file', 'Opening (adapter): no such file']]) {
+    const report = { ...base, sections: { ...base.sections, read_dtcs: { is_error: true, data: { error } } } };
+    assert.ok(renderReport(report, 'en').includes(`- Stored codes: not available (${shown})\n`), error);
   }
 
   const odd = structuredClone(base);
