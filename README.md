@@ -20,9 +20,9 @@ Ask Claude *"why is my check-engine light on?"* and it reads the actual codes fr
 
 ### What you need
 
-- **A computer you can take to the car,** with [Claude Desktop](https://claude.ai/download) (the Claude app for computers) and a Claude account. A phone alone is not enough, but its hotspot can give the computer the internet connection that Claude needs there.
+- **A computer you can take to the car,** with [Claude Desktop](https://claude.ai/download) (the Claude app for computers) and a Claude account. obd2-mcp is free; what Claude costs depends on your Claude plan. A phone alone is not enough, but its hotspot can give the computer the internet connection that Claude needs there.
 - **An ELM327 adapter,** USB or classic Bluetooth. One made for the iPhone (Bluetooth LE only) does not work with the Claude Desktop extension.
-- **A car that answers.** Many electric cars, some of the newest cars and some older ones do not.
+- **A car that answers.** Many electric cars, some of the newest cars and some older ones do not. Only the standard data on engine and emissions can be read, not the codes behind an ABS or airbag light.
 
 Check [which adapters and cars can work](./docs/adapters.md) before you buy an adapter.
 
@@ -67,6 +67,52 @@ Each [GitHub release](https://github.com/shoka-jp/obd2-mcp/releases/latest) incl
 3. Ask: *"Read the simulated car's trouble codes and tell me what to check before I spend money."* The extension starts with the simulated vehicle.
 
 **To use a real adapter, just ask** ([steps at the car](#connecting-a-real-car)). The connection lasts until Claude Desktop restarts, which brings back the simulated car; to keep it, set **Adapter connection** in the extension's settings to the value Claude shows (for example `serial:COM3` or `tcp:192.168.0.10:35000`). The extension includes its dependencies and serial-port support for Windows, macOS and Linux. Release checks start it with the mock vehicle on Linux; Windows and macOS installs and real adapters have not been verified.
+
+## Connecting a real car
+
+You need [a computer that is online at the car, and an adapter](#what-you-need). Support varies by vehicle, market, protocol, adapter and connection method; this project has not yet verified a real vehicle or adapter.
+
+1. **Park,** plug the adapter into the car's OBD-II port ([where it is](./docs/adapters.md#where-to-plug-it-in)) and turn the ignition on (with a start button: press it, without touching a pedal, until the warning lights come on).
+2. **USB:** connect the cable to the computer. **Classic Bluetooth:** pair the adapter now, in the computer's settings; it gets its power from the car, so the computer cannot find it at home. **WiFi and Bluetooth LE** have limits: read the [adapter guide](./docs/adapters.md) before you go to the car.
+3. **Ask:** *"Connect to my car's adapter."* No port name or restart is needed. That the adapter answers does not mean that the car does, so start with a read-only check such as the trouble codes.
+4. **Unplug the adapter when you are done.** Many draw power all the time and can drain the battery if left in for days.
+
+If something fails, see [connection troubleshooting](./docs/troubleshooting.md).
+
+**What happens in step 3:** `find_adapter` opens only ports that look like an adapter (a known USB-serial chip or a Bluetooth serial port; for a WiFi adapter, the usual factory addresses) and asks each to identify itself (`ATZ`), without contacting the vehicle. After asking you, Claude connects this session with `use_adapter`, which first checks that the adapter answers. For safety, it accepts only serial port names, Bluetooth LE device IDs and local-network WiFi addresses, and clearing codes stays disabled unless you have enabled it.
+
+**To keep a connection** after a restart, set it as **Adapter connection** in the extension's settings, or as `OBD2MCP_CONNECTION` or `--connection` in other clients:
+
+| Adapter | Connection |
+|---|---|
+| USB / Bluetooth (serial port) | `serial:COM3` (Windows) / `serial:/dev/ttyUSB0` (Linux) / `serial:/dev/tty.usbserial-XXXX` (macOS) |
+| Bluetooth on Linux | `serial:/dev/rfcomm0`, after pairing the adapter and binding it with `rfcomm` ([steps](./docs/troubleshooting.md#bluetooth-adapters)) |
+| WiFi | `tcp:192.168.0.10:35000`; an IPv6 address in brackets, such as `tcp:[fe80::1]:35000` |
+| Bluetooth LE only (experimental, since v0.10.0, not in the extension) | `ble:<id>`, with an extra package ([steps](./docs/adapters.md#bluetooth-le-only-adapters-experimental)) |
+| Simulated car (default) | `mock` |
+
+**Port name:** ask Claude to run `list_serial_ports`, or run `obd2-mcp --list-ports` in a terminal. Both show the `serial:` values without opening a port ([which one is the adapter?](./docs/troubleshooting.md#find-the-right-connection-value)).
+
+**Other settings:** `OBD2MCP_BAUD` is the serial baud rate (default 38400; some adapters need 115200). `OBD2MCP_UNITS=imperial` shows °F, mph, miles and psi in answers and the readable report; tool data stays metric. The extension calls them *Serial baud rate* and *Units*.
+
+**Tried it with a real car?** Please [report your setup](https://github.com/shoka-jp/obd2-mcp/issues/new?template=hardware-report.yml), whether it worked or not; the reports are listed in [reported setups](./docs/compatibility.md). `obd2-mcp --check` prints a summary for the report: with the adapter plugged in and the ignition on, it finds the adapter, runs the read-only reads one by one and shows the adapter, the protocol, the voltage and a result for each step, without the VIN or chassis number, port names or addresses. Add `--wifi` or `--ble` for such an adapter, or `--connection serial:COM3`.
+
+In a terminal, `obd2-mcp` stands for `npm exec --yes --package=<release .tgz URL> -- obd2-mcp`, as in the [demo command](#or-try-it-in-a-terminal-without-claude), or for `node dist/index.js` after a build from source.
+
+## Guided prompts
+
+Not sure what to ask? The server provides six ready-made prompts. Claude Desktop lists them in the attachment (+) menu under the server's name, and Claude Code offers them as slash commands such as `/mcp__obd2__check_engine_light`.
+
+| Prompt | What it does |
+|---|---|
+| `check_engine_light` | Reads the diagnostic report, explains each code in plain words, keeps the freeze frame separate from live readings, and lists inexpensive checks before a workshop visit. Optional: your symptoms and reply language. |
+| `workshop_handover` | Collects the diagnostic report for a mechanic and puts a short note in front of it: your words, what could not be read, and questions. The VIN or chassis number and personal details are left out. |
+| `inspection_check` | Before an emissions (smog) inspection, or after a repair or battery change: reads the warning light, codes, permanent codes and readiness monitors, explains the typical rules of the country where the car is inspected (it knows those of the US and Japan) rather than a verdict, and what to do if monitors are not ready yet. Notes that Japan's 車検 OBD inspection reads manufacturer-defined codes this tool cannot. Never suggests clearing codes. Optional: model year, fuel and region, and reply language. |
+| `after_repair_check` | After a repair or a part replacement: reads codes, permanent codes and readiness monitors, compares with a report from before the repair when there is one (`compare_diagnostic_reports`), and explains whether the fault has shown up again, why a remaining permanent code means the fix is not confirmed yet rather than failed, and what driving is still needed. Does not judge the workshop's work. Optional: what was repaired and reply language. |
+| `used_car_check` | For a used car you are considering: with the seller's permission, reads codes, permanent codes (`read_permanent_dtcs`) and readiness monitors, points out signs that codes were cleared recently as questions rather than proof, suggests reading again after the test drive, and lists questions for the seller and a pre-purchase inspection. Optional: what the seller says and reply language. [Walkthrough](docs/used-car-check.md) |
+| `connect_adapter` | Finds a USB, Bluetooth or WiFi adapter with `find_adapter`, connects with `use_adapter` after asking, checks the connection, and explains how to keep the setting. Written for users who are not technical: it does not ask for a port name. |
+
+The server also sends usage instructions when a client connects, so Claude knows to label mock data, to offer a connection before it reads the simulated car and to leave codes uncleared, even without a prompt. The prompts only instruct Claude; every vehicle access still goes through the read-only tools. They tell Claude not to clear codes or request the VIN, and to label mock data and missing values.
 
 ## Other MCP clients, and from source
 
@@ -145,59 +191,13 @@ Choose another simulated car with **Mock scenario** in the extension's settings,
 
 The mock walkthrough shows [what each one contains, with a question to try](./docs/try-mock.md#a-question-to-try-in-each-scenario). They are synthetic teaching examples, not diagnoses or verified vehicle profiles. Clearing codes changes only the simulated car; its permanent code stays, as on a real one. An unknown name stops startup, and a real connection ignores the setting.
 
-## Connecting a real car
-
-You need [a computer that is online at the car, and an adapter](#what-you-need). Support varies by vehicle, market, protocol, adapter and connection method; this project has not yet verified a real vehicle or adapter.
-
-1. **Park,** plug the adapter into the car's OBD-II port and turn the ignition on.
-2. **USB:** connect the cable to the computer. **Classic Bluetooth:** pair the adapter now, in the computer's settings; it gets its power from the car, so the computer cannot find it at home. **WiFi and Bluetooth LE** have limits: read the [adapter guide](./docs/adapters.md) before you go to the car.
-3. **Ask:** *"Connect to my car's adapter."* No port name or restart is needed. That the adapter answers does not mean that the car does, so start with a read-only check such as the trouble codes.
-4. **Unplug the adapter when you are done.** Many draw power all the time and can drain the battery if left in for days.
-
-If something fails, see [connection troubleshooting](./docs/troubleshooting.md).
-
-**What happens in step 3:** `find_adapter` opens only ports that look like an adapter (a known USB-serial chip or a Bluetooth serial port; for a WiFi adapter, the usual factory addresses) and asks each to identify itself (`ATZ`), without contacting the vehicle. After asking you, Claude connects this session with `use_adapter`, which first checks that the adapter answers. For safety, it accepts only serial port names, Bluetooth LE device IDs and local-network WiFi addresses, and clearing codes stays disabled unless you have enabled it.
-
-**To keep a connection** after a restart, set it as **Adapter connection** in the extension's settings, or as `OBD2MCP_CONNECTION` or `--connection` in other clients:
-
-| Adapter | Connection |
-|---|---|
-| USB / Bluetooth (serial port) | `serial:COM3` (Windows) / `serial:/dev/ttyUSB0` (Linux) / `serial:/dev/tty.usbserial-XXXX` (macOS) |
-| Bluetooth on Linux | `serial:/dev/rfcomm0`, after pairing the adapter and binding it with `rfcomm` ([steps](./docs/troubleshooting.md#bluetooth-adapters)) |
-| WiFi | `tcp:192.168.0.10:35000`; an IPv6 address in brackets, such as `tcp:[fe80::1]:35000` |
-| Bluetooth LE only (experimental, since v0.10.0, not in the extension) | `ble:<id>`, with an extra package ([steps](./docs/adapters.md#bluetooth-le-only-adapters-experimental)) |
-| Simulated car (default) | `mock` |
-
-**Port name:** ask Claude to run `list_serial_ports`, or run `obd2-mcp --list-ports` in a terminal. Both show the `serial:` values without opening a port ([which one is the adapter?](./docs/troubleshooting.md#find-the-right-connection-value)).
-
-**Other settings:** `OBD2MCP_BAUD` is the serial baud rate (default 38400; some adapters need 115200). `OBD2MCP_UNITS=imperial` shows °F, mph, miles and psi in answers and the readable report; tool data stays metric. The extension calls them *Serial baud rate* and *Units*.
-
-**Tried it with a real car?** Please [report your setup](https://github.com/shoka-jp/obd2-mcp/issues/new?template=hardware-report.yml), whether it worked or not; the reports are listed in [reported setups](./docs/compatibility.md). `obd2-mcp --check` prints a summary for the report: with the adapter plugged in and the ignition on, it finds the adapter, runs the read-only reads one by one and shows the adapter, the protocol, the voltage and a result for each step, without the VIN or chassis number, port names or addresses. Add `--wifi` or `--ble` for such an adapter, or `--connection serial:COM3`.
-
-In a terminal, `obd2-mcp` stands for `npm exec --yes --package=<release .tgz URL> -- obd2-mcp`, as in the [demo command](#or-try-it-in-a-terminal-without-claude), or for `node dist/index.js` after a build from source.
-
-## Guided prompts
-
-Not sure what to ask? The server provides six ready-made prompts. Claude Desktop lists them in the attachment (+) menu under the server's name, and Claude Code offers them as slash commands such as `/mcp__obd2__check_engine_light`.
-
-| Prompt | What it does |
-|---|---|
-| `check_engine_light` | Reads the diagnostic report, explains each code in plain words, keeps the freeze frame separate from live readings, and lists inexpensive checks before a workshop visit. Optional: your symptoms and reply language. |
-| `workshop_handover` | Collects the diagnostic report for a mechanic and puts a short note in front of it: your words, what could not be read, and questions. The VIN or chassis number and personal details are left out. |
-| `inspection_check` | Before an emissions (smog) inspection, or after a repair or battery change: reads the warning light, codes, permanent codes and readiness monitors, explains the typical rules of the country where the car is inspected (it knows those of the US and Japan) rather than a verdict, and what to do if monitors are not ready yet. Notes that Japan's 車検 OBD inspection reads manufacturer-defined codes this tool cannot. Never suggests clearing codes. Optional: model year, fuel and region, and reply language. |
-| `after_repair_check` | After a repair or a part replacement: reads codes, permanent codes and readiness monitors, compares with a report from before the repair when there is one (`compare_diagnostic_reports`), and explains whether the fault has shown up again, why a remaining permanent code means the fix is not confirmed yet rather than failed, and what driving is still needed. Does not judge the workshop's work. Optional: what was repaired and reply language. |
-| `used_car_check` | For a used car you are considering: with the seller's permission, reads codes, permanent codes (`read_permanent_dtcs`) and readiness monitors, points out signs that codes were cleared recently as questions rather than proof, suggests reading again after the test drive, and lists questions for the seller and a pre-purchase inspection. Optional: what the seller says and reply language. [Walkthrough](docs/used-car-check.md) |
-| `connect_adapter` | Finds a USB, Bluetooth or WiFi adapter with `find_adapter`, connects with `use_adapter` after asking, checks the connection, and explains how to keep the setting. Written for users who are not technical: it does not ask for a port name. |
-
-The server also sends usage instructions when a client connects, so Claude knows to label mock data, to offer a connection before it reads the simulated car and to leave codes uncleared, even without a prompt. The prompts only instruct Claude; every vehicle access still goes through the read-only tools. They tell Claude not to clear codes or request the VIN, and to label mock data and missing values.
-
 ## One-call evidence report
 
 Ask *"Make a report for my mechanic"*, or use the `workshop_handover` prompt. `read_diagnostic_report` collects stored, pending and permanent codes, the freeze frame, live sensors and readiness, with times. `format_diagnostic_report` turns that into a readable version, in English or Japanese, to print or send; you can also attach it as `obd2://report/latest.md`.
 
-What could not be read stays visible, as `null` or an error. Sensors are read one after another, so their values can come from different moments. The report holds no VIN or chassis number and no port or address, and no codes are cleared. Still, read it before you share it: an adapter's error text can contain device details. It is a record to discuss with a workshop, not a diagnosis.
+What could not be read stays visible, as `null` or an error. Sensors are read one after another, so their values can come from different moments. The report does not read the VIN or chassis number, leaves out the adapter's port and address, and clears no codes. Still, read it before you share it: an adapter's error text can contain device details. It is a record to discuss with a workshop, not a diagnosis.
 
-**Related sensors.** When one of these codes is stored, pending or permanent, the report also reads the sensors that go with it, and keeps those the car answers (many cars do not report them). `added_for_codes` and the readable version say what was added and what one reading cannot show.
+**Related sensors.** When one of these codes is stored, pending or permanent, the report also reads the sensors that go with it, and keeps those the car answers (many cars do not report them; that is no sign of a fault). `added_for_codes` and the readable version say what was added and what one reading cannot show.
 
 | Code present | Sensors added |
 |---|---|
@@ -239,18 +239,18 @@ Protocol references: [ELM327 datasheet, “Talking to the Vehicle”](https://el
 |---|---|
 | `read_supported_pids` | Asks the car which live sensors it supports ([details](#discover-available-live-sensors)). Sensors that only another control module offers, for example that of a hybrid battery, are listed with the module's address. |
 | `read_diagnostic_report` | Collects codes, permanent codes, the freeze frame, live data and readiness in one timestamped report ([details](#one-call-evidence-report)). |
-| `read_dtcs` | Stored and pending trouble codes, the warning light (MIL) and the number of codes. If several control modules answer, such as engine and transmission, the lists hold the codes of all of them, and `modules` shows whose they are. `null` means no answer, not "no codes"; an older car that stays silent because it has none gets an empty list and a `stored_dtcs_note`. If the car counts more stored codes than it sends, `stored_dtcs` is `null` and `stored_dtcs_incomplete` holds those it sent. `code_info` gives each code's system, who defines its meaning (SAE or the manufacturer) and, where known, the `area` of its range (for example `ignition system or misfire`; a group of codes, not the meaning of one). |
+| `read_dtcs` | Stored and pending trouble codes, the warning light (MIL) and the number of codes. If several control modules answer, such as engine and transmission, the lists hold the codes of all of them, and `modules` shows whose they are. `null` means no answer, not "no codes"; an older car can stay silent because it has none: only if its status says so (0 codes, light off) is the list empty, and `stored_dtcs_note` tells how this is known. If the car counts more stored codes than it sends, `stored_dtcs` is `null` and `stored_dtcs_incomplete` holds those it sent. `code_info` gives each code's system, who defines its meaning (SAE or the manufacturer) and, where known, the `area` of its range (for example `ignition system or misfire`; a group of codes, not the meaning of one). |
 | `read_permanent_dtcs` | Permanent trouble codes (Mode 0A). They stay after codes are cleared until the car confirms the repair: a clue that codes were cleared recently, for example on a used car. `null` when the car does not support them (common before about 2010), which does not mean "no codes". |
 | `read_freeze_frame` | The code that set the freeze frame, and the engine conditions at that moment. |
-| `read_live_data` | 63 live sensors, such as engine speed, temperatures, fuel trims, air flow, oxygen sensors, lambda, fuel rate, torque and hybrid battery. Other common names (`speed`, `coolant`, `水温`) and PID codes (`010C`) work, too; an unknown name gets a suggestion. Bank 2 oxygen sensors have several names, because cars number them differently: one that does not fit the car is refused, so you never get another sensor's value. Cars with a scale of their own (PID 4F and 50) and the PIDs of newer cars (66, 67 and 68) are understood. |
+| `read_live_data` | 63 live sensors, such as engine speed, temperatures, fuel trims, air flow, oxygen sensors, lambda, fuel rate, torque and hybrid battery. Other common names (`speed`, `coolant`, `水温`) and PID codes (`010C`) work, too; an unknown name gets a suggestion. Bank 2 oxygen sensors have several names, because cars number them differently: one that does not fit the car is refused, so you never get another sensor's value. Cars with a scale of their own (PID 4F and 50) and the PIDs of newer cars (66, 67 and 68) are understood; if the scale cannot be read, the value is left out. |
 | `watch_live_data` | Repeats up to 4 live sensors for 5–30 seconds while parked, to see how they change, for example the coolant temperature while warming up. Returns timestamped samples and min/max/first/last per sensor. |
 | `read_readiness` | Which of the car's emissions self-tests (readiness monitors) are complete. Clearing codes or disconnecting the battery resets them. If the car reports it, also the progress on this drive (`this_drive_cycle`), the OBD standard (`obd_standard`), the fuel (`fuel_type`), closed or open loop (`fuel_system_status`) and the fitted oxygen sensors (`oxygen_sensors`). |
 | `format_diagnostic_report` | Turns a report into readable Markdown, in English or Japanese, to save or hand to a workshop. |
 | `compare_diagnostic_reports` | Compares two reports, for example before and after a repair: the last 10 of this session, or one saved earlier. |
 | `read_battery_voltage` | The voltage at the OBD-II port as measured by the adapter (`ATRV`), with a rough guide for a 12 V battery. Works with the ignition off. Not a battery load test. |
 | `read_vin` | The VIN and what its characters say (`decoded`: region, country, common makers, possible model years, check digit), worked out offline; unknown values stay `null`. Cars sold in Japan usually have a shorter chassis number (車台番号) instead, for example `ABC12-1234567` (made up): `chassis_number` holds it, and `type_code` the part before the hyphen, usually the type code (型式) without a prefix such as `DAA-`. In Japan, the recall lookups of the makers ask for the whole number; the list of the transport ministry and [automotive-ai-skills](https://github.com/shoka-jp/automotive-ai-skills) go by the type code. Not a history or recall check. |
-| `read_monitor_tests` | The results of the car's own emissions self-tests (Mode 06): each value with its limits, and pass, fail or not run; misfire counts per cylinder if the car reports them. CAN vehicles only (most cars from 2008 on). |
-| `read_ecu_info` | The control modules that answer, with name, software version (calibration ID) and verification number (Mode 09), for example when a workshop wants to know whether an update applies. CAN vehicles only. |
+| `read_monitor_tests` | The results of the car's own emissions self-tests (Mode 06): each value with its limits, and pass, fail or not run (what a manufacturer-defined test means is not shown); misfire counts per cylinder if the car reports them. CAN vehicles only (most cars from 2008 on). |
+| `read_ecu_info` | The control modules that answer, with name, software version (calibration ID) and verification number (Mode 09), for example when a workshop wants to know whether an update applies. Does not read the VIN. CAN vehicles only. |
 | `connection_status` | The adapter's identity and the port voltage. That the adapter answers does not mean that the car does. |
 | `find_adapter` | Finds a USB or classic Bluetooth adapter; with `include_wifi` or `include_ble` also a WiFi or Bluetooth LE one. Sends only the identification command `ATZ`, only to what looks like an adapter, and nothing to the car. |
 | `reconnect` | Reconnects to an adapter that stopped answering (timeout, unplugged, Bluetooth or WiFi dropped), without a restart. Sends nothing to the car. |

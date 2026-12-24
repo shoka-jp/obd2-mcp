@@ -102,7 +102,7 @@ v0.10.0からの機能で、Claude Desktopの拡張機能では使えません�
    - Linux: `npm install --no-save @stoprocent/noble dbus-next`（2つのパッケージを1回のコマンドで入れます）。さらに、`OBD2MCP_CONNECTION` と同じ場所で環境変数 `NOBLE_BINDINGS=dbus` を設定します（ターミナルでは `NOBLE_BINDINGS=dbus obd2-mcp --check --ble` のように指定します）。ライブラリがOSのBluetoothサービス（BlueZ）を使うようになり、追加の権限は不要です。
 
    あとからクローン内で `npm install` や `npm ci` を実行すると、これらのパッケージは消えます。そのたびに同じコマンドを実行してください。obd2-mcpをnpmでグローバルに入れた場合は、`npm install --no-save` の代わりに `npm install -g` を使います。リリースパッケージを `npx` や `npm exec` で起動している場合は、何も入れずに、そのコマンドの `--package` の隣に `--package=@stoprocent/noble` を加えます（Linuxでは `--package=dbus-next` も）。
-2. Bluetooth設定ではアダプタをペアリングしないでください。アダプタを使うスマホアプリは閉じてください。BLEアダプタの多くは、同時に1台としか接続できません。
+2. Bluetooth設定ではアダプタをペアリングしないでください。アダプタを使うスマートフォンのアプリは閉じてください。BLEアダプタの多くは、同時に1台としか接続できません。
 3. Claudeに「Bluetooth LEのアダプタを探して」と頼むか（`find_adapter` の `include_ble`）、`obd2-mcp --check --ble` を実行します。数秒間スキャンし、`IOS-Vlink` や `OBDII` などアダプタらしい名前の機器にだけ接続して、識別コマンド（`ATZ`）を送ります。近くのほかの機器には接続しません。
 4. 接続値は `ble:d2e2f3010203` のような形です。macOSではもっと長いIDで、パソコンごとに異なります。近所のアダプタが同じ名前の場合があるため、機器名は指定できません。
 

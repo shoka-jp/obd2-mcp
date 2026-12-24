@@ -45,7 +45,7 @@ Follow the [client setup guide](./try-mock.md) (Claude Desktop extension, `npx` 
 
 > Read the mock vehicle's trouble codes, freeze frame, and live data. Separate observations from hypotheses and list what still needs verification. Do not clear codes.
 
-> モック車両の故障コード・フリーズフレーム・ライブデータを読み、観測した事実と仮説を分けて、不足している確認事項を整理して。コードは消去しないで。
+> 模擬車両の故障コード・フリーズフレーム・ライブデータを読み、観測した事実と仮説を分けて、不足している確認事項を整理して。コードは消去しないで。
 
 ## Help shape the next improvement / 改善に参加する
 

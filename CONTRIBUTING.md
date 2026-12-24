@@ -25,7 +25,7 @@ For packaging or installation changes, also run `npm run test:package`. This ver
 
 Use the mock vehicle for development. Clearly distinguish mock results from real-hardware results. Include adapter and OS details for hardware-specific changes; never claim compatibility you have not tested.
 
-Keep English and Japanese user-facing instructions aligned. The Spanish pages are shorter versions and do not have to follow every change; if a change makes one of them wrong, fix it or note it in the pull request. Do not include VINs, chassis numbers, credentials, or personal information in fixtures or logs.
+Keep English and Japanese user-facing instructions aligned: `npm test` compares the names, commands and links in both (`test/docs.mjs`). If you can write only one of them, say so in the pull request; the check stays red until the other one follows. The Spanish pages are shorter versions and do not have to follow every change; if a change makes one of them wrong, fix it or note it in the pull request. Do not include VINs, chassis numbers, credentials, or personal information in fixtures or logs.
 
 Preserve explicit confirmation for clearing diagnostic codes. Avoid changes that silently erase diagnostic evidence.
 
@@ -80,4 +80,4 @@ For a small documentation fix without installing Git:
 
 配布・導入に関わる変更では `npm run test:package` も実行してください。ビルド前のソースから作った配布物を、一時ディレクトリへインストールして検証します。[公開前チェックリスト](./docs/releasing.md#日本語)も参照してください。
 
-小さなドキュメント修正や、再現手順つきの不具合報告から歓迎します。開発時はモック車両を利用し、`npm ci` → 修正 → `npm test` の順で確認してください。PRには変更理由と検証結果を記載し、実車で未検証の対応を保証しないでください。利用者向けの説明は英日で揃え、ログやテストデータから個人情報を除いてください。
+小さなドキュメント修正や、再現手順つきの不具合報告から歓迎します。開発時は模擬車両を利用し、`npm ci` → 修正 → `npm test` の順で確認してください。PRには変更理由と検証結果を記載し、実車で未検証の対応を保証しないでください。利用者向けの説明は英日で揃え（`npm test` の `test/docs.mjs` が、名前・コマンド・リンクを英日で比べます。片方の言語しか書けない場合は、PRにその旨を書いてください。もう一方が揃うまで、この検証は失敗のままです）、ログやテストデータから個人情報を除いてください。
