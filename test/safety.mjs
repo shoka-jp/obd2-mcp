@@ -347,7 +347,7 @@ test('without the diesel bit, the engine is a petrol one only if the fuel or an 
       const data = JSON.parse((await client.callTool({ name: 'read_readiness', arguments: {} })).content[0].text);
       assert.equal(data.engine_type, engine, label);
       assert.equal(/^Nothing in the answers of this car shows.*diesel from before about 2007/.test(data.engine_type_note), engine === null, label);
-      assert.equal(car.sent.includes('0100'), asked, `${label}: 0100 is sent only when the fuel does not settle it`);
+      assert.equal(car.sent.filter(command => command === '0100').length, asked ? 2 : 1, `${label}: once to find the modules, and again only when the fuel does not settle it`);
       // The bit decides how the car names its monitors, whatever the engine is.
       assert.deepEqual([data.readiness_monitors.evaporative_system, data.supported_count, 'pm_filter' in data.readiness_monitors], ['incomplete', 8, false], label);
     } finally { await client.close(); await server.close(); }

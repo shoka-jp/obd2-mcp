@@ -914,6 +914,8 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
   const readReadiness = async () => {
     try {
       const { elm } = session;
+      // 0100 shows which modules the car has. Without that, 0101 of a gearbox alone, when the engine is silent once, would count as that of the car.
+      await elm.findCar();
       const answers = await elm.answers("0101", "4101");
       const { module, bytes: b } = elm.engineAnswer("0101", answers);
       requireBytes(b, 4, "0101");
