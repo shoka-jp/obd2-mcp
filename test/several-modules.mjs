@@ -721,3 +721,163 @@ test('sensors that only another module offers are listed by its name, not as mis
   assert.match(partly.blocks.at(-1).error, /Invalid support bitmap for 01A0/);
   assert.deepEqual([partly.complete, partly.other_module_sensor_names, partly.unknown_sensor_names.includes('odometer')], [true, { hybrid_battery_remaining: '7EA' }, true]);
 });
+
+// A control module that needs longer first says "request received, answer follows": 7F, the mode, 78.
+
+const wait = command => `7F${command.slice(0, 2)}78`;
+/** All answers of a module with that line in front of them, `times` times. */
+const slow = (answers, times = 1) => Object.fromEntries(Object.entries(answers).map(([command, answer]) => [command, [...Array(times).fill(wait(command)), answer].flat()]));
+
+for (const [label, engine, gearbox, can] of [
+  ['CAN with 11-bit addresses', '7E8', '7E9', true], ['CAN with 29-bit addresses', '18DAF110', '18DAF118', true], ['an older protocol', '10', '18', false],
+]) {
+  test(`${label}: a module that first asks for more time is read, whether it is the only one or not`, async t => {
+    const codes = { stored: ['P0420', 'P0171'], pending: ['P0455'], ...(can ? { permanent: ['P0420'] } : {}), can };
+    for (const times of [1, 2]) {
+      const car = carWith({ [engine]: slow({ ...says(codes), ...ENGINE, '020200': '4202000420' }, times) });
+      const call = await session(t, car);
+      const { isError, stored_dtcs, pending_dtcs, modules } = await call('read_dtcs');
+      assert.deepEqual([isError, stored_dtcs, pending_dtcs, modules], [false, ['P0420', 'P0171'], ['P0455'], undefined]);
+      // Each list, and 0101, is read once more with headers: only names show that the answer comes from the same module.
+      assert.deepEqual(requests(car), ['0101', '0101', '03', '03', '07', '07']);
+      assert.deepEqual((await call('read_permanent_dtcs')).permanent_dtcs, can ? ['P0420'] : null);
+      // Only one module answered 0101, so for other values one request is enough.
+      car.sent.length = 0;
+      assert.deepEqual((await call('read_live_data', { pids: ['rpm', 'coolant_temp'] })).live_data, { rpm: { value: 750, unit: 'rpm' }, coolant_temp: { value: 83, unit: 'degC' } });
+      assert.equal((await call('read_freeze_frame')).freeze_frame.dtc, 'P0420');
+      assert.deepEqual(requests(car).slice(0, 3), ['010C', '0105', '020200']);
+      assert.ok(!car.sent.includes('ATH1'));
+    }
+    const two = carWith({ [engine]: slow(says(codes)), [gearbox]: says({ stored: ['P0730'], ...(can ? { permanent: [] } : {}), can }) });
+    const call = await session(t, two);
+    const all = await call('read_dtcs');
+    assert.deepEqual([all.isError, all.stored_dtcs, all.modules.map(m => [m.address, m.stored_dtcs, m.pending_dtcs])],
+      [false, ['P0420', 'P0171', 'P0730'], [[engine, ['P0420', 'P0171'], ['P0455']], [gearbox, ['P0730'], []]]]);
+    if (can) assert.deepEqual(requests(two), ['0101', '0101', '03', '07']);
+  });
+}
+
+test('more time for a long answer: the VIN, also with the echo on, and with the 78 of another module between its frames', async t => {
+  for (const [first, second] of [['7E8', '7E9'], ['18DAF110', '18DAF118']]) {
+    const alone = carWith({ [first]: slow(ENGINE, 2) });
+    const send = alone.sendRaw;
+    alone.sendRaw = async command => `${command.startsWith('AT') ? '' : `${command}\r`}${await send(command)}`; // the chip has restarted
+    assert.equal((await (await session(t, alone))('read_vin')).vin, '1HGFC2F56GA000042');
+    const between = carWith({ [first]: ENGINE, [second]: { '0902': wait('0902') } });
+    const { vin, module } = await (await session(t, between))('read_vin');
+    assert.deepEqual([vin, module], ['1HGFC2F56GA000042', first]);
+    assert.deepEqual(requests(between), ['0902', '0902']);
+  }
+});
+
+test('more time for module information and monitor tests; without an answer they are not called "not supported"', async t => {
+  const info = { '0900': '490050000000', '0904': `490401${Buffer.from('37805-5AA-A110').toString('hex')}0000`.toUpperCase(), '0600': '4600C0000000', '0601': '46018010000500010009', '0602': '46028010000500010009' };
+  const read = async answers => {
+    const call = await session(t, carWith({ '7E8': answers }));
+    return [(await call('read_ecu_info')).modules[0], (await call('read_monitor_tests')).modules[0]];
+  };
+  const [known, tests] = await read(slow(info));
+  assert.deepEqual([known.calibration_ids, known.errors, tests.tests.length, tests.errors], [['37805-5AA-A110'], undefined, 2, undefined]);
+  const [late, partly] = await read({ ...info, '0904': wait('0904'), '0601': wait('0601') });
+  assert.deepEqual(late, { address: '7E8', not_supported: ['name', 'calibration_verification_numbers'], errors: { calibration_ids: '7E8 asked for more time (7F0978), but its answer did not come in time' } });
+  assert.deepEqual([partly.tests.length, partly.errors], [1, { '01': '7E8 asked for more time (7F0678), but its answer did not come in time' }]);
+});
+
+test('a module that only asks for more time: an error that says so, never "no codes" or "not supported"', async t => {
+  const silent = Object.fromEntries(['0101', '03', '07', '0A', '020200', '010C', '0902'].map(command => [command, wait(command)]));
+  const hint = /still working on its answer.*says nothing about the codes.*wait a few seconds and read again/;
+  const car = carWith({ '7E8': { ...silent, '0101': says({})['0101'] } });
+  const call = await session(t, car);
+  for (const [tool, command] of [['read_dtcs', '03'], ['read_permanent_dtcs', '0A'], ['read_freeze_frame', '020200'], ['read_vin', '0902']]) {
+    const result = await call(tool);
+    assert.deepEqual([result.isError, result.error], [true, `Unexpected response to "${command}": the car asked for more time (${wait(command)}), but its answer did not come in time`]);
+    assert.match(result.hint, hint);
+  }
+  // Watching goes on: only this value is missing.
+  const watched = await call('watch_live_data', { pids: ['rpm'], seconds: 5, interval_seconds: 5 });
+  assert.deepEqual([watched.summary.rpm.failed, watched.stopped_early], [2, undefined]);
+  assert.match(watched.hint, hint);
+  assert.deepEqual(requests(car), ['0101', '03', '0A', '020200', '0902', '010C', '010C'], 'no request is repeated');
+  // An adapter that ends every answer after its first line shows the same.
+  const cut = carWith({ '7E8': slow(says({ permanent: ['P0420'] })) });
+  const send = cut.sendRaw;
+  cut.sendRaw = async command => (command.startsWith('AT') ? send(command) : (await send(command)).split('\r')[0]);
+  assert.match((await (await session(t, cut))('read_permanent_dtcs')).error, /asked for more time/);
+  // With two modules, the other one stays readable.
+  const two = await session(t, carWith({ '7E8': { ...says({ stored: ['P0420'] }), '03': wait('03') }, '7E9': says({ stored: ['P0730'] }) }));
+  const { error, modules } = await two('read_dtcs');
+  assert.match(error, /^Not every control module could be read \(7E8 stored_dtcs: 7E8 asked for more time \(7F0378\), but its answer did not come in time\)$/);
+  assert.deepEqual(modules.map(m => m.stored_dtcs), [null, ['P0730']]);
+});
+
+test('a module that is still busy on the second read is not overlooked: its codes, or an error', async t => {
+  for (const [first, second, can] of [['7E8', '7E9', true], ['10', '18', false]]) for (const [tool, command] of [['read_dtcs', '0101'], ...(can ? [['read_permanent_dtcs', '0A']] : [])]) {
+    const engine = says({ stored: ['P0420'], permanent: ['P0420'], can });
+    const car = later => carWith({ [first]: { ...engine, [command]: read => (read === 1 ? wait(command) : later) }, [second]: says({ permanent: [], can }) });
+    const busy = await (await session(t, car(null)))(tool);
+    assert.match(busy.error, new RegExp(`^Ambiguous response to "${command}": a second read with headers did not match \\(.*${wait(command)}`));
+    const ready = await (await session(t, car(engine[command])))(tool);
+    assert.deepEqual([ready.isError, ready.stored_dtcs ?? ready.permanent_dtcs], [false, ['P0420']]);
+  }
+  // The value of the engine is enough, whoever else asked for more time.
+  const car = carWith({ '7E8': ENGINE, '7E9': { '0105': read => (read === 1 ? wait('0105') : null) } });
+  assert.deepEqual((await (await session(t, car))('read_live_data', { pids: ['coolant_temp'] })).live_data.coolant_temp, { value: 83, unit: 'degC' });
+});
+
+test('clearing codes: 44 behind a 78 of the same module confirms it, 78 alone does not, and 04 is sent once', async t => {
+  const old = process.env.OBD2MCP_ENABLE_CLEAR;
+  process.env.OBD2MCP_ENABLE_CLEAR = '1';
+  try {
+    const codes = says({ stored: ['P0420'] });
+    for (const [label, engine, gearbox, cleared] of [
+      ['one module', ['7F0478', '44'], undefined, true],
+      ['one module, 78 twice', ['7F0478', '7F0478', '44'], undefined, true],
+      ['one module, nothing after 78', ['7F0478'], undefined, false],
+      ['one module, 78 after 44', ['44', '7F0478'], undefined, false],
+      ['one module, a refusal after 78', ['7F0478', '7F0422'], undefined, false],
+      ['two modules', ['7F0478', '44'], ['44'], true],
+      ['two modules, both 78', ['7F0478', '44'], ['7F0478', '44'], true],
+      ['two modules, the engine only 78', ['7F0478'], ['44'], false],
+      ['two modules, the gearbox only 78', ['44'], ['7F0478'], false],
+    ]) for (const slowBefore of [false, true]) {
+      const before = slowBefore ? slow(codes) : codes;
+      const car = carWith({ '7E8': { ...before, '04': engine }, ...(gearbox ? { '7E9': { ...before, '04': gearbox } } : {}) });
+      const result = await (await session(t, car, true))('clear_dtcs', { confirm: true });
+      assert.deepEqual([result.isError, result.cleared, result.modules], [!cleared, cleared || undefined, cleared && gearbox ? ['7E8', '7E9'] : undefined], `${label}: ${result.error}`);
+      if (!cleared) assert.match(result.hint, /^It is not certain whether the codes were cleared\. Read the codes again/, label);
+      assert.equal(requests(car).filter(command => command === '04').length, 1, label);
+    }
+    // The engine asked for more time for 0101 and is still busy: nobody knows its name, so one 44 is not enough.
+    const car = carWith({ '7E8': { '0101': read => (read === 1 ? wait('0101') : null) }, '7E9': { ...codes, '04': '44' } });
+    const result = await (await session(t, car, true))('clear_dtcs', { confirm: true });
+    assert.match(result.error, /^Unexpected response to "04": one control module was still busy before/);
+    assert.match(result.hint, /^It is not certain whether the codes were cleared/);
+    assert.deepEqual(requests(car), ['0101', '0101', '04']);
+  } finally {
+    if (old === undefined) delete process.env.OBD2MCP_ENABLE_CLEAR;
+    else process.env.OBD2MCP_ENABLE_CLEAR = old;
+  }
+});
+
+test('more time, then "not supported" is a refusal, and a line of codes that looks like 78 stays what it is', async t => {
+  const refusing = await session(t, carWith({ '7E8': { ...says({}), '0A': [wait('0A'), '7F0A11'] } }));
+  assert.match((await refusing('read_permanent_dtcs')).note, /reported Mode 0A \(permanent codes\) as unsupported/);
+  // 43 04 20 7F 03 78 00: the three codes P0420, C3F03 and C3800.
+  const codes = await session(t, carWith({ 10: { '0101': '410183076504', '03': '4304207F037800', '07': '47000000000000' } }));
+  assert.deepEqual((await codes('read_dtcs')).stored_dtcs, ['P0420', 'C3F03', 'C3800']);
+});
+
+test('an adapter without headers: an answer behind 78 counts if only one module has answered 0101', async t => {
+  for (const adapter of ['ignores ATH1', 'rejects ATH1']) {
+    const car = answers => {
+      const made = carWith({ '7E8': answers }, { ignoresHeaders: true });
+      const send = made.sendRaw;
+      if (adapter === 'rejects ATH1') made.sendRaw = async command => (command === 'ATH1' ? '?\r' : send(command));
+      return made;
+    };
+    const codes = says({ stored: ['P0420'], permanent: ['P0420'] });
+    const known = await (await session(t, car({ ...codes, '03': [wait('03'), codes['03']] })))('read_dtcs');
+    assert.deepEqual([known.isError, known.stored_dtcs], [false, ['P0420']], adapter);
+    assert.match((await (await session(t, car(slow(codes))))('read_permanent_dtcs')).error, /^Ambiguous/, adapter);
+  }
+});

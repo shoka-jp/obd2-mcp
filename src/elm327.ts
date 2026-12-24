@@ -449,7 +449,7 @@ export class Elm327 {
     // The request to clear codes is never sent twice.
     if (!(sizes.length > 1 || doubtful) || this.nameless || cmd === "04") return asOne();
     const older = first.some(l => isOlderCodeLine(l, prefix));
-    const { second, answers, agree, refused } = await this.headersOn(async () => {
+    const read = await this.headersOn(async () => {
       const second = await this.repeat(cmd);
       const named = splitByModule(second, cmd, prefix, this.padded);
       const refused = named?.length === 0;
@@ -476,9 +476,11 @@ export class Elm327 {
       const engine = cmd !== "0101" && !CODE_REQUESTS.includes(cmd) && good.some(a => a.module === engineOf(answers.map(a => a.module!)));
       return { second, answers, refused, agree: whole && again && (alone || engine || waits.length + more >= asked) };
     }).catch(err => {
-      if (/^Adapter rejected ATH1/.test(err.message)) asOne(); // throws: there are several answers without names
+      if (/^Adapter rejected ATH1/.test(err.message)) return null;
       throw err;
     });
+    if (!read) return asOne(); // throws if there are several answers without names
+    const { second, answers, agree, refused } = read;
     if (agree && this.several) return answers;
     if (agree && refused) throw new NotSupportedError(cmd, second.join(" | "));
     // One module: a long list on the older protocols, or it sent the same answer twice, which is an error of its own.
