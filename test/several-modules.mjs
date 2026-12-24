@@ -944,6 +944,11 @@ test('clearing codes: 44 behind a 78 of the same module confirms it, 78 alone do
       assert.match(hint, /^It is not certain whether the codes were cleared/);
       assert.equal(requests(both).filter(command => command === '04').length, 1);
     }
+    // 78 behind the late answer to an earlier 0101: that module is still busy, and has not confirmed either.
+    const behind = await session(t, carWith({ '7E8': { ...codes, ...ENGINE, '04': '44' }, '7E9': { ...GEARBOX, '0101': [codes['0101'], wait('0101')] } }), true);
+    await behind('read_live_data', { pids: ['coolant_temp'] });
+    assert.match((await behind('read_dtcs')).error, /7E9 mil_on: 7E9 asked for more time \(7F0178\)/);
+    assert.equal((await behind('clear_dtcs', { confirm: true })).error, 'Not every control module confirmed "04": no answer from 7E9; confirmed by 7E8');
     // With a name, it is missing by name.
     const named = await (await session(t, carWith({ '7E8': { '0101': wait('0101') }, '7E9': { ...codes, '04': '44' } }), true))('clear_dtcs', { confirm: true });
     assert.equal(named.error, 'Not every control module confirmed "04": no answer from 7E8; confirmed by 7E9');

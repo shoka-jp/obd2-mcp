@@ -75,7 +75,8 @@ export function isPending(raw: string, cmd: string): boolean {
 
 /**
  * Leaves out every 78 that stands in front of an answer of the same module; without headers all lines count as those of
- * one module. `waits` names the sender of each 78, `pending` the modules that said nothing else ("" without headers).
+ * one module. `waits` names the sender of each 78, `pending` the modules whose last word it is ("" without headers): what
+ * stands in front of it is a late answer to an earlier request.
  */
 export function splitPending(raw: string[], cmd: string): { lines: string[]; waits: string[]; pending: string[] } {
   const waits = raw.filter(line => isPending(line, cmd));
@@ -88,7 +89,7 @@ export function splitPending(raw: string[], cmd: string): { lines: string[]; wai
   for (const [module, own] of said) {
     const answer = own.findIndex(i => !isPending(raw[i], cmd));
     for (const i of own.slice(0, answer)) done.add(i); // without an answer (-1), the last one stays
-    if (answer < 0) pending.push(module);
+    if (isPending(raw[own.at(-1)!], cmd)) pending.push(module);
   }
   return { lines: raw.filter((_, i) => !done.has(i)), waits: waits.map(sender), pending };
 }
