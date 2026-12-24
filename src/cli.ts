@@ -59,6 +59,7 @@ Environment:
   OBD2MCP_BAUD           Serial baud rate (default 38400)
   OBD2MCP_UNITS          metric (default) or imperial
   OBD2MCP_REPORT_DIR     Folder to keep real-vehicle reports for comparison (optional)
+  OBD2MCP_ENABLE_CLEAR   1 allows clearing codes on a real vehicle; the app still asks you every time
 
 Results are observations, not a diagnosis. Clearing codes on a real vehicle is disabled by default.
 Documentation: https://github.com/shoka-jp/obd2-mcp#readme`;

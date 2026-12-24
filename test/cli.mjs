@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import net from "node:net";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
@@ -47,6 +47,13 @@ test("an explicit mock connection overrides an invalid environment value", () =>
   const result = run(["--connection", "mock"], "invalid");
   assert.equal(result.status, 0);
   assert.match(result.stderr, /obd2-mcp ready/);
+});
+
+test("--help names every setting that the program reads", () => {
+  const { stdout } = run(["--help"]);
+  const folder = new URL("../dist/", import.meta.url);
+  const read = readdirSync(folder).filter(name => name.endsWith(".js")).flatMap(name => readFileSync(new URL(name, folder), "utf8").match(/OBD2MCP_[A-Z_]+/g) ?? []);
+  assert.deepEqual([...new Set(read)].filter(name => !stdout.includes(`  ${name} `)), []);
 });
 
 test("--help prints usage without starting the server", () => {

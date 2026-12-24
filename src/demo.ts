@@ -68,7 +68,7 @@ export async function runDemo(summary = false, lang: "en" | "ja" = "en", scenari
         if (clearedSigns) console.log("記録済みのコードはないのに、消去しても残るコードがあります。最近コードが消去され、修理がまだ確認されていない可能性があります。証拠ではなく、理由を確認するための材料です（docs/used-car-check.md）。");
         console.log("これは模擬データであり、診断結果ではありません。コードだけで故障部品は特定できません。");
         console.log("実車ではコードとフリーズフレームを消去せず保存し、車両メーカーの手順を確認するか整備士に相談してください。");
-        console.log("完全なJSONは、ビルド後に node dist/index.js --demo で確認できます。");
+        console.log("完全なJSONは、--summary を付けずに同じコマンドを実行すると表示されます。");
       } else {
         console.log("SIMULATED DEMO — no vehicle connected; no codes cleared");
         console.log(`Scenario: ${scenario}`);
