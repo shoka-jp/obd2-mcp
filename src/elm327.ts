@@ -107,8 +107,10 @@ export class Elm327 {
   private fillsLines = false;
   /** This car or adapter prints lines of other sizes, for example CAN frames without filler, so they are no sign of lost data. */
   private ownSizes = false;
-  /** At the last 0101, which is read right before codes are cleared, a module asked for more time and did not show up with its name. */
-  private busy = false;
+  /** Who has said anything to 0101 when it was last read with headers, also if it could not be used. */
+  private there: string[] = [];
+  /** How many have answered the last 0101, which is read right before codes are cleared, if not all of them have got a name. */
+  private unnamed = 0;
   /** Serializes requests, so a headers-on section (withHeaders) never interleaves with another request. */
   private queue: Promise<unknown> = Promise.resolve();
 
@@ -157,8 +159,10 @@ export class Elm327 {
         this.unanswered.ms = 0;
         this.pause = null;
         this.failedStart = null;
-        this.several = this.nameless = this.fillsLines = this.ownSizes = this.busy = false;
+        this.several = this.nameless = this.fillsLines = this.ownSizes = false;
         this.seen.clear();
+        this.there = [];
+        this.unnamed = 0;
         this.refusals.clear();
         this.engineMonitors = undefined;
         this.padded.clear();
@@ -386,16 +390,16 @@ export class Elm327 {
     return this.exclusive(async () => {
       await this.ensureInit();
       const answers = await (this.several ? this.askModules(cmd, prefix) : cmd === "04" ? this.clear(cmd, prefix) : this.askCar(cmd, prefix));
-      if (cmd === "0101") this.busy = false; // whoever asked for more time has shown up
-      if (cmd === "04" && this.busy) throw new Error('Unexpected response to "04": one control module was still busy before, and it is not known whether it has confirmed');
+      if (cmd === "0101") this.unnamed = 0;
+      if (cmd === "04" && answers.length < this.unnamed && answers.every(a => !a.error)) throw new Error('Unexpected response to "04": the answer to "0101" before it was not clear, so it is not known whether every control module has confirmed');
       // Codes are read from every module, but any other value has to be that of the engine (see engineByMonitors). When this
       // brings nothing, it is not asked for again with every value.
       if (answers[0]?.module?.length === 2 && /^0[129]/.test(cmd) && !this.engineMonitors && !engineOf([...this.seen.keys()])) {
         this.engineMonitors = new Map();
         await this.askModules("0101", "4101").catch(() => undefined);
       }
-      // The only module answers for the car, so its name is left out.
-      return answers.length === 1 && this.seen.size === 1 ? [{ ...answers[0], module: null }] : answers;
+      // The only module answers for the car, so its name is left out. Who has confirmed 04 is always told.
+      return answers.length === 1 && this.seen.size === 1 && cmd !== "04" ? [{ ...answers[0], module: null }] : answers;
     });
   }
 
@@ -414,6 +418,12 @@ export class Elm327 {
   /** The same, but with headers also when only one module answers: its address shows whether the car uses CAN. */
   async withAddresses(cmd: string, prefix: string): Promise<ModuleAnswer[]> {
     return this.withHeaders(async send => splitByModule(await send(cmd), cmd, prefix, this.padded) ?? []);
+  }
+
+  /** Who has to confirm that codes were cleared: everyone who was heard, once several control modules have a name; empty before. */
+  get everyModule(): string[] {
+    const all = new Set([...this.seen.keys(), ...this.there]);
+    return all.size > 1 ? [...all].sort() : [];
   }
 
   /** Whether this module has said that it does not support the request. */
@@ -444,6 +454,7 @@ export class Elm327 {
       answers = splitByModule(lines, cmd, prefix, this.padded);
     }
     if (!answers) throw new Error(`Ambiguous response to "${cmd}": the adapter does not name the control modules (${lines.join(" | ")})`);
+    if (cmd === "0101") this.there = answers.map(a => a.module!);
     if (answers.length === 0) throw new NotSupportedError(cmd, lines.join(" | "));
     this.note(cmd, answers, lines);
     // On the older protocols nothing shows that a line of a list is missing, and one line can be all that is left of two.
@@ -490,15 +501,14 @@ export class Elm327 {
       if (/^Adapter rejected ATH1/.test(err.message)) return this.lines(cmd); // nothing has been sent to the car yet
       throw err;
     });
-    const answers = splitByModule(lines, cmd, prefix, this.padded) ?? [{ module: null, bytes: this.payload(cmd, prefix, lines) }];
-    return answers.length > 1 ? answers : [{ ...answers[0], module: null }];
+    return splitByModule(lines, cmd, prefix, this.padded) ?? [{ module: null, bytes: this.payload(cmd, prefix, lines) }];
   }
 
   private async askCar(cmd: string, prefix: string): Promise<ModuleAnswer[]> {
     const raw = await this.wholeLines(cmd);
     const first = raw.filter(l => !isPending(l, cmd));
     const asked = raw.length - first.length;
-    if (asked && cmd === "0101") this.busy = true; // until this has an answer
+    if (cmd === "0101" && (asked || raw.length > 1)) this.unnamed = Math.max(raw.length, 2); // until this has succeeded
     const asOne = () => [{ module: null, bytes: this.payload(cmd, prefix, raw) }];
     const sizes = answerSizes(first, cmd, prefix);
     // An answer behind 7F xx 78 can be the one of another module, also when only one has answered 0101: one that is busy can
@@ -510,6 +520,10 @@ export class Elm327 {
       const named = splitByModule(second, cmd, prefix, this.padded);
       const refused = named?.length === 0;
       const answers = named ?? [];
+      if (cmd === "0101") {
+        this.there = answers.map(a => a.module!);
+        if (named && second.length >= raw.length) this.unnamed = 0;
+      }
       const good = answers.filter(a => !a.error);
       // Both reads must agree. Lines of trouble codes on the older protocols are not counted or numbered, so they must
       // be the same ones, now with three header bytes and a checksum byte. Other answers must have the same sizes.

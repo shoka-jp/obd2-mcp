@@ -1497,11 +1497,12 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
         // If this read fails, 04 is sent all the same.
         await elm.answers("0101", "4101").catch(() => undefined);
         const answers = await elm.answers("04", "44");
-        // Every module that reports codes has to confirm: a refusal or silence of one is not hidden by the others.
+        // Every module has to confirm: a refusal or silence of one is not hidden by the others. One is there also when its
+        // answer to 0101 cannot be used, or when it has only answered something else before.
         const confirmed = answers.flatMap(a => (a.module === null || a.error ? [] : a.module));
-        const open = [...answers.filter(a => a.error).map(a => a.error), ...elm.modules.filter(m => !answers.some(a => a.module === m)).map(m => `no answer from ${m}`)];
+        const open = [...answers.filter(a => a.error).map(a => a.error), ...elm.everyModule.filter(m => !answers.some(a => a.module === m)).map(m => `no answer from ${m}`)];
         if (open.length > 0) throw new Error(`Not every control module confirmed "04": ${open.join("; ")}${confirmed.length ? `; confirmed by ${confirmed.join(", ")}` : ""}`);
-        return wrap({ cleared: true, ...(confirmed.length ? { modules: confirmed } : {}), note: "DTCs cleared, MIL reset. Readiness monitors will read incomplete until drive cycles complete." });
+        return wrap({ cleared: true, ...(confirmed.length > 1 ? { modules: confirmed } : {}), note: "DTCs cleared, MIL reset. Readiness monitors will read incomplete until drive cycles complete." });
       } catch (err) {
         const error = String(err instanceof Error ? err.message : err);
         const hint = clearingHint(error);
