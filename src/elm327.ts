@@ -608,6 +608,7 @@ const isFailure = (line: string) => FATAL_PATTERNS.some(p => line.includes(p));
  * Whether a line has the size of a whole one. With headers: eight bytes behind a CAN address; on the older protocols three
  * header bytes in front of the answer. Without headers: six bytes after "0:" and seven after the other frame numbers. A list
  * of trouble codes in one line has at most seven bytes, and always seven when the car fills up its lines (`filled`).
+ * Otherwise an even number of bytes is a CAN list, whose second byte is the number of codes that follow.
  */
 function hasWholeSize(line: string, cmd: string, headers: boolean, filled: boolean): boolean {
   const plain = compact(line);
@@ -616,7 +617,10 @@ function hasWholeSize(line: string, cmd: string, headers: boolean, filled: boole
   // Only cars with CAN are asked for module information (09) and monitor tests (06) with headers.
   if (headers) return address ? plain.length === address.length + 16 : !/^0[69]/.test(cmd) && (plain.startsWith(answer, 6) || plain.startsWith("7F", 6));
   if (/^[0-9A-F]:/.test(plain)) return plain.length === 16 || (plain.startsWith("0") && plain.length === 14);
-  if (CODE_REQUESTS.includes(cmd) && plain.startsWith(answer)) return plain.length === 14 || (!filled && plain.length < 14 && plain.length % 2 === 0);
+  if (CODE_REQUESTS.includes(cmd) && plain.startsWith(answer)) {
+    const even = plain.length % 4 === 0;
+    return plain.length === 14 || (!filled && (even ? plain.length === 4 + 4 * parseInt(plain.slice(2, 4), 16) : plain.length < 14 && plain.length % 2 === 0));
+  }
   return true;
 }
 

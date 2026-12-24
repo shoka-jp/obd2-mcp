@@ -132,7 +132,8 @@ test('an adapter that does not tell the protocol: a list that is only clear with
     for (const quirk of [{ unknown: ['ATDPN'] }, { text: out => out.replace(/^(ATDPN\r)?A6/, 'A0') }]) {
       assert.deepEqual(await read(new OnOlderCar(quirk)), { codes: [['P0171'], ['P0133', 'P0300']], error: undefined, sent: ['0101', '03', 'ATDPN', 'ATH1', '03', 'ATH0', '07', 'ATDPN', 'ATH1', '07', 'ATH0'] });
       Object.assign(CAR, empty);
-      assert.deepEqual(await read(new Adapter(quirk)), { codes: [['P0420'], []], error: undefined, sent: ['0101', '03', 'ATDPN', 'ATH1', '03', 'ATH0', '07'] });
+      // The list is longer than its count says, so it is read twice.
+      assert.deepEqual(await read(new Adapter(quirk)), { codes: [['P0420'], []], error: undefined, sent: ['0101', '03', '03', 'ATDPN', 'ATH1', '03', 'ATH0', '07'] });
       // Two codes need no such help, so nothing more is sent than before.
       CAR['03'] = '430204200171';
       CAR['0101'] = '41018207E504';

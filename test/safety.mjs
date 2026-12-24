@@ -714,6 +714,25 @@ test('a line of codes of an older car that cannot be whole is read once more', a
   assert.deepEqual(requests(car), ['03', '07']);
 });
 
+test('a list that is longer or shorter than its count says is read once more', async () => {
+  const read = async (...answers) => {
+    const car = inTurn('03', ...answers.map(answer => `${answer}\r`));
+    const bytes = await new Elm327(car).obd('03', '43');
+    return [bytes.map(byte => byte.toString(16).padStart(2, '0')).join(' '), requests(car).length];
+  };
+  for (const list of ['00', '01 04 20', '02 04 20 01 71', '01 71 00 00 00 00', '01 04 20 00 00 00']) assert.deepEqual(await read(`43 ${list}`), [list, 1], 'a whole list is asked for once');
+  // The very first list, without one of its bytes: P0171 on an older car, and P0420 on a car with CAN that fills up its list.
+  for (const list of ['01 71 00 00 00 00', '01 04 20 00 00 00']) {
+    const bytes = list.split(' ');
+    for (const at of bytes.keys()) assert.deepEqual(await read(`43 ${bytes.filter((_, i) => i !== at).join(' ')}`, `43 ${list}`), [list, 2], `${list} without byte ${at + 1}`);
+  }
+  for (const damaged of ['43 01', '43 04', '43 20']) assert.deepEqual(await read(damaged, '43 01 04 20'), ['01 04 20', 2], damaged);
+  // The same answer twice: this car leaves places empty behind its codes, and later lists are not read twice for that.
+  const car = adapter({ '03': '43 01 04 20 00 00\r', '07': '47 01 01 71 00 00\r' });
+  const elm = new Elm327(car);
+  assert.deepEqual([parseDtcPayload(await elm.obd('03', '43'), true), parseDtcPayload(await elm.obd('07', '47'), true), requests(car)], [['P0420'], ['P0171'], ['03', '03', '07']]);
+});
+
 test('codes of two control modules that lost the line end between them are not replaced by the answer of one module', async () => {
   // 7E9 has P038D and U0191. It does not answer the second time, and 7E8 alone says that there are no codes.
   for (const first of ['4A 00 4A 02 03 8D C1 91', '4A 0 4A 02 03 8D C1 91', '4A 02 03 8D C1 9 4A 00']) {
@@ -970,7 +989,8 @@ test('a code list that can be whole or have lost a byte: the protocol decides, a
   ]) {
     const { car, errors, lists } = await read(protocol, list, codes.length);
     assert.deepEqual([errors, lists], [[undefined, undefined], [codes, codes, codes]], `${protocol}: ${list}`);
-    assert.deepEqual(requests(car), ['0101', '03', '07', '0A'], 'nothing is sent to the car for this');
+    // The first list is longer than its count says, so it is read twice. For the protocol nothing is sent to the car.
+    assert.deepEqual(requests(car), ['0101', '03', ...(list === '01 03 00 00 00' ? ['03'] : []), '07', '0A'], `${protocol}: ${list}`);
     assert.equal(car.sent.filter(command => command === 'ATDPN').length, [2, 4, 5].includes(list.split(' ').length) ? 3 : 0, list);
   }
   // The same bytes on the other kind of car, or when the adapter does not know: a part can be missing.
