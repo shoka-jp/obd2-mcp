@@ -823,14 +823,15 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
           const { value, unit } = await sensors.read(PID_BY_NAME.get(name)!, "02");
           conditions[name] = { value, unit };
         } catch (err) {
-          if (err instanceof NotShownError) conditions[name] = { error: err.message };
-          else if (!(err instanceof NoDataError)) throw err;
+          // What the car did not store is left out. A value that could not be read costs only itself and stays visible.
+          if (!(err instanceof NoDataError)) conditions[name] = { error: String(err instanceof Error ? err.message : err) };
         }
       }
       const codes = [dtc, ...others.flatMap(f => f.dtc ?? [])];
       remember(codes);
       const info = codeInfo(codes);
-      return wrap({ freeze_frame: { dtc, conditions }, ...from, ...more(), ...(info ? { code_info: info } : {}) });
+      const [hint] = Object.values(conditions).flatMap(v => ("error" in v ? errorHint(v.error, elm.describe()) ?? [] : []));
+      return wrap({ freeze_frame: { dtc, conditions }, ...(hint ? { hint } : {}), ...from, ...more(), ...(info ? { code_info: info } : {}) });
     } catch (err) {
       if (err instanceof NoDataError) return wrap({ freeze_frame: null, ...more(), note: "Freeze frame unavailable: the vehicle returned no data; this does not confirm that no frame is stored." });
       return fail(err, more());
@@ -841,7 +842,7 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
     "read_freeze_frame",
     {
       title: "Read freeze frame",
-      description: "Read the freeze frame (frame 0): the DTC that froze it plus engine conditions captured at the moment the fault set. Keep these values separate from live readings. Read this BEFORE clearing codes — clearing erases it.",
+      description: "Read the freeze frame (frame 0): the DTC that froze it plus engine conditions captured at the moment the fault set. A condition with an error could not be read: say so, and read again. One that is missing was not stored by the car. Keep these values separate from live readings. Read this BEFORE clearing codes — clearing erases it.",
       inputSchema: {},
       annotations: READ_ONLY,
     },

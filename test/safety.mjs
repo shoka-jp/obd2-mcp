@@ -10,6 +10,7 @@ import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { ElicitRequestSchema } from '@modelcontextprotocol/sdk/types.js';
 import { parseDtcPayload } from '../dist/dtc.js';
 import { MockTransport } from '../dist/mock.js';
+import { renderReport } from '../dist/report-text.js';
 
 function adapter(responses = {}) {
   let opens = 0;
@@ -266,13 +267,26 @@ test('no PID data does not assert that the vehicle lacks support', async () => {
   } finally { await client.close(); await server.close(); }
 });
 
-test('freeze frame propagates communication errors', async () => {
-  const { client, server } = await clientFor({ '020200': '42 02 00 04 20', '020400': 'CAN ERROR' });
-  try {
-    const result = await client.callTool({ name: 'read_freeze_frame', arguments: {} });
-    assert.equal(result.isError, true);
-    assert.match(result.content[0].text, /CAN ERROR/);
-  } finally { await client.close(); await server.close(); }
+test('a value of the freeze frame that cannot be read costs only itself, and stays visible', async t => {
+  const { client, server } = await clientFor({
+    '0101': '41 01 81 07 65 04', '03': '43 01 04 20', '07': '47 00', '0A': '4A 00', '020200': '42 02 00 04 20', '020400': 'NO DATA', '020500': '42 05 00 7B',
+    '020600': '42 06 00 80 7F 00', '020700': 'CAN ERROR', '020B00': '42 0B 00', '020C00': '42 0C 00 1A F8', '020D00': '42 0D 00 32\r42 0D 00 33',
+  });
+  t.after(async () => { await client.close(); await server.close(); });
+  const report = JSON.parse((await client.callTool({ name: 'read_diagnostic_report', arguments: { pids: ['rpm'] } })).content[0].text);
+  const { is_error, data } = report.sections.read_freeze_frame;
+  assert.equal(is_error, false);
+  const { dtc, conditions } = data.freeze_frame;
+  assert.deepEqual([dtc, conditions.coolant_temp, conditions.rpm], ['P0420', { value: 83, unit: 'degC' }, { value: 1726, unit: 'rpm' }]);
+  assert.deepEqual(Object.entries(conditions).filter(([, v]) => 'error' in v), [
+    ['stft_b1', { error: 'Ambiguous response to "020600": expected 1 bytes, got 3' }],
+    ['ltft_b1', { error: 'Adapter error for "020700": CAN ERROR' }],
+    ['intake_map', { error: 'Incomplete response to "020B00": expected 1 bytes, got 0' }],
+    ['vehicle_speed', { error: 'Ambiguous or invalid response to "020D00": 42 0D 00 32 | 42 0D 00 33' }],
+  ]);
+  assert.equal('engine_load' in conditions, false, 'the car did not store it');
+  assert.match(data.hint, /could not exchange clean data/);
+  for (const [lang, line] of [['en', '| Vehicle speed | Not read |'], ['ja', '| 車速 | 読み取れず |']]) assert.ok(renderReport(report, lang).includes(line), lang);
 });
 
 test('diesel readiness uses the diesel monitor meanings, never the petrol labels', async () => {
