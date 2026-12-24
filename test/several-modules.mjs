@@ -7,6 +7,7 @@ import { runCheck } from '../dist/check.js';
 import { compareReports } from '../dist/compare.js';
 import { Elm327 } from '../dist/elm327.js';
 import { errorHint } from '../dist/hints.js';
+import { renderReport } from '../dist/report-text.js';
 import { buildServer } from '../dist/server.js';
 
 // Cars on which several control modules answer the same request, for example the engine and an automatic transmission.
@@ -336,6 +337,7 @@ test('older cars whose addresses do not say which module is the engine: the only
     assert.deepEqual([freeze_frame.dtc, freeze_frame.conditions.rpm.value, module, other_modules.map(m => m.dtc)], ['P0420', 1726, first, ['P0730']]);
     const codes = await call('read_dtcs');
     assert.deepEqual([codes.modules.length, codes.engine_module.address], [2, first]);
+    for (const tool of ['connection_status', 'read_battery_voltage']) assert.ok(!('engine_module' in await call(tool)), `${tool} says nothing about modules`);
     // What was learned about one car is not used for the next.
     [car.modules[first], car.modules[second]] = [gearbox, engine];
     await call('reconnect');
@@ -352,9 +354,11 @@ test('older cars whose addresses do not say which module is the engine: the only
   const call = await session(t, car);
   await call('read_permanent_dtcs');
   assert.ok(!car.sent.includes('0101'));
-  await call('read_diagnostic_report', { pids: ['coolant_temp'] });
-  assert.match(await call('format_diagnostic_report'), /\n  - 6E: light off; .*\n  - 7A: light off; .*\n  - 7A is the engine: no other module lists monitors of an engine\.\n\n[^]*- Read from 7A\. The monitors of 6E are not shown here\./);
-  assert.match(await call('format_diagnostic_report', { language: 'ja' }), /\n  - 7Aはエンジンです（エンジンのモニターがあるのは、このユニットだけです）。\n/);
+  const report = await call('read_diagnostic_report', { pids: ['coolant_temp'] });
+  assert.deepEqual([report.engine_module.address, JSON.stringify(report).match(/engine_module/g).length], ['7A', 1], 'once for the whole report');
+  assert.match(await call('format_diagnostic_report'), /\n  - 6E: light off; .*\n  - 7A: light off; .*\n  - 7A is taken as the engine: no other module lists monitors of an engine\.\n\n[^]*- Read from 7A\. The monitors of 6E are not shown here\./);
+  assert.match(await call('format_diagnostic_report', { language: 'ja' }), /\n  - 7Aをエンジンとみなしています（エンジンのモニターがあるのは、このユニットだけです）。\n/);
+  assert.doesNotMatch(renderReport({ ...report, sections: {} }), /7A/, 'not without the list to which it belongs');
 });
 
 test('after a pause it is asked again which module is the engine: an adapter with USB power can be in another car', async t => {

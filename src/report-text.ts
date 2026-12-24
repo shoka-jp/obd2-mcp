@@ -164,7 +164,7 @@ const T = {
     notAll: "unknown, because not every control module answered",
     modules: "What each control module said",
     role: { engine: "usually the engine", transmission: "usually the transmission" },
-    engineByMonitors: (module: string) => `  - ${module} is the engine: no other module lists monitors of an engine.`,
+    engineByMonitors: (module: string) => `  - ${module} is taken as the engine: no other module lists monitors of an engine.`,
     moduleNames: { mil_on: "light", stored_dtcs: "stored", pending_dtcs: "pending", permanent_dtcs: "permanent" },
     moduleSilent: "no answer",
     definedBy: { sae: "SAE", manufacturer: "manufacturer-defined", varies: "definition varies" } as Record<string, string>,
@@ -224,7 +224,7 @@ const T = {
     notAll: "不明（応答しなかった制御ユニットがあります）",
     modules: "制御ユニットごとの応答",
     role: { engine: "通常はエンジン", transmission: "通常は変速機" },
-    engineByMonitors: (module: string) => `  - ${module}はエンジンです（エンジンのモニターがあるのは、このユニットだけです）。`,
+    engineByMonitors: (module: string) => `  - ${module}をエンジンとみなしています（エンジンのモニターがあるのは、このユニットだけです）。`,
     moduleNames: { mil_on: "警告灯", stored_dtcs: "記録", pending_dtcs: "保留中", permanent_dtcs: "消去しても残る" },
     moduleSilent: "応答なし",
     definedBy: { sae: "SAE定義", manufacturer: "メーカー定義", varies: "定義は車種による" } as Record<string, string>,
@@ -335,8 +335,8 @@ export function renderReport(report: Record<string, unknown>, lang: ReportLangua
   }
   const modules = moduleLines(report, lang);
   if (modules.length > 0) lines.push(`- ${t.modules}${sep.trimEnd()}`, ...modules);
-  const engine = [dtcs, readiness].flatMap(s => (s.ok && isObject(s.data.engine_module) ? [s.data.engine_module.address] : []))[0];
-  if (typeof engine === "string" && ADDRESS.test(engine)) lines.push(t.engineByMonitors(engine));
+  const engine = isObject(report.engine_module) ? report.engine_module.address : undefined;
+  if (modules.length > 0 && typeof engine === "string" && ADDRESS.test(engine)) lines.push(t.engineByMonitors(engine));
   lines.push("");
 
   // Freeze frame
