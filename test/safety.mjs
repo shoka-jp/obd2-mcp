@@ -1066,8 +1066,10 @@ test('a code list that can be whole or have lost a byte: the protocol decides, a
   ]) {
     const { car, errors, lists } = await read(protocol, list, codes.length);
     assert.deepEqual([errors, lists], [[undefined, undefined], [codes, codes, codes]], `${protocol}: ${list}`);
-    // The first list is longer than its count says, so it is read twice. For the protocol nothing is sent to the car.
-    assert.deepEqual(requests(car), ['0101', '03', ...(list === '01 03 00 00 00' ? ['03'] : []), '07', '0A'], `${protocol}: ${list}`);
+    // The first list is longer than its count says, so it is read twice. For the protocol nothing is sent to the car. A filled up
+    // list does not fit it: then the address is asked for, twice because this adapter shows none.
+    const more = codes[0] === 'P0420' && list.length === 17 && protocol !== 'A3' ? 2 : 0;
+    assert.deepEqual(requests(car), ['0101', '03', ...(list === '01 03 00 00 00' ? ['03'] : []), '07', '0A'].flatMap(cmd => Array(cmd === '0101' ? 1 : 1 + more).fill(cmd)), `${protocol}: ${list}`);
     assert.equal(car.sent.filter(command => command === 'ATDPN').length, /^(01 00 00|01 04 20|[0 ]+)$/.test(list) ? 0 : 3, list);
   }
   // The same bytes on the other kind of car, or when the adapter does not know: a part can be missing.

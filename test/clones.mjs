@@ -161,18 +161,35 @@ test('a list that the car fills up with zeros is P0420 on CAN, but P0104 and P20
   const known = { ...CAR };
   Object.assign(CAR, filled('010420'));
   try {
-    for (const [unknown, asked, codes] of [
-      [[], ['ATDPN'], ['P0420']],
+    for (const [unknown, asked, codes, onOlder = asked] of [
+      // Such a list does not fit a car with CAN, so there the address has to confirm what the adapter says.
+      [[], ['ATDPN', 'ATH1', '03', 'ATH0'], ['P0420'], ['ATDPN']],
       [['ATDPN'], ['ATDPN', 'ATH1', '03', 'ATH0'], ['P0420']],
       // Nothing tells it: read as before, because on an older car every single code from P0100 to P02FF looks like this.
       [['ATDPN', 'ATH1'], ['ATDPN', 'ATH1'], ['P0104', 'P2000']],
     ]) {
-      const sent = ['0101', '03', ...asked, '07'];
-      assert.deepEqual(await read(new Adapter({ unknown })), { codes: [codes, []], error: undefined, sent });
+      assert.deepEqual(await read(new Adapter({ unknown })), { codes: [codes, []], error: undefined, sent: ['0101', '03', ...asked, '07'] });
+      const sent = ['0101', '03', ...onOlder, '07'];
       const older = list => read(Object.assign(new OnOlderCar({ unknown, text: out => out.replace(/^(ATDPN\r)?A6/, 'A3') }), { codes: list }));
       assert.deepEqual(await older(filled('0171')), { codes: [['P0171'], []], error: undefined, sent });
       assert.deepEqual(await older(filled('010420', 2)), { codes: [['P0104', 'P2000'], []], error: undefined, sent });
     }
+  } finally { Object.assign(CAR, known); }
+});
+
+test('an adapter that names the wrong kind of protocol does not turn codes into others, or into an error', async () => {
+  // P0171 as the only code of an older car is P7100 with CAN.
+  for (const [list, codes] of [['430171', ['P0171']], ['4301710174', ['P0171', 'P0174']], ['430299', ['P0299']]]) {
+    const status = `41018${codes.length}07E504`, car = new OnOlderCar(); // it says A6
+    car.codes = { '0101': status, '03': list.padEnd(14, '0'), '07': '47000000000000' };
+    const { codes: shown, error } = await read(car);
+    assert.deepEqual([shown, error], [[codes, []], undefined], list);
+  }
+  const known = { ...CAR };
+  Object.assign(CAR, { '0101': '41018207E504', '03': '430204200171' });
+  try {
+    const { codes, error } = await read(new Adapter({ text: out => out.replace(/^(ATDPN\r)?A6/, 'A3') }));
+    assert.deepEqual([codes, error], [[['P0420', 'P0171'], []], undefined]);
   } finally { Object.assign(CAR, known); }
 });
 

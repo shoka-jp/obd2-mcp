@@ -490,18 +490,20 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
     const list = answers.find(({ module }) => module === null)?.bytes;
     if (!list || !needsProtocol(list)) return decode(answers);
     const protocol = protocolNumber([await elm.at("ATDPN")]);
-    if (protocol !== null) return decode(answers, protocol > "5"); // 1 to 5 are the older ones
-    // This adapter does not tell the protocol. Unless the list is clear without it, the address of its module shows it, too.
-    if (!isFilledUp(list)) {
+    const can = protocol === null ? undefined : protocol > "5"; // 1 to 5 are the older ones
+    // A CAN list has an odd number of bytes and an older one an even number. If the adapter says otherwise, the car fills its
+    // list up, a byte is lost, or the adapter is wrong. Then the address of the module decides, and also if it says nothing.
+    if (can === (list.length % 2 === 1)) return decode(answers, can);
+    if (can === undefined && !isFilledUp(list)) {
       try { return decode(answers); } catch { /* not clear */ }
     }
     const [named, ...others] = await elm.withAddresses(mode, answer).catch((err): ModuleAnswer[] => {
       if (/^Adapter rejected ATH1/.test(err.message)) return [];
       throw new Error(`Incomplete response to "${mode}": the list is not clear, and a second read failed (${err.message})`);
     });
-    // Nothing tells the protocol. A list that both kinds of car can send is then read as that of an older one, where every
-    // single code from P0100 to P02FF looks like this.
-    if (!named?.module) return decode(answers);
+    // There is no address. If the adapter does not tell the protocol either, a list that both kinds of car can send is read
+    // as that of an older one, where every single code from P0100 to P02FF looks like this.
+    if (!named?.module) return decode(answers, can);
     if (named.error || others.length > 0) throw new Error(`Incomplete response to "${mode}": the list is not clear, and a second read did not match (${named.error ?? "several control modules answered"})`);
     return decode([{ module: null, bytes: named.bytes }], named.module.length > 2);
   };

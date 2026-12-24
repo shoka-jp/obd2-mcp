@@ -260,12 +260,17 @@ test("a quick failure costs only its own value; failures that add up to more tha
 });
 
 test("a search with 0100 in vain is not repeated for the next request, however short it was; another failure says less", async t => {
-  const { ask, pass } = slowAdapter(t, [["SEARCHING...\rUNABLE TO CONNECT", 3000], ["CAN ERROR", 100], [RPM, 100]]);
-  assert.match((await ask("0100")).message, /UNABLE TO CONNECT$/);
-  assert.equal((await ask("0A")).sent, false);
-  pass(1000);
-  assert.match((await ask("0100")).message, /CAN ERROR$/);
-  assert.equal((await ask("010C")).value?.length, 2);
+  // A K-line is started in the same way for every request.
+  for (const failure of ["SEARCHING...\rUNABLE TO CONNECT", "BUS INIT: ...ERROR"]) {
+    await t.test(failure, async t => {
+      const { ask, pass } = slowAdapter(t, [[failure, 2600], ["CAN ERROR", 100], [RPM, 100]]);
+      assert.match((await ask("0100")).message, /(?:UNABLE TO CONNECT|\.\.\.ERROR)$/);
+      assert.equal((await ask("0A")).sent, false);
+      pass(1000);
+      assert.match((await ask("0100")).message, /CAN ERROR$/);
+      assert.equal((await ask("010C")).value?.length, 2);
+    });
+  }
 });
 
 test("a quick failure long after a search in vain costs only its own value", async t => {

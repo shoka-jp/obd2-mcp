@@ -313,8 +313,8 @@ export class Elm327 {
       this.unanswered = { ms: before + ms, ended: sent + ms };
       // When that is not certain, this search may still have found the vehicle. The next request will show it, so
       // for now only the time before this request counts. When a search with 0100, which every car answers, was in vain,
-      // the next request would only repeat it.
-      if ((lost ? this.unanswered.ms : before) > DEFAULT_TIMEOUT || (cmd === "0100" && failure?.includes("UNABLE TO CONNECT"))) {
+      // or a K-line could not be started for it, the next request would only repeat it.
+      if ((lost ? this.unanswered.ms : before) > DEFAULT_TIMEOUT || (cmd === "0100" && /UNABLE TO CONNECT|BUS INIT/.test(failure ?? ""))) {
         this.pause = { until: performance.now() + SEARCH_PAUSE, text: failure ?? lines.join(" | ") };
         this.unanswered.ms = 0;
       }
