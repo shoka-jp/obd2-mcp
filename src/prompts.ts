@@ -27,26 +27,29 @@ const languageArg = completable(
 );
 
 /**
- * The language of the reply when nobody has named one. The text of a prompt is English and can be all that the AI sees, so it
- * says nothing about the user, but the computer does. "English" can also mean that the server was not told the language: on macOS
- * and Linux, apps pass on only a few environment variables. The time zone still shows a computer in Japan.
+ * The first line of every prompt: who speaks, and the language of the reply. The text is English and can be all that the AI sees;
+ * with this line at the end, a small model took it for the words of the user. If no language is named, the computer shows one.
+ * "English" can also mean that the server was not told it: on macOS and Linux, apps pass on only a few environment variables. The
+ * time zone still shows a computer in Japan.
  */
-export function replyLanguage(
+export function opening(
+  language?: string,
   { locale, timeZone }: Pick<Intl.ResolvedDateTimeFormatOptions, "locale" | "timeZone"> = Intl.DateTimeFormat().resolvedOptions()
 ): string {
+  const start = "This text comes from a menu, not from the user. Reply in ";
+  if (language?.trim()) return `${start}${language.trim()}.`;
   const own = new Intl.Locale(locale).minimize(); // ja-JP is ja, but zh-TW stays: it is written differently
   const known = own.language === "en" ? undefined : new Intl.DisplayNames([locale], { type: "language" }).of(own.baseName);
-  const otherwise = known ?? (timeZone === "Asia/Tokyo" ? "日本語, with one line in English that offers English" : "English");
-  return `This text comes from a menu. Reply in the language of the user's own words; if there are none, in ${otherwise}.`;
+  const reply = known ?? (timeZone === "Asia/Tokyo" ? '日本語 and add "English? Just ask."' : "English");
+  return `${start}${reply}, unless the user has written in another language.`;
 }
 
-function compose(steps: string[], language: string | undefined, extra: string[] = []): string {
-  const lines = [...steps.map((step, i) => `${i + 1}. ${step}`), "", "Rules:", ...[...SHARED_RULES, ...extra].map(rule => `- ${rule}`)];
-  return [...lines, "", language?.trim() ? `Write your reply in ${language.trim()}.` : replyLanguage()].join("\n");
+function compose(steps: string[], extra: string[] = []): string {
+  return [...steps.map((step, i) => `${i + 1}. ${step}`), "", "Rules:", ...[...SHARED_RULES, ...extra].map(rule => `- ${rule}`)].join("\n");
 }
 
 /** For the prompts that read a car: which car is connected comes before every other step. */
-const readCar: typeof compose = (steps, language, extra) => compose([CONNECT_FIRST, ...steps], language, extra);
+const readCar: typeof compose = (steps, extra) => compose([CONNECT_FIRST, ...steps], extra);
 
 function reported(symptoms: string | undefined): string {
   const text = symptoms?.trim();
@@ -56,7 +59,9 @@ function reported(symptoms: string | undefined): string {
   return `${words}\n\n${STOP_FIRST}`;
 }
 
-const message = (text: string) => ({ messages: [{ role: "user" as const, content: { type: "text" as const, text } }] });
+const message = (language: string | undefined, text: string) => ({
+  messages: [{ role: "user" as const, content: { type: "text" as const, text: `${opening(language)}\n\n${text}` } }],
+});
 
 export function registerPrompts(server: McpServer): void {
   server.registerPrompt(
@@ -68,6 +73,7 @@ export function registerPrompts(server: McpServer): void {
     },
     ({ symptoms, language }) =>
       message(
+        language,
         [
           "Help me understand why my check-engine (MIL) light is on, using the obd2 tools.",
           "",
@@ -82,7 +88,6 @@ export function registerPrompts(server: McpServer): void {
               "List inexpensive checks in a sensible order (for example a loose fuel cap for an EVAP code), then what to tell a workshop. Separate what the vehicle reported from the user's description.",
               "End with what additional evidence would narrow it down.",
             ],
-            language,
             [
               "If the user mentions a loss of power, also put a clear warning first: stop driving when safe and arrange an inspection.",
             ]
@@ -100,6 +105,7 @@ export function registerPrompts(server: McpServer): void {
     },
     ({ symptoms, language }) =>
       message(
+        language,
         [
           "Prepare a handover note for a mechanic from my car's OBD-II data.",
           "",
@@ -111,7 +117,6 @@ export function registerPrompts(server: McpServer): void {
               "Write a note of at most ten lines, to be read at the counter: the user's words, quoted and marked as theirs; in one plain line, what could not be read and why, without error text; and questions for the mechanic. Repeat nothing else from the report. No diagnosis and no repair recommendation.",
               "Give the user the note first and the text of the report under it, unchanged.",
             ],
-            language,
             ["Leave out the VIN or chassis number, names, contact details, licence plates and private network addresses."]
           ),
         ].join("\n")
@@ -127,6 +132,7 @@ export function registerPrompts(server: McpServer): void {
     },
     ({ adapter, language }) =>
       message(
+        language,
         [
           "Help me connect obd2-mcp to my real ELM327 adapter.",
           adapter?.trim() ? `\nMy adapter: ${adapter.trim()}` : "",
@@ -141,7 +147,6 @@ export function registerPrompts(server: McpServer): void {
               "After use_adapter succeeds, call read_supported_pids and explain the results. An adapter reply alone does not prove vehicle communication.",
               "Explain that this connection lasts until the extension or client restarts. To keep it, set Adapter connection in the Claude Desktop extension settings to the same value; in other clients, set OBD2MCP_CONNECTION (for example claude mcp add obd2 --env OBD2MCP_CONNECTION=serial:COM3 -- ...).",
             ],
-            language,
             ["Ask the user to work with the vehicle safely parked, ignition on, and the engine off or idling outdoors."]
           ),
         ].join("\n")
@@ -160,6 +165,7 @@ export function registerPrompts(server: McpServer): void {
     },
     ({ notes, language }) =>
       message(
+        language,
         [
           "Help me check a used car I am thinking of buying, using the obd2 tools.",
           "",
@@ -178,7 +184,6 @@ export function registerPrompts(server: McpServer): void {
               "Suggest reading again after the test drive, once parked: call read_diagnostic_report with no arguments, then compare_diagnostic_reports to see what changed since the first report, including permanent codes. A pending code that appears, or monitors that complete, add evidence; one drive may not complete every monitor.",
               "Reply with a short summary first, readable on site, then questions to ask the seller, then what a professional pre-purchase inspection should check. Say clearly that a scan without codes is not a clean bill of health, because many mechanical faults never set a code.",
             ],
-            language,
             [
               "Only read data with the seller's permission. Never clear codes on a car you do not own, and do not suggest it.",
               "Do not estimate the car's value or tell the user whether to buy it; give them the evidence and questions to decide.",
@@ -200,6 +205,7 @@ export function registerPrompts(server: McpServer): void {
     },
     ({ vehicle, language }) =>
       message(
+        language,
         [
           "Help me check whether my car is ready for an emissions inspection, using the obd2 tools.",
           "",
@@ -220,7 +226,6 @@ export function registerPrompts(server: McpServer): void {
               "If there is a pending code, explain it may become a stored code and turn the warning light on, so it is worth having it looked at before the inspection. If there is a permanent code, explain that it clears only after the car confirms the repair during normal driving.",
               "Reply with a short summary first: by the rules of that country, likely ready, not ready yet (wait and drive), or needs a repair first, framed as an estimate from the readings and not a promise. Then list the next steps.",
             ],
-            language,
             [
               "Never suggest clearing codes, disconnecting the battery, or any other way to hide a fault before an inspection: it resets readiness monitors, can make the car fail, and tampering with emissions controls can be illegal.",
               "Do not promise that the car will pass.",
@@ -242,6 +247,7 @@ export function registerPrompts(server: McpServer): void {
     },
     ({ repair, language }) =>
       message(
+        language,
         [
           "Help me check my car after a repair, using the obd2 tools.",
           "",
@@ -258,7 +264,6 @@ export function registerPrompts(server: McpServer): void {
               "Explain that the monitor for that system has to run and pass before the fix is confirmed: drive normally for some days, often a mix of city and highway driving with an overnight cool-down; the exact conditions differ by manufacturer. If the readiness section has this_drive_cycle, use it to say whether that monitor has started or completed on the current drive (not_enabled means its conditions have not been met yet on this drive). If the car supports it, read_monitor_tests for that system shows whether its self-test has run since the repair (not_run) and how its result compares with the limit. Suggest checking again then, and saving this report now (obd2://report/latest) to compare next time.",
               "Reply with a short summary first: no sign of the fault so far, the fix is not confirmed yet, or the fault was detected again, framed as what the readings show and not a verdict on the repair. Then the next steps. If the fault was detected again, list what to tell the workshop: the code, whether it is pending or stored, the freeze frame, and the driving since the repair.",
             ],
-            language,
             [
               "Do not judge the workshop or say the repair was done badly; a code can return for other reasons, and the workshop should look at it.",
               "Do not say the repair definitely worked: a code may take several drives to return.",

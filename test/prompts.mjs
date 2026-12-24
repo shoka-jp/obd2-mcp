@@ -5,7 +5,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { Elm327 } from '../dist/elm327.js';
 import { MockTransport } from '../dist/mock.js';
-import { replyLanguage } from '../dist/prompts.js';
+import { opening } from '../dist/prompts.js';
 import { buildServer } from '../dist/server.js';
 
 async function withClient(check, { mock = true, units } = {}) {
@@ -147,7 +147,7 @@ test('check_engine_light uses the report, keeps evidence separate and never clea
     assert.match(body, /Do not call clear_dtcs/);
     assert.match(body, /flashing/);
     assert.match(body, /loss of power/);
-    assert.match(body, /Write your reply in 日本語\./);
+    assert.match(body, /not from the user\. Reply in 日本語\./);
   });
 });
 
@@ -155,22 +155,25 @@ test('prompts work without arguments', async () => {
   await withClient(async client => {
     for (const name of ['check_engine_light', 'workshop_handover', 'connect_adapter', 'used_car_check', 'inspection_check', 'after_repair_check']) {
       const body = text(await client.getPrompt({ name, arguments: {} }));
-      assert.ok(body.endsWith(replyLanguage()), name);
       assert.doesNotMatch(body, /undefined/, name);
+      // First of all: a small model took the English text for the words of the user, and answered in English.
+      assert.ok(body.startsWith(`${opening()}\n\n`), name);
+      assert.ok(text(await client.getPrompt({ name, arguments: { language: ' 日本語 ' } })).startsWith(`${opening('日本語')}\n\n`), name);
     }
   });
 });
 
-test('without a named language, the reply is in the words of the user or the language of the computer, not in that of the prompt', async () => {
-  const start = "This text comes from a menu. Reply in the language of the user's own words; if there are none, in ";
-  const japan = '日本語, with one line in English that offers English';
+test('a prompt says that it comes from a menu, and names the language of the reply: the one asked for, or that of the computer', async () => {
+  const start = 'This text comes from a menu, not from the user. Reply in ';
+  assert.equal(opening('Español', { locale: 'ja-JP', timeZone: 'Asia/Tokyo' }), `${start}Español.`);
+  const japan = '日本語 and add "English? Just ask."';
   for (const [locale, timeZone, language] of [
     ['ja-JP', 'Asia/Tokyo', '日本語'], ['ja', 'Europe/Berlin', '日本語'], ['es-ES', 'Europe/Madrid', 'español'], ['de', 'Asia/Tokyo', 'Deutsch'],
     ['en-US', 'America/Chicago', 'English'], ['und', 'UTC', 'English'], ['en-US', 'Asia/Tokyo', japan], ['und', 'Asia/Tokyo', japan],
   ]) {
-    assert.equal(replyLanguage({ locale, timeZone }), `${start}${language}.`, `${locale} ${timeZone}`);
+    assert.equal(opening('', { locale, timeZone }), `${start}${language}, unless the user has written in another language.`, `${locale} ${timeZone}`);
   }
-  assert.match(replyLanguage({ locale: 'zh-TW', timeZone: 'Asia/Taipei' }), /in 中文.*台灣/);
+  assert.match(opening(undefined, { locale: 'zh-TW', timeZone: 'Asia/Taipei' }), /in 中文.*台灣/);
 });
 
 test('workshop_handover excludes identifying data and connect_adapter finds the port first', async () => {
@@ -207,7 +210,7 @@ test('used_car_check asks for permission, reads permanent codes and treats clear
     assert.match(body, /not a clean bill of health/);
     assert.match(body, /Never clear codes on a car you do not own/);
     assert.match(body, /Do not call clear_dtcs/);
-    assert.match(body, /Write your reply in 日本語\./);
+    assert.match(body, /not from the user\. Reply in 日本語\./);
   });
 });
 
@@ -227,7 +230,7 @@ test('inspection_check reads readiness and permanent codes, explains typical rul
     assert.match(body, /Never suggest clearing codes, disconnecting the battery/);
     assert.match(body, /Do not promise that the car will pass/);
     assert.match(body, /Do not call clear_dtcs/);
-    assert.match(body, /Write your reply in English\./);
+    assert.match(body, /not from the user\. Reply in English\./);
   });
 });
 
@@ -244,7 +247,7 @@ test('after_repair_check compares with a report from before the repair and treat
     assert.match(body, /Do not judge the workshop/);
     assert.match(body, /Do not say the repair definitely worked/);
     assert.match(body, /Do not call clear_dtcs/);
-    assert.match(body, /Write your reply in 日本語\./);
+    assert.match(body, /not from the user\. Reply in 日本語\./);
     const bare = text(await client.getPrompt({ name: 'after_repair_check', arguments: {} }));
     assert.match(bare, /Ask which code or problem the repair was for/);
   });
