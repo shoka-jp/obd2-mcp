@@ -81,7 +81,10 @@ export class Elm327 {
   private unanswered = { ms: 0, ended: 0 };
   private pause: { until: number; text: string } | null = null;
   private failedStart: { until: number; error: unknown } | null = null;
-  /** Several control modules have answered one request: from then on headers stay on, because they name the sender. */
+  /**
+   * Headers stay on, because they name the sender: several control modules have answered one request, or the only one has
+   * asked for more time. Then its next 7F xx 78 has a name, and no request has to be sent twice for that.
+   */
   private several = false;
   /** The adapter accepts ATH1 but shows no headers, so several answers cannot be told apart. */
   private nameless = false;
@@ -123,6 +126,7 @@ export class Elm327 {
    * engine is one of them also when it has only answered other requests: no other module can say that there are no codes.
    */
   get modules(): string[] {
+    if (this.seen.size < 2) return [];
     const engine = engineOf([...this.seen.keys()]);
     return [...this.seen].filter(([module, answered]) => module === engine || ["0101", ...CODE_REQUESTS].some(cmd => answered.has(cmd))).map(([module]) => module).sort();
   }
@@ -348,7 +352,7 @@ export class Elm327 {
     }
     const standsIn = !engine || (orOther && !this.seen.get(engine)?.has(cmd));
     // The codes of one module are never passed off as those of the car.
-    const own = single || !CODE_REQUESTS.includes(cmd) ? answers.find(({ module }) => module === engine) : undefined;
+    const own = single || !CODE_REQUESTS.includes(cmd) ? answers.find(({ module }) => module === engine || module === null) : undefined;
     // A damaged line can seem to come from a module that the car does not have. It may be the engine's, so it is not "no data".
     const stray = single?.error !== undefined && !this.seen.has(single.module ?? "");
     const answer = own ?? (standsIn || stray ? single : undefined);
@@ -387,7 +391,8 @@ export class Elm327 {
         this.engineMonitors = new Map();
         await this.askModules("0101", "4101").catch(() => undefined);
       }
-      return answers;
+      // The only module answers for the car, so its name is left out.
+      return answers.length === 1 && this.seen.size === 1 ? [{ ...answers[0], module: null }] : answers;
     });
   }
 
@@ -506,7 +511,7 @@ export class Elm327 {
       // A CAN frame shorter than others that are filled up has probably lost data, and filler stands in its place.
       const whole = this.padded.size === 0 || new Set(lines.map(l => compact(l).length)).size === 1;
       // Headers stay on also when a part has changed, but not when these lines are not understood at all.
-      this.several = answers.filter(a => !a.error || a.pending).length > 1 && before.some(item => now.includes(item));
+      this.several = answers.filter(a => !a.error || a.pending).length > (asked ? 0 : 1) && before.some(item => now.includes(item));
       if (this.several) this.note(cmd, answers);
       if (!asked) return { second, answers, refused, agree: whole && list(before) === list(now) };
       // Whoever asked for more time may have answered by now as well. A module that is still busy can be silent, so each 78

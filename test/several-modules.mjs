@@ -887,14 +887,14 @@ for (const [label, engine, gearbox, can] of [
       const call = await session(t, car);
       const { isError, stored_dtcs, pending_dtcs, modules } = await call('read_dtcs');
       assert.deepEqual([isError, stored_dtcs, pending_dtcs, modules], [false, ['P0420', 'P0171'], ['P0455'], undefined]);
-      // Each list, and 0101, is read once more with headers: only names show that the answer comes from the same module.
-      assert.deepEqual(requests(car), ['0101', '0101', '03', '03', '07', '07']);
+      // The first answer behind 78 is read once more with headers: only names show that it comes from the same module. After
+      // that they stay on, so one request is enough. On the older protocols a list with codes is then always read twice.
+      assert.deepEqual(requests(car), can ? ['0101', '0101', '03', '07'] : ['0101', '0101', '03', '03', '07', '07']);
       assert.deepEqual((await call('read_permanent_dtcs')).permanent_dtcs, can ? ['P0420'] : null);
-      // The same for a value: that only one module has answered so far does not prove that there is no other one.
       car.sent.length = 0;
       assert.deepEqual((await call('read_live_data', { pids: ['rpm', 'coolant_temp'] })).live_data, { rpm: { value: 750, unit: 'rpm' }, coolant_temp: { value: 83, unit: 'degC' } });
       assert.equal((await call('read_freeze_frame')).freeze_frame.dtc, 'P0420');
-      assert.deepEqual(requests(car).slice(0, 6), ['010C', '010C', '0105', '0105', '020200', '020200']);
+      assert.deepEqual(requests(car).slice(0, 3), ['010C', '0105', '020200']);
     }
     // How often it asks for more time can change from one read to the next.
     const stored = read => [...Array(1 + (read % 2)).fill(wait('03')), says(codes)['03']].flat();
@@ -1043,7 +1043,7 @@ test('a new connection, or a pause: a slow module of the next car is not overloo
     await toAnotherCar(call);
     car.sent.length = 0;
     assert.match((await coolant(call)).error, /7E8 asked for more time/, way);
-    assert.deepEqual(requests(car), [...(way === 'reconnect' ? ['0100'] : []), '0105', '0105'], way);
+    assert.deepEqual(requests(car), way === 'reconnect' ? ['0100', '0105', '0105'] : ['0105'], way); // headers are off or still on
     // The engine that was known by its monitors: in the next car, the other module is it, and has not said so yet.
     const older = carWith({ '7A': slow(engine), '6E': slow(gearbox) });
     const ask = await session(t, older);
@@ -1150,5 +1150,23 @@ test('only the gearbox has answered 0101, and the engine asks for more time: not
     if (adapter === 'rejects ATH1') one.sendRaw = async command => (command === 'ATH1' ? '?\r' : send(command));
     assert.equal((await (await session(t, one, true))('clear_dtcs', { confirm: true })).cleared, true, adapter);
     assert.deepEqual(requests(one), ['0101', '04']);
+  }
+});
+
+test('one module that asks for more time: headers stay on, but the results look as always until another one answers', async t => {
+  for (const [address, gearbox, can] of [['7E8', '7E9', true], ['10', '18', false], ['7A', '6E', false]]) {
+    const engine = { ...says({ stored: ['P0420'], can }), ...ENGINE };
+    const car = carWith({ [address]: slow(engine) });
+    const call = await session(t, car);
+    const codes = await call('read_dtcs');
+    assert.deepEqual([codes.stored_dtcs, codes.modules, codes.note], [['P0420'], undefined, undefined]);
+    assert.deepEqual((await call('read_live_data', { pids: ['coolant_temp'] })).live_data.coolant_temp, { value: 83, unit: 'degC' });
+    const { module, modules, engine_module } = await call('read_readiness');
+    assert.deepEqual([module, modules, engine_module], [undefined, undefined, undefined]);
+    assert.equal(car.sent.filter(command => command === 'ATH0').length, 1, 'only at the start');
+    // Now the gearbox answers as well.
+    car.modules[gearbox] = { ...says({ stored: ['P0730'], monitors: '040000', can }), ...GEARBOX };
+    assert.deepEqual((await call('read_dtcs')).modules.map(m => [m.address, m.stored_dtcs]).sort(), [[address, ['P0420']], [gearbox, ['P0730']]].sort());
+    assert.deepEqual((await call('read_live_data', { pids: ['coolant_temp'] })).live_data.coolant_temp, { value: 83, unit: 'degC', module: address });
   }
 });
