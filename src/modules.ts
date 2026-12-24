@@ -66,11 +66,11 @@ export const CAN_SENDER = /^(?:7E[89A-F]|18DAF1[0-9A-F]{2})/;
 /**
  * "Request received, answer follows" (7F, the mode, 78): a module that needs longer says so first. With headers that
  * stands on CAN behind the address and the length, on the older protocols between three header bytes and a checksum
- * byte. A line of codes can look like the latter, but it begins with the answer code.
+ * byte. A line of codes can look like the latter, but it begins with the answer code, or on CAN with the frame number.
  */
 export function isPending(raw: string, cmd: string): boolean {
   const [line, text, address] = [plain(raw), `7F${cmd.slice(0, 2)}78`, CAN_SENDER.exec(plain(raw))?.[0]];
-  return line === text || (address ? line.startsWith(`03${text}`, address.length) : line.length === 14 && line.startsWith(text, 6) && !line.startsWith(`4${cmd[1]}`));
+  return line === text || (address ? line.startsWith(`03${text}`, address.length) : /^[0-9A-F]{14}$/.test(line) && line.startsWith(text, 6) && !line.startsWith(`4${cmd[1]}`));
 }
 
 /**

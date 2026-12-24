@@ -962,9 +962,18 @@ test('clearing codes: 44 behind a 78 of the same module confirms it, 78 alone do
 test('more time, then "not supported" is a refusal, and a line of codes that looks like 78 stays what it is', async t => {
   const refusing = await session(t, carWith({ '7E8': { ...says({}), '0A': [wait('0A'), '7F0A11'] } }));
   assert.match((await refusing('read_permanent_dtcs')).note, /reported Mode 0A \(permanent codes\) as unsupported/);
+  // A 78 that has lost a character, "busy" (21) and "conditions not correct" (22) do not mean that.
+  for (const line of ['7F0A7', '7F0A21', '7F0A22']) {
+    const { isError, error, note } = await (await session(t, carWith({ '7E8': { ...says({}), '0A': { raw: [line] } } })))('read_permanent_dtcs');
+    assert.deepEqual([isError, error, note], [true, `Unexpected response to "0A": ${line}`, undefined]);
+  }
   // 43 04 20 7F 03 78 00: the three codes P0420, C3F03 and C3800.
   const codes = await session(t, carWith({ 10: { '0101': '410183076504', '03': '4304207F037800', '07': '47000000000000' } }));
   assert.deepEqual((await codes('read_dtcs')).stored_dtcs, ['P0420', 'C3F03', 'C3800']);
+  // On CAN, the first of two lines: 0:43 03 7F 03 78 00.
+  const newer = carWith({ '7E8': says({ stored: ['C3F03', 'C3800', 'P0420'] }) });
+  assert.deepEqual((await (await session(t, newer))('read_dtcs')).stored_dtcs, ['C3F03', 'C3800', 'P0420']);
+  assert.deepEqual(requests(newer), ['0101', '03', '07']);
 });
 
 test('only the gearbox has answered 0101, and the engine asks for more time: nothing the gearbox says counts for the car', async t => {
