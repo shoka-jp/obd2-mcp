@@ -91,7 +91,7 @@
 
 - `check_engine_light` and `workshop_handover` tell the AI to read data only while the car is safely parked. Until now only the instructions of the server said so, and an app may show the AI nothing but the prompt.
 
-- The readable report no longer shows the port or network address of the adapter when it stands in an error. A Japanese report also gives the reason when the car did not answer or does not support a reading.
+- The readable report no longer shows the port, network address or host name of the adapter when it stands in an error. The summary of `obd2-mcp --check`, which already left out ports and most addresses, now leaves out host names and every IPv6 address, too. A Japanese report also gives the reason when the car did not answer or does not support a reading.
 
 - `read_readiness` on a car with several control modules: when the engine missed the first request, the warning light and the self-tests of the gearbox were shown as those of the car, for example "light off" although it was on. The tool now finds out first which modules the car has. On cars with an older protocol, a module that stays silent when asked for its status is asked once more, too. `read_supported_pids` had the same mistake: it could show the few sensors of the gearbox as those of the car. It now asks a second time when only one module has answered.
 

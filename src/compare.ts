@@ -59,8 +59,11 @@ function section(report: Report, name: string, label: string): Known<Record<stri
  */
 const sources = (data: Record<string, unknown>, key: string) =>
   (Array.isArray(data.modules) ? data.modules : []).filter(m => isObject(m) && m[key] !== null && m[key] !== undefined).map(m => String(m.address)).sort().join();
-/** Without names, the only module that answered stands for the car. That is the engine, so it is the same as when only the engine is named. */
-const sameSources = (a = "", b = "") => a === b || [a, b].every(from => from === "" || usualRole(from) === "engine");
+/**
+ * Without names, the only module that answered stands for the car. That is the engine, so it is the same as when only the engine is named.
+ * Two different names are never the same: some cars have two engine modules.
+ */
+const sameSources = (a = "", b = "") => a === b || ((a === "" || b === "") && usualRole(a || b) === "engine");
 const OTHER_MODULES_ANSWERED = { status: "unknown" as const, reason: "not the same control modules answered in both reports" };
 
 function codeList(report: Report, key: "stored_dtcs" | "pending_dtcs" | "permanent_dtcs", label: string): Known<string[]> {

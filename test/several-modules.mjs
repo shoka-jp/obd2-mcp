@@ -85,7 +85,7 @@ test('no codes, and a light that is off, only if every module says so', async t 
   for (const no of [undefined, mode => `7F${mode}11`]) {
     const some = await read({ ...says({}), '07': no?.('07'), '0A': no?.('0A') });
     assert.deepEqual([some.mil_on, some.stored_dtcs, some.pending_dtcs, some.permanent_dtcs], [false, [], null, null]);
-    assert.match(some.note, /null means that a module did not answer, not that it has no codes/);
+    assert.match(some.note, /null means unknown, never that there are no codes/);
   }
   const light = await read({ ...says({}), '0101': undefined });
   assert.deepEqual([light.mil_on, light.dtc_count, light.modules], [null, null, [{ address: '7E8', usual_role: 'engine', permanent_dtcs: [] }, { address: '7E9', usual_role: 'transmission', permanent_dtcs: null }]]);
@@ -732,6 +732,16 @@ test('a gearbox that keeps no codes: the first report names nobody, the second o
   await call('read_diagnostic_report');
   const { warning_light, stored_dtcs, permanent_dtcs } = await call('compare_diagnostic_reports');
   assert.deepEqual([warning_light.changed, stored_dtcs.gone, permanent_dtcs.status], [true, ['P0420'], 'compared']);
+});
+
+test('a module on CAN that keeps a code but never gives its status: one lost line of its list is noticed', async t => {
+  let lose = false;
+  const damage = (text, command) => { if (!lose || command !== '03') return text; lose = false; return text.split('\r').filter(line => !line.startsWith('7E9')).join('\r'); };
+  const car = carWith({ '7E8': { ...ENGINE, ...says({ stored: ['P0420'] }) }, '7E9': { ...GEARBOX, '03': says({ stored: ['P0730'] })['03'] } }, { damage });
+  const call = await session(t, car);
+  await call('read_live_data', { pids: ['coolant_temp'] });
+  lose = true;
+  assert.deepEqual([(await call('read_dtcs')).stored_dtcs, lose], [['P0420', 'P0730'], false]);
 });
 
 test('--check says how many control modules gave the codes', async () => {

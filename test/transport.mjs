@@ -262,17 +262,26 @@ test("a quick failure costs only its own value; failures that add up to more tha
 });
 
 test("a search with 0100 in vain is not repeated for the next request, however short it was; another failure says less", async t => {
-  // A K-line is started in the same way for every request.
-  for (const failure of ["SEARCHING...\rUNABLE TO CONNECT", "BUS INIT: ...ERROR"]) {
-    await t.test(failure, async t => {
-      const { ask, pass } = slowAdapter(t, [[failure, 2600], ["CAN ERROR", 100], [RPM, 100]]);
-      assert.match((await ask("0100")).message, /(?:UNABLE TO CONNECT|\.\.\.ERROR)$/);
-      assert.equal((await ask("0A")).sent, false);
-      pass(1000);
-      assert.match((await ask("0100")).message, /CAN ERROR$/);
-      assert.equal((await ask("010C")).value?.length, 2);
-    });
-  }
+  const { ask, pass } = slowAdapter(t, [["SEARCHING...\rUNABLE TO CONNECT", 2600], ["CAN ERROR", 100], [RPM, 100]]);
+  assert.match((await ask("0100")).message, /UNABLE TO CONNECT$/);
+  assert.equal((await ask("0A")).sent, false);
+  pass(1000);
+  assert.match((await ask("0100")).message, /CAN ERROR$/);
+  assert.equal((await ask("010C")).value?.length, 2);
+});
+
+test("a K-line that does not start the first time often starts the next time; after more than 8 seconds of that, the rest is not sent", async t => {
+  const start = ["BUS INIT: ...ERROR", 2500];
+  await t.test("the second time", async t => {
+    const { ask } = slowAdapter(t, [start, [RPM, 100]]);
+    assert.match((await ask("0100")).message, /BUS INIT: \.\.\.ERROR$/);
+    assert.equal((await ask("010C")).value?.length, 2);
+  });
+  await t.test("not at all", async t => {
+    const { ask } = slowAdapter(t, [start, start, start, start]);
+    for (const cmd of ["0100", "0104", "0105", "0106"]) assert.equal((await ask(cmd)).sent, true, cmd);
+    assert.equal((await ask("010C")).sent, false);
+  });
 });
 
 test("a quick failure long after a search in vain costs only its own value", async t => {

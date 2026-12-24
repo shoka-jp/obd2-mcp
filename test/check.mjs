@@ -10,7 +10,16 @@ const entry = fileURLToPath(new URL('../dist/index.js', import.meta.url));
 
 test('scrub removes addresses, ports and text like a VIN or a chassis number', () => {
   assert.equal(scrub('connect ECONNREFUSED 192.168.0.10:35000'), 'connect ECONNREFUSED <address>');
+  assert.equal(scrub('connect ECONNREFUSED fe80::1:35000'), 'connect ECONNREFUSED <address>');
+  assert.equal(scrub('getaddrinfo ENOTFOUND janes-car.local'), 'getaddrinfo ENOTFOUND <address>');
+  assert.equal(scrub('Timed out after 5000 ms connecting to the adapter at tcp:janes-car.local:35000. Check it.'), 'Timed out after 5000 ms connecting to the adapter at <address>. Check it.');
   assert.equal(scrub('Could not open serial:/dev/ttyUSB0@38400: busy'), 'Could not open <port>: busy');
+  assert.equal(scrub('getaddrinfo EAI_FAIL janes-car.local. Check it.'), 'getaddrinfo EAI_FAIL <address>. Check it.');
+  assert.equal(scrub('connect ETIMEDOUT 2001:db8:0:1:2:3:4:5:35000 - Local (:::0)'), 'connect ETIMEDOUT <address> - Local (<address>)');
+  assert.equal(scrub('Could not open serial:/dev/serial/by-path/pci-0000:00:14.0-usb-0:3:1.0-port0: gone'), 'Could not open <port>: gone');
+  assert.equal(scrub('expected serial:<path> or tcp:<host>:<port>'), 'expected serial:<path> or tcp:<host>:<port>');
+  assert.equal(scrub('0:490201 | 1:43463235'), '0:490201 | 1:43463235', 'the lines of an answer are no address');
+  assert.equal(scrub('0:4301:0113, at 12:53:07'), '0:4301:0113, at 12:53:07', 'nor are two joined lines, or a time');
   assert.equal(scrub('COM7 timed out'), '<port> timed out');
   assert.equal(scrub('VIN 1HGFC2F56GA000042 read'), 'VIN <VIN> read');
   assert.equal(scrub('ABC12-1234567 and (AB1-234567) read'), '<chassis number> and (<chassis number>) read');

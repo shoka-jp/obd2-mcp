@@ -237,7 +237,7 @@ const REPORT_ADDITIONS = [
 ] as const;
 
 /** In results of cars on which several control modules answer. */
-const SEVERAL_MODULES = "Several control modules of this car answered. modules shows what each one said, so say which one a code comes from. null means that a module did not answer, not that it has no codes. usual_role is what the address usually stands for, not something the module said.";
+const SEVERAL_MODULES = "Several control modules of this car answered. modules shows what each one said, so say which one a code comes from. null means unknown, never that there are no codes. usual_role is what the address usually stands for, not something the module said.";
 const ENGINE_BY_MONITORS = "Its readiness monitors: no other module lists any for misfire, fuel system or emission control (0101). The addresses do not show it.";
 
 /** A USB adapter has power from the computer, so it can go from car to car without losing its connection. */

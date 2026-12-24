@@ -108,7 +108,7 @@ export class Elm327 {
   private seen = new Map<string, Set<string>>();
   /** Modules whose own list of PIDs (0100) has no 0101: they keep no status and no codes. */
   private codeless = new Set<string>();
-  /** Modules of older cars that were asked for their status (0101) twice in a row and have never given one. */
+  /** Modules that were asked for their status (0101) twice in a row and have never given one. */
   private mute = new Set<string>();
   /** Which module of an older car has refused which request ("18 03"). It is not in the answers, but that is not silence. */
   private refusals = new Set<string>();
@@ -359,8 +359,8 @@ export class Elm327 {
       this.unanswered = { ms: before + ms, ended: sent + ms };
       // When that is not certain, this search may still have found the vehicle. The next request will show it, so
       // for now only the time before this request counts. When a search with 0100, which every car answers, was in vain,
-      // or a K-line could not be started for it, the next request would only repeat it.
-      if ((lost ? this.unanswered.ms : before) > DEFAULT_TIMEOUT || (cmd === "0100" && /UNABLE TO CONNECT|BUS INIT/.test(failure ?? ""))) {
+      // the next request would only repeat it. A K-line that could not be started is another matter: often it starts the next time.
+      if ((lost ? this.unanswered.ms : before) > DEFAULT_TIMEOUT || (cmd === "0100" && /UNABLE TO CONNECT/.test(failure ?? ""))) {
         this.pause = { until: performance.now() + SEARCH_PAUSE, text: failure ?? lines.join(" | ") };
         this.unanswered.ms = 0;
       }
@@ -518,8 +518,9 @@ export class Elm327 {
    * A loss of exactly one line can do that (with 11-bit addresses that is 20 characters, one Bluetooth LE packet): what is
    * left of this module's data then stands behind the address of another one. On the older protocols a module without codes
    * may be silent, but not when it is asked for its status (0101). A module need not know 0A or have a freeze frame: then
-   * this is one request too many. One of an older car that never answers 0101 costs that only once in a session. What its
-   * own list (0100) says about 0101 does not count: some answer it all the same.
+   * this is one request too many. One of an older car that never answers 0101 costs that only once in a session. On CAN it
+   * is expected all the same, because it can still keep codes: one lost line would hide them without a word. What its own
+   * list (0100) says about 0101 does not count: some answer it all the same.
    */
   private isMissing(cmd: string, lines: string[]): boolean {
     return ["0101", "020200", ...CODE_REQUESTS].includes(cmd) && [...this.seen].some(([module, answered]) => {

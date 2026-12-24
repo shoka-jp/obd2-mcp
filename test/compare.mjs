@@ -352,3 +352,11 @@ test('the monitor ac_refrigerant keeps its key, and the texts say that it is the
   }
   assert.ok(!compare(report(), report()).notes.some(note => /refrigerant/.test(note)));
 });
+
+test('two engine modules with different names are not taken for the same one', () => {
+  const report = (address, codes) => ({ started_at: '2026-09-01T10:00:00.000Z', simulated: false, sections: { read_dtcs: { is_error: false, data: { mil_on: true, stored_dtcs: codes, pending_dtcs: [], ...(address ? { modules: [{ address, mil_on: true, stored_dtcs: codes, pending_dtcs: [] }] } : {}) } } } });
+  for (const [earlier, later, status] of [['10', '11', 'unknown'], ['18DAF110', '18DAF111', 'unknown'], ['10', '10', 'compared'], ['10', undefined, 'compared'], [undefined, '18DAF110', 'compared'], ['18', undefined, 'unknown']]) {
+    const { stored_dtcs, warning_light } = compareReports({ report: report(earlier, ['P0420']) }, { report: report(later, []) });
+    assert.deepEqual([stored_dtcs.status, warning_light.status], [status, status], `${earlier} and ${later}`);
+  }
+});

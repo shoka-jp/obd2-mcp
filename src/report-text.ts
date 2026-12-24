@@ -1,3 +1,4 @@
+import { hidePlaces } from "./hide.js";
 import { usualRole } from "./modules.js";
 import { PID_BY_NAME } from "./pids.js";
 import { VERSION } from "./version.js";
@@ -287,9 +288,6 @@ const WHY_JA: Array<[RegExp, string]> = [
   [/^(?:Incomplete|Invalid frame)|multi-frame response to "[^"]*"$/, "応答の一部が途中で失われました"],
 ];
 
-/** The report promises to name no port or address of the adapter, but an error can: "connect ECONNREFUSED 192.168.0.10:35000". */
-const WHERE = /\b(?:tcp:)?(?:\d{1,3}\.){3}\d{1,3}(?::\d+)?|\bserial:[^\s:]+|\bCOM\d+\b|\/dev\/[\w./-]+/g;
-
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 
 function section(report: Record<string, unknown>, name: string): { ok: true; data: Record<string, unknown> } | { ok: false; error: string | null } {
@@ -297,7 +295,7 @@ function section(report: Record<string, unknown>, name: string): { ok: true; dat
   const raw = sections[name];
   if (!isObject(raw) || !isObject(raw.data)) return { ok: false, error: null };
   if (raw.is_error === true) {
-    const message = typeof raw.data.error === "string" ? raw.data.error.replace(WHERE, "(adapter)").replace(/[\r\n|`<>]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 300) : null;
+    const message = typeof raw.data.error === "string" ? hidePlaces(raw.data.error, () => "(adapter)").replace(/[\r\n|`<>]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 300) : null;
     return { ok: false, error: message };
   }
   return { ok: true, data: raw.data };
