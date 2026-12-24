@@ -80,7 +80,7 @@ With Node.js 22 or 24 and npm installed, an MCP client can start the v0.10.0 rel
 claude mcp add obd2 -- npx -y --package=https://github.com/shoka-jp/obd2-mcp/releases/download/v0.10.0/obd2-mcp-0.10.0.tgz obd2-mcp
 ```
 
-On native Windows, put `cmd /c` before `npx`.
+On native Windows, put `cmd /c` before `npx`. For a real adapter, put `--env OBD2MCP_CONNECTION=serial:COM3` before the `--`.
 
 **Claude Desktop without the extension** (`claude_desktop_config.json`):
 
@@ -97,7 +97,7 @@ On native Windows, put `cmd /c` before `npx`.
 
 To open this file, use **Settings > Developer > Edit Config** in Claude Desktop. It is at `~/Library/Application Support/Claude/claude_desktop_config.json` on macOS and `%APPDATA%\Claude\claude_desktop_config.json` on Windows. After saving, quit Claude Desktop completely and start it again; the server is loaded only at startup. If the server still does not start or no tools appear, see [the troubleshooting section for Claude Desktop](./docs/troubleshooting.md#the-server-does-not-start-in-claude-desktop-or-no-tools-appear).
 
-On Windows, use `"command": "cmd"` and start `args` with `"/c", "npx"`. If Claude Desktop cannot find `npx`, use its full path (`which npx` on macOS/Linux, `where npx` on Windows). For a real adapter, add `"env": {"OBD2MCP_CONNECTION": "serial:COM3"}`; see [Connecting a real car](#connecting-a-real-car). The release URL always refers to v0.10.0; change it to upgrade.
+On Windows, use `"command": "cmd"` and start `args` with `"/c", "npx"`. For a real adapter, add `"env": {"OBD2MCP_CONNECTION": "serial:COM3"}`. The release URL always refers to v0.10.0; change it to upgrade.
 
 **Codex CLI:**
 
@@ -105,11 +105,11 @@ On Windows, use `"command": "cmd"` and start `args` with `"/c", "npx"`. If Claud
 codex mcp add obd2 -- npx -y --package=https://github.com/shoka-jp/obd2-mcp/releases/download/v0.10.0/obd2-mcp-0.10.0.tgz obd2-mcp
 ```
 
-This adds the server to `~/.codex/config.toml`. For a real adapter, put `--env OBD2MCP_CONNECTION=serial:COM3` before the `--`.
+This adds the server to `~/.codex/config.toml`. For a real adapter, use `--env` as with Claude Code.
 
 **Gemini CLI** (`~/.gemini/settings.json`, or `.gemini/settings.json` in a project): add the same `mcpServers` entry as for Claude Desktop above, including `env` for a real adapter.
 
-**VS Code (GitHub Copilot)** (`~/.copilot/mcp-config.json`, or `.mcp.json` at the workspace root): add the same `mcpServers` entry as for Claude Desktop above, with `"type": "stdio"` and `"tools": ["*"]` added inside `"obd2"`. `["*"]` makes all of the server's tools available; list tool names instead to limit them. VS Code's documentation describes the older `.vscode/mcp.json` (a top-level `servers` object) as a deprecated format, so it is not shown here.
+**VS Code (GitHub Copilot)** (`~/.copilot/mcp-config.json`, or `.mcp.json` at the workspace root): add the same `mcpServers` entry as for Claude Desktop above, with `"type": "stdio"` and `"tools": ["*"]` added inside `"obd2"`. `["*"]` makes all of the server's tools available; list tool names instead to limit them. The older `.vscode/mcp.json` is deprecated.
 
 The Codex CLI, Gemini CLI and VS Code settings follow each project's own source and documentation as of 2026-12-02. This project has not run obd2-mcp in any of these clients, so please [report](https://github.com/shoka-jp/obd2-mcp/issues/new?template=first-experience.yml) what worked or did not.
 
@@ -125,86 +125,56 @@ npm run build
 node -p "require('node:path').resolve('dist/index.js')"
 ```
 
-Replace `/absolute/path/to/obd2-mcp/dist/index.js` below with the absolute path printed by the last command. Windows JSON configuration can use forward slashes.
+The last command prints an absolute path. Use it below in place of `/absolute/path/to/obd2-mcp/dist/index.js`; on Windows, JSON configuration can use forward slashes.
 
-**Claude Code:**
-
-```bash
-claude mcp add obd2 -- node "/absolute/path/to/obd2-mcp/dist/index.js"
-```
-
-**Claude Desktop** (`claude_desktop_config.json`):
-
-```json
-{
-  "mcpServers": {
-    "obd2": {
-      "command": "node",
-      "args": ["/absolute/path/to/obd2-mcp/dist/index.js"]
-    }
-  }
-}
-```
-
-Then ask: *"Read the simulated car's trouble codes and tell me what to check before I spend money."*
+- **Claude Code:** `claude mcp add obd2 -- node "/absolute/path/to/obd2-mcp/dist/index.js"`
+- **Claude Desktop:** in the entry shown above, use `"command": "node"` and `"args": ["/absolute/path/to/obd2-mcp/dist/index.js"]`.
 
 ### Try another mock scenario
 
-Set `OBD2MCP_MOCK_SCENARIO` in your MCP client configuration while using `OBD2MCP_CONNECTION=mock`. Available values are `catalyst` (default, P0420), `healthy` (no codes), `misfire` (P0301 on a two-bank engine, so the bank 2 oxygen sensors `o2_b2s1_voltage` and `o2_b2s2_voltage` can be read), `lean` (P0171 with elevated bank 1 fuel trims and a wide-range upstream oxygen sensor), `evap` (P0456 evaporative emission system small leak; this car also answers `evap_vapor_pressure` with a slight vacuum, which on its own does not confirm or rule out a leak), `cleared` (codes cleared recently: nothing stored and the light off, but a permanent P0420 and three incomplete monitors; try it with the `used_car_check` prompt), `partial` (P0128 with coolant at 72 °C, several unsupported sensors, and no freeze frame), and `diesel` (a diesel with P2463, particulate filter soot accumulation, and diesel readiness monitors). These are synthetic teaching examples, not diagnoses or verified vehicle profiles. An unknown scenario stops startup instead of falling back silently. The setting is ignored for real connections.
+Choose another simulated car with **Mock scenario** in the extension's settings, or with `OBD2MCP_MOCK_SCENARIO` in the configuration of another client, and restart the server. The demo command takes for example `--scenario cleared`.
 
-For example, register a separate Claude Code mock server:
+- `catalyst` (default): P0420
+- `healthy`: no codes
+- `misfire`: P0301, on an engine with two cylinder banks
+- `lean`: P0171 with high fuel trims
+- `evap`: P0456, a small leak in the evaporative system
+- `cleared`: codes cleared recently; try it with the `used_car_check` prompt
+- `partial`: P0128, with sensors that do not answer and no freeze frame
+- `diesel`: P2463, soot in the particulate filter, with diesel readiness monitors
 
-```bash
-claude mcp add obd2-lean --env OBD2MCP_CONNECTION=mock --env OBD2MCP_MOCK_SCENARIO=lean -- node "/absolute/path/to/obd2-mcp/dist/index.js"
-```
-
-Restart the server after changing the setting. Each server has independent mock state. Clearing a mock scenario resets its readiness monitors (its permanent code stays, as on a real car) and does not affect any vehicle.
-
-To look at a scenario without an MCP client, add `--scenario` to the demo command, for example `obd2-mcp --demo --summary --scenario cleared` (add `--lang ja` for Japanese).
-
-Not sure what to ask? The mock walkthrough has [a question to try in each scenario](./docs/try-mock.md#a-question-to-try-in-each-scenario).
+The mock walkthrough shows [what each one contains, with a question to try](./docs/try-mock.md#a-question-to-try-in-each-scenario). They are synthetic teaching examples, not diagnoses or verified vehicle profiles. Clearing codes changes only the simulated car; its permanent code stays, as on a real one. An unknown name stops startup, and a real connection ignores the setting.
 
 ## Connecting a real car
 
-You need an ELM327-compatible adapter ([which adapters and cars can work](./docs/adapters.md)) and a computer you can take to the car. Keep it online there, for example through your phone's hotspot: Claude needs the internet. Support varies by vehicle, market, protocol, adapter and connection method; this project has not yet verified a real-vehicle or real-adapter combination.
+You need [a computer that is online at the car, and an adapter](#what-you-need). Support varies by vehicle, market, protocol, adapter and connection method; this project has not yet verified a real vehicle or adapter.
 
 1. **Park,** plug the adapter into the car's OBD-II port and turn the ignition on.
 2. **USB:** connect the cable to the computer. **Classic Bluetooth:** pair the adapter now, in the computer's settings; it gets its power from the car, so the computer cannot find it at home. **WiFi and Bluetooth LE** have limits: read the [adapter guide](./docs/adapters.md) before you go to the car.
 3. **Ask:** *"Connect to my car's adapter."* No port name or restart is needed. That the adapter answers does not mean that the car does, so start with a read-only check such as the trouble codes.
+4. **Unplug the adapter when you are done.** Many draw power all the time and can drain the battery if left in for days.
 
-**What happens then:** `find_adapter` checks only ports that look like an adapter (a known USB-serial chip or a Bluetooth serial port), and for a WiFi adapter, once the computer has joined its network, the usual factory addresses; it asks each to identify itself (`ATZ`), without contacting the vehicle. After asking you, Claude switches the session with `use_adapter`, which first checks that the adapter answers. For safety, `use_adapter` accepts only serial port names, Bluetooth LE device IDs and local-network WiFi addresses, and clearing codes stays disabled unless you have enabled it.
+If something fails, see [connection troubleshooting](./docs/troubleshooting.md).
 
-To set a connection permanently, use the environment variable or CLI flag:
+**What happens in step 3:** `find_adapter` opens only ports that look like an adapter (a known USB-serial chip or a Bluetooth serial port; for a WiFi adapter, the usual factory addresses) and asks each to identify itself (`ATZ`), without contacting the vehicle. After asking you, Claude connects this session with `use_adapter`, which first checks that the adapter answers. For safety, it accepts only serial port names, Bluetooth LE device IDs and local-network WiFi addresses, and clearing codes stays disabled unless you have enabled it.
 
-| Adapter | Setting |
+**To keep a connection** after a restart, set it as **Adapter connection** in the extension's settings, or as `OBD2MCP_CONNECTION` or `--connection` in other clients:
+
+| Adapter | Connection |
 |---|---|
-| USB / Bluetooth (serial port) | `OBD2MCP_CONNECTION=serial:COM3` (Windows) / `serial:/dev/ttyUSB0` (Linux) / `serial:/dev/tty.usbserial-XXXX` (macOS) |
-| Bluetooth on Linux | `OBD2MCP_CONNECTION=serial:/dev/rfcomm0`, after pairing the adapter and binding it with `rfcomm` ([steps](./docs/troubleshooting.md#bluetooth-adapters)) |
-| WiFi | `OBD2MCP_CONNECTION=tcp:192.168.0.10:35000` |
-| Bluetooth LE only (experimental, since v0.10.0, not in the extension) | `OBD2MCP_CONNECTION=ble:<id>`, with an extra package ([steps](./docs/adapters.md#bluetooth-le-only-adapters-experimental)) |
-| Mock (default) | `OBD2MCP_CONNECTION=mock` |
+| USB / Bluetooth (serial port) | `serial:COM3` (Windows) / `serial:/dev/ttyUSB0` (Linux) / `serial:/dev/tty.usbserial-XXXX` (macOS) |
+| Bluetooth on Linux | `serial:/dev/rfcomm0`, after pairing the adapter and binding it with `rfcomm` ([steps](./docs/troubleshooting.md#bluetooth-adapters)) |
+| WiFi | `tcp:192.168.0.10:35000`; an IPv6 address in brackets, such as `tcp:[fe80::1]:35000` |
+| Bluetooth LE only (experimental, since v0.10.0, not in the extension) | `ble:<id>`, with an extra package ([steps](./docs/adapters.md#bluetooth-le-only-adapters-experimental)) |
+| Simulated car (default) | `mock` |
 
-**Find the serial port name.** Ask your MCP client to run `list_serial_ports`, or run `node dist/index.js --list-ports` in a terminal. Both list the ports the operating system reports, with the exact `serial:` value to use, without opening a port or contacting the vehicle. If you are unsure which entry is the adapter, unplug or unpair it and list again. A known USB-serial chip (FTDI, CH340, PL2303 or CP210x) is a hint, not proof that the port is an OBD-II adapter. Listing requires the optional `serialport` dependency; WiFi adapters are not listed.
+**Port name:** ask Claude to run `list_serial_ports`, or run `obd2-mcp --list-ports` in a terminal. Both show the `serial:` values without opening a port ([which one is the adapter?](./docs/troubleshooting.md#find-the-right-connection-value)).
 
-**Units:** answers and the readable report use metric units by default; set `OBD2MCP_UNITS=imperial` (Claude Desktop: *Units* = `imperial`) for °F, mph, miles and psi (and inches of water, inH2O, for the small EVAP vapor pressure that is otherwise in Pa). Tool data itself stays metric, so reports and comparisons stay consistent.
+**Other settings:** `OBD2MCP_BAUD` is the serial baud rate (default 38400; some adapters need 115200). `OBD2MCP_UNITS=imperial` shows °F, mph, miles and psi in answers and the readable report; tool data stays metric. The extension calls them *Serial baud rate* and *Units*.
 
-Serial baud rate defaults to 38400; override with `OBD2MCP_BAUD=115200` if your adapter needs it.
+**Tried it with a real car?** Please [report your setup](https://github.com/shoka-jp/obd2-mcp/issues/new?template=hardware-report.yml), whether it worked or not; the reports are listed in [reported setups](./docs/compatibility.md). `obd2-mcp --check` prints a summary for the report: with the adapter plugged in and the ignition on, it finds the adapter, runs the read-only reads one by one and shows the adapter, the protocol, the voltage and a result for each step, without the VIN or chassis number, port names or addresses. Add `--wifi` or `--ble` for such an adapter, or `--connection serial:COM3`.
 
-A malformed connection, port number or baud rate stops startup with a message naming the setting. Write an IPv6 address in brackets, for example `tcp:[fe80::1]:35000`.
-
-A WiFi adapter that does not accept the connection within 10 seconds returns a timeout error. Check that the computer is on the adapter's network, then ask Claude to reconnect (the `reconnect` tool); no restart is needed.
-
-If the port, pairing, permissions or vehicle replies cause trouble, see [connection troubleshooting](./docs/troubleshooting.md).
-
-**Tried it with a real car?** Please [report your setup](https://github.com/shoka-jp/obd2-mcp/issues/new?template=hardware-report.yml), whether it worked or not. Reports are listed in [reported setups](./docs/compatibility.md); none have been verified by the project yet.
-
-**Quick compatibility check:** with the adapter plugged in and the ignition on, run `obd2-mcp --check` (with the release package: `npm exec --yes --package=<release .tgz URL> -- obd2-mcp --check`; add `--wifi` for a WiFi adapter, or `--connection serial:COM3`). It finds the adapter, runs the read-only reads one by one and prints a summary to paste into the report: adapter, protocol, voltage and a pass/fail line per step, without the VIN or chassis number, port names or addresses.
-
-Claude Code example with a real adapter:
-
-```bash
-claude mcp add obd2 --env OBD2MCP_CONNECTION=serial:COM3 -- node "/absolute/path/to/obd2-mcp/dist/index.js"
-```
+In a terminal, `obd2-mcp` stands for `npm exec --yes --package=<release .tgz URL> -- obd2-mcp`, as in the demo command above, or for `node dist/index.js` after a build from source.
 
 ## Guided prompts
 

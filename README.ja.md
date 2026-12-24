@@ -80,7 +80,7 @@ Node.js 22または24とnpmがあれば、MCPクライアントからv0.10.0の�
 claude mcp add obd2 -- npx -y --package=https://github.com/shoka-jp/obd2-mcp/releases/download/v0.10.0/obd2-mcp-0.10.0.tgz obd2-mcp
 ```
 
-Windows（WSLではない環境）では `npx` の前に `cmd /c` を付けます。
+Windows（WSLではない環境）では `npx` の前に `cmd /c` を付けます。実車のアダプタを使う場合は、`--` の前に `--env OBD2MCP_CONNECTION=serial:COM3` を付けます。
 
 **拡張機能を使わないClaude Desktop**（`claude_desktop_config.json`）:
 
@@ -97,7 +97,7 @@ Windows（WSLではない環境）では `npx` の前に `cmd /c` を付けま�
 
 このファイルは、Claude Desktopの **Settings > Developer > Edit Config**（英語表示での名称。表示言語によって異なります）から開けます。場所は、macOSでは `~/Library/Application Support/Claude/claude_desktop_config.json`、Windowsでは `%APPDATA%\Claude\claude_desktop_config.json` です。保存したら、Claude Desktopを完全に終了してから起動し直してください。サーバーは起動時にだけ読み込まれます。それでもサーバーが起動しない、ツールが表示されないときは、[トラブルシューティングのClaude Desktopの節](./docs/troubleshooting.md#claude-desktopでサーバーが起動しないツールが表示されない)を参照してください。
 
-Windowsでは `"command": "cmd"` とし、`args` の先頭に `"/c", "npx"` を加えます。Claude Desktopが `npx` を見つけられない場合は、フルパス（macOS/Linuxは `which npx`、Windowsは `where npx` で確認）を指定してください。実車のアダプタを使う場合は `"env": {"OBD2MCP_CONNECTION": "serial:COM3"}` を追加します（[実車への接続](#実車への接続)を参照）。URLはv0.10.0を指しているため、更新するときはURLを変更してください。
+Windowsでは `"command": "cmd"` とし、`args` の先頭に `"/c", "npx"` を加えます。実車のアダプタを使う場合は `"env": {"OBD2MCP_CONNECTION": "serial:COM3"}` を追加します。URLはv0.10.0を指しているため、更新するときはURLを変更してください。
 
 **Codex CLI:**
 
@@ -105,11 +105,11 @@ Windowsでは `"command": "cmd"` とし、`args` の先頭に `"/c", "npx"` を�
 codex mcp add obd2 -- npx -y --package=https://github.com/shoka-jp/obd2-mcp/releases/download/v0.10.0/obd2-mcp-0.10.0.tgz obd2-mcp
 ```
 
-サーバーが `~/.codex/config.toml` に登録されます。実車のアダプタを使う場合は、`--` の前に `--env OBD2MCP_CONNECTION=serial:COM3` を付けます。
+サーバーが `~/.codex/config.toml` に登録されます。実車のアダプタを使う場合は、Claude Codeと同じように `--env` を付けます。
 
 **Gemini CLI**（`~/.gemini/settings.json`、またはプロジェクト内の `.gemini/settings.json`）: 上のClaude Desktopと同じ `mcpServers` の内容を追加します（実車のアダプタを使う場合の `env` も同じです）。
 
-**VS Code（GitHub Copilot）**（`~/.copilot/mcp-config.json`、またはワークスペース直下の `.mcp.json`）: 上のClaude Desktopと同じ `mcpServers` の内容を追加し、`"obd2"` の中に `"type": "stdio"` と `"tools": ["*"]` を加えます。`["*"]` はサーバーの全ツールを使えるようにする指定で、ツール名を並べれば絞り込めます。以前の `.vscode/mcp.json`（最上位が `servers`）は、VS Codeのドキュメントで非推奨の形式とされているため、ここでは扱いません。
+**VS Code（GitHub Copilot）**（`~/.copilot/mcp-config.json`、またはワークスペース直下の `.mcp.json`）: 上のClaude Desktopと同じ `mcpServers` の内容を追加し、`"obd2"` の中に `"type": "stdio"` と `"tools": ["*"]` を加えます。`["*"]` はサーバーの全ツールを使えるようにする指定で、ツール名を並べれば絞り込めます。以前の `.vscode/mcp.json` は非推奨です。
 
 Codex CLI・Gemini CLI・VS Codeの設定は、2026-12-02時点の各プロジェクトのソースコードとドキュメントに基づいています。このプロジェクトでは、いずれのクライアントでもobd2-mcpを動かして確認していません。動いた・動かなかったの[報告](https://github.com/shoka-jp/obd2-mcp/issues/new?template=first-experience.yml)を歓迎します。
 
@@ -125,86 +125,56 @@ npm run build
 node -p "require('node:path').resolve('dist/index.js')"
 ```
 
-以下の `/absolute/path/to/obd2-mcp/dist/index.js` は最後のコマンドで表示された実際の絶対パスに置き換えてください。WindowsのJSON設定では区切り文字に `/` を使用できます。
+最後のコマンドが絶対パスを表示します。以下の `/absolute/path/to/obd2-mcp/dist/index.js` を、そのパスに置き換えてください。WindowsのJSON設定でも、区切り文字にスラッシュを使えます。
 
-**Claude Code:**
-
-```bash
-claude mcp add obd2 -- node "/absolute/path/to/obd2-mcp/dist/index.js"
-```
-
-**Claude Desktop**(`claude_desktop_config.json`):
-
-```json
-{
-  "mcpServers": {
-    "obd2": {
-      "command": "node",
-      "args": ["/absolute/path/to/obd2-mcp/dist/index.js"]
-    }
-  }
-}
-```
-
-そして聞いてみてください:「模擬車両の故障コードを読んで、お金を使う前に確認すべきことを教えて」
+- **Claude Code：** `claude mcp add obd2 -- node "/absolute/path/to/obd2-mcp/dist/index.js"`
+- **Claude Desktop：** 上に示した設定の中を、`"command": "node"` と `"args": ["/absolute/path/to/obd2-mcp/dist/index.js"]` に変えます。
 
 ### 別のモックシナリオを試す
 
-MCPクライアントの設定で `OBD2MCP_CONNECTION=mock` と合わせて `OBD2MCP_MOCK_SCENARIO` を指定できます。`catalyst`（既定、P0420）、`healthy`（コードなし）、`misfire`（P0301。2バンクのエンジンで、バンク2のO2センサー `o2_b2s1_voltage`（上流）と `o2_b2s2_voltage`（下流）を読めます）、`lean`（P0171と高めのバンク1燃料補正、上流は広域O2センサー）、`evap`（P0456 蒸発ガス系の微小リーク。この車は `evap_vapor_pressure` にも応答し、わずかな負圧を返します。この値だけではリークの有無は分かりません）、`cleared`（最近コードを消した車：記録済みコードなし・警告灯消灯だが、消去しても残るP0420と未完了のモニターが3つ。`used_car_check` プロンプトで試せます）、`partial`（P0128・水温72℃・一部センサー非対応・フリーズフレームなし）、`diesel`（P2463 粒子状物質フィルターのすす堆積と、ディーゼル用のレディネスモニター）から選べます。いずれも学習用の模擬データで、実車の故障診断や車両プロファイルを保証するものではありません。未対応のシナリオ名では起動を停止します。実車接続時にはこの設定を使用しません。
+別の模擬車両を選ぶには、拡張機能の設定の **Mock scenario** か、ほかのクライアントの設定の `OBD2MCP_MOCK_SCENARIO` に名前を指定し、サーバーを再起動します。デモのコマンドには `--scenario cleared` のように付けます。
 
-たとえばClaude Codeに別のモックサーバーを登録します。
+- `catalyst`（既定）：P0420
+- `healthy`：コードなし
+- `misfire`：P0301。バンクが2つあるエンジン
+- `lean`：P0171と、高めの燃料補正
+- `evap`：P0456。蒸発ガス系統の微小な漏れ
+- `cleared`：最近コードを消した車。`used_car_check` プロンプトで試せます
+- `partial`：P0128。応答しないセンサーがあり、フリーズフレームなし
+- `diesel`：P2463。粒子状物質フィルターのすすの堆積と、ディーゼル用のレディネスモニター
 
-```bash
-claude mcp add obd2-lean --env OBD2MCP_CONNECTION=mock --env OBD2MCP_MOCK_SCENARIO=lean -- node "/absolute/path/to/obd2-mcp/dist/index.js"
-```
-
-設定変更後はサーバーを再起動してください。モックの状態はサーバーごとに独立しています。モックの消去はレディネスをリセットします（消去しても残るコードは実車と同じく残ります）。実車には影響しません。
-
-MCPクライアントなしでシナリオを確認するには、デモのコマンドに `--scenario` を付けます。例：`obd2-mcp --demo --summary --lang ja --scenario cleared`
-
-何を聞けばよいか迷ったら、モックの手順書に[シナリオごとの質問例](./docs/try-mock.md#シナリオごとの質問例)があります。
+それぞれの内容と[質問例](./docs/try-mock.md#シナリオごとの質問例)は、モック体験ガイドにあります。いずれも学習用の模擬データで、故障診断や実在の車両のデータではありません。コードを消去しても、変わるのは模擬車両だけです（消去しても残るコードは、実車と同じく残ります）。知らない名前を指定すると起動を中止し、実車への接続ではこの設定を使いません。
 
 ## 実車への接続
 
-ELM327互換のアダプタ（[使えるアダプタと車](./docs/adapters.md#日本語)）と、車のそばに持って行けるパソコンが必要です。Claudeはインターネットがないと動かないため、スマートフォンのテザリングなどで、車のそばでもパソコンをネットにつないでおきます。対応状況は車種・販売地域・通信規格・アダプタ・接続方式によって異なり、このプロジェクトでは実車とアダプタの組み合わせをまだ検証していません。
+[車のそばでネットにつながるパソコンと、アダプタ](#必要なもの)が必要です。対応状況は車種・販売地域・通信規格・アダプタ・接続方式によって異なり、このプロジェクトでは実車とアダプタをまだ検証していません。
 
 1. **停車して**、アダプタを車のOBD-IIポートに挿し、イグニッションをONにします。
 2. **USB：** ケーブルをパソコンにつなぎます。**クラシックBluetooth：** ここで、パソコンのBluetooth設定からペアリングします。アダプタは車から電気をもらって動くため、家ではパソコンから見つかりません。**WiFiとBluetooth LE** には制限があります。出かける前に[アダプタの選び方](./docs/adapters.md#日本語)を読んでください。
 3. **「車のアダプタにつないで」と頼みます。** ポート名の入力や再起動は不要です。アダプタが応答しても、車が応答するとは限りません。まず、故障コードなど読み取りだけの確認から始めてください。
+4. **終わったらアダプタを抜きます。** 常に電気を使うアダプタが多く、何日も挿したままだとバッテリーが上がることがあります。
 
-**このとき行われること：** `find_adapter` は、アダプタらしいポート（既知のUSBシリアル変換チップやBluetoothのシリアルポート）と、WiFiアダプタのネットワークにつないだ場合はよく使われる初期アドレスだけに識別コマンド（`ATZ`）を送り、車両には何も送りません。そのあとClaudeがあなたに確認し、`use_adapter` がアダプタの応答を確かめてから、このセッションの接続先を切り替えます。安全のため、`use_adapter` が受け付けるのはシリアルポート名、Bluetooth LEの機器ID、家庭内ネットワークのWiFiアドレスだけで、コード消去は、自分で有効にしていない限り無効のままです。
+うまくいかないときは、[接続のトラブルシューティング](./docs/troubleshooting.md#日本語)を参照してください。
 
-接続先を固定するときは、環境変数またはCLIフラグで指定します:
+**手順3で行われること：** `find_adapter` は、アダプタらしいポート（既知のUSBシリアル変換チップやBluetoothのシリアルポート。WiFiアダプタの場合は、よく使われる初期アドレス）だけに識別コマンド（`ATZ`）を送り、車両には何も送りません。そのあとClaudeがあなたに確認し、`use_adapter` がアダプタの応答を確かめてから、このセッションの接続先を切り替えます。安全のため、受け付けるのはシリアルポート名、Bluetooth LEの機器ID、家庭内ネットワークのWiFiアドレスだけです。コード消去は、自分で有効にしていない限り無効のままです。
 
-| アダプタ | 設定 |
+**再起動後も同じ接続先を使うときは、** 拡張機能の設定では **Adapter connection** に、ほかのクライアントでは `OBD2MCP_CONNECTION` か `--connection` に、次の値を指定します。
+
+| アダプタ | 接続先 |
 |---|---|
-| USB / Bluetooth(シリアル) | `OBD2MCP_CONNECTION=serial:COM3`(Windows)/ `serial:/dev/ttyUSB0`(Linux)/ `serial:/dev/tty.usbserial-XXXX`(macOS) |
-| LinuxでのBluetooth | `OBD2MCP_CONNECTION=serial:/dev/rfcomm0`（アダプタをペアリングし、`rfcomm` で割り当てたあと。[手順](./docs/troubleshooting.md#bluetoothアダプタ)） |
-| WiFi | `OBD2MCP_CONNECTION=tcp:192.168.0.10:35000` |
-| Bluetooth LE専用（実験的、v0.10.0以降、拡張機能では使えません） | `OBD2MCP_CONNECTION=ble:<ID>`（追加パッケージが必要。[手順](./docs/adapters.md#bluetooth-le専用アダプタ実験的)） |
-| モック(デフォルト) | `OBD2MCP_CONNECTION=mock` |
+| USB / Bluetooth（シリアル） | `serial:COM3`（Windows）/ `serial:/dev/ttyUSB0`（Linux）/ `serial:/dev/tty.usbserial-XXXX`（macOS） |
+| LinuxでのBluetooth | `serial:/dev/rfcomm0`（アダプタをペアリングし、`rfcomm` で割り当てたあと。[手順](./docs/troubleshooting.md#bluetoothアダプタ)） |
+| WiFi | `tcp:192.168.0.10:35000`（IPv6アドレスは `tcp:[fe80::1]:35000` のように角括弧で囲みます） |
+| Bluetooth LE専用（実験的、v0.10.0以降、拡張機能では使えません） | `ble:<ID>`（追加パッケージが必要。[手順](./docs/adapters.md#bluetooth-le専用アダプタ実験的)） |
+| 模擬車両（既定） | `mock` |
 
-**シリアルポート名を調べる：** MCPクライアントで `list_serial_ports` を実行するか、ターミナルで `node dist/index.js --list-ports` を実行します。OSが認識しているポートと、そのまま使える `serial:` の設定値を一覧表示します。ポートを開いたり車両と通信したりはしません。どれがアダプタか分からない場合は、アダプタを抜く（またはペアリングを解除する）前後で一覧を比べてください。既知のUSBシリアルチップ（FTDI・CH340・PL2303・CP210x）の表示は目安で、OBD-IIアダプタであることの証明ではありません。一覧表示には任意依存の `serialport` が必要です。WiFiアダプタは表示されません。
+**ポート名：** Claudeに `list_serial_ports` を実行してもらうか、ターミナルで `obd2-mcp --list-ports` を実行します。どちらも、ポートを開かずに `serial:` の値を一覧で示します（[どれがアダプタか分からないとき](./docs/troubleshooting.md#正しい接続先を調べる)）。
 
-**単位：** 回答と読みやすいレポートは既定でメートル法です。`OBD2MCP_UNITS=imperial`（Claude Desktopでは「Units」を `imperial`）にすると°F・mph・マイル・psiで表示します（Pa単位の小さな圧力であるEVAPの蒸気圧は水柱インチ、inH2O）。ツールのデータ自体はメートル法のままなので、レポートや比較の一貫性は保たれます。
+**そのほかの設定：** `OBD2MCP_BAUD` はシリアルのボーレートです（既定は38400。115200が必要なアダプタもあります）。`OBD2MCP_UNITS=imperial` にすると、回答と読みやすいレポートを°F・mph・マイル・psiで表示します。ツールのデータはメートル法のままです。拡張機能での名前は「Serial baud rate」と「Units」です。
 
-シリアルのボーレートは既定38400。必要なら`OBD2MCP_BAUD=115200`で変更します。
+**実車で試しましたか？** 動いた場合も動かなかった場合も、[動作報告](https://github.com/shoka-jp/obd2-mcp/issues/new?template=hardware-report.yml)をお願いします。報告は[動作報告のあった環境](./docs/compatibility.md#日本語)に掲載します。`obd2-mcp --check` は、報告に貼り付けられる要約を表示します。アダプタを挿してイグニッションをONにしてから実行すると、アダプタを探し、読み取り専用の確認を1つずつ行い、アダプタ、通信規格、電圧、手順ごとの結果を示します。車台番号、ポート名、アドレスは含みません。WiFiやBluetooth LEのアダプタでは `--wifi` や `--ble` を、接続先を指定するなら `--connection serial:COM3` を付けます。
 
-接続先・ポート番号・ボーレートの形式が正しくない場合は、該当する設定名を示して起動を中止します。IPv6アドレスは `tcp:[fe80::1]:35000` のように角括弧で囲んで指定します。
-
-WiFiアダプターに10秒以内に接続できない場合はタイムアウトのエラーを返します。PCがアダプターのネットワークに接続されているか確認し、Claudeに再接続を頼んでください（`reconnect` ツール。再起動は不要です）。
-
-ポート・ペアリング・権限・車両の応答で困ったときは、[接続のトラブルシューティング](./docs/troubleshooting.md#日本語)を参照してください。
-
-**実車で試しましたか？** 動いた場合も動かなかった場合も、[動作報告](https://github.com/shoka-jp/obd2-mcp/issues/new?template=hardware-report.yml)をお願いします。報告は[動作報告のあった環境](./docs/compatibility.md#日本語)に掲載します（現時点でプロジェクトとして検証済みの環境はありません）。
-
-**かんたん互換性チェック：** アダプタを挿してイグニッションをONにし、`obd2-mcp --check` を実行します（リリースパッケージなら `npm exec --yes --package=<リリースの.tgzのURL> -- obd2-mcp --check`。WiFiアダプタは `--wifi`、接続先を指定するなら `--connection serial:COM3` を追加）。アダプタを探し、読み取り専用の確認を1つずつ行い、報告に貼り付けられる要約（アダプタ、通信方式、電圧、手順ごとの結果）を表示します。車台番号、ポート名、アドレスは含みません。
-
-実車接続でのClaude Code登録例:
-
-```bash
-claude mcp add obd2 --env OBD2MCP_CONNECTION=serial:COM3 -- node "/absolute/path/to/obd2-mcp/dist/index.js"
-```
+ターミナルでの `obd2-mcp` は、上のデモコマンドと同じく `npm exec --yes --package=<リリースの.tgzのURL> -- obd2-mcp` のことです。ソースからビルドした場合は `node dist/index.js` に読み替えてください。
 
 ## ガイド付きプロンプト
 
