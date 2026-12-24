@@ -41,6 +41,13 @@
 
   A car that does not answer one of the three usual PIDs gets one more read-only request (`0160`, its list of the newer ones), once, and again after a pause of 10 seconds. From SAE J1979 as remembered; tested with simulated cars only.
 
+- Cars whose control modules first ask for more time and then answer (`7F xx 78`, "request received, answer follows"). They do that above all for permanent codes, module information, monitor tests and clearing codes. Until now this one line made the whole reading an error, although the answer stood right behind it.
+  - If no answer follows, the error now says that the car asked for more time, and what to do. Before, `read_permanent_dtcs` said that the car does not support permanent codes, `read_ecu_info` listed the information as not supported, and `read_monitor_tests` left the test out without a word.
+  - `clear_dtcs` counts a confirmation that comes after `7F 04 78`. If nothing follows, or if a module that was still busy cannot be identified, it is not certain whether the codes were cleared, and the result says so. The request to clear is still sent only once.
+  - If the line and the answer can come from two modules, the request is sent once more with headers, which name the sender: for lists of trouble codes, and until a car has shown that it has only one module. Cars that never ask for more time get the same requests as before.
+
+  Many adapters stop listening about 0.2 seconds after such a line. An answer that comes later is still not read; reading again can help. Checked with simulated cars and adapters only, not with real ones.
+
 ## [0.10.0] - 2026-12-23
 
 Reads cars that v0.9.0 could not. On cars with CAN (most cars since about 2008), v0.9.0 usually showed an error instead of the trouble codes when there were three or more, and it could fail to connect to older cars with a K-line connection (many Japanese cars from before about 2008), or connect without showing their codes. On cars on which several control modules answer, for example the engine and an automatic transmission, it showed an error; now the codes of all of them are read. The first connection fails less often, more adapters can be used, and Claude is now told to say first when it is reading the simulated car and not yours. New: the diagnostic report reads a few related sensors when certain codes are present; 63 live sensors instead of 38; the region, the maker and the possible model years that the VIN itself gives; the fuel type and the fitted oxygen sensors that the car reports; next steps that fit the error; and, as an experiment, adapters with Bluetooth LE only. Checked with simulated cars and adapters only, not with real ones.
