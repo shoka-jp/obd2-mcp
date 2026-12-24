@@ -94,6 +94,8 @@ export class Elm327 {
   private pause: { until: number; text: string } | null = null;
   /** Until when a module may still be busy with the last request, and how long requests may still wait for that. */
   private busy = { until: 0, left: BUSY_LIMIT };
+  /** A module of this car has asked for more time. */
+  private slow = false;
   private failedStart: { until: number; error: unknown } | null = null;
   /**
    * Headers stay on, because they name the sender: several control modules have answered one request, or the only one has
@@ -174,7 +176,7 @@ export class Elm327 {
         this.pause = null;
         this.busy = { until: 0, left: BUSY_LIMIT };
         this.failedStart = null;
-        this.several = this.nameless = this.fillsLines = this.ownSizes = false;
+        this.several = this.nameless = this.fillsLines = this.ownSizes = this.slow = false;
         this.seen.clear();
         this.there = [];
         this.unnamed = 0;
@@ -334,7 +336,9 @@ export class Elm327 {
         this.busy.left = BUSY_LIMIT;
       }
       this.answered = performance.now();
-      if (splitPending(lines, cmd).pending.length > 0) this.busy.until = this.answered + BUSY_WAIT;
+      const { waits, pending } = splitPending(lines, cmd);
+      this.slow ||= waits.length > 0;
+      if (pending.length > 0) this.busy.until = this.answered + BUSY_WAIT;
       return lines;
     }
     // No answer can simply mean that the vehicle does not support this request. Not so after an adapter error, and
@@ -480,8 +484,9 @@ export class Elm327 {
     if (answers.length === 0) throw new NotSupportedError(cmd, lines.join(" | "));
     this.note(cmd, answers, lines);
     // On the older protocols nothing shows that a line of a list is missing, and one line can be all that is left of two.
-    // So a list with codes is read twice (see askCar).
-    if (CODE_REQUESTS.includes(cmd) && answers.some(({ module, bytes }) => module?.length === 2 && bytes.some(byte => byte > 0))) {
+    // So a list with codes is read twice (see askCar). So is everything where isMissing cannot tell that 7F xx 78 was lost.
+    const unsure = this.slow && this.seen.size > 1 && ["0101", "020200", ...CODE_REQUESTS].includes(cmd);
+    if (unsure || (CODE_REQUESTS.includes(cmd) && answers.some(({ module, bytes }) => module?.length === 2 && bytes.some(byte => byte > 0)))) {
       const second = await this.repeat(cmd);
       const said = (read: string[]) => sorted(splitPending(read, cmd).lines);
       if (said(second) !== said(lines)) throw changed(cmd, lines, second);

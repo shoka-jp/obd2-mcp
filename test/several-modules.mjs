@@ -903,7 +903,7 @@ for (const [label, engine, gearbox, can] of [
     const all = await call('read_dtcs');
     assert.deepEqual([all.isError, all.stored_dtcs, all.modules.map(m => [m.address, m.stored_dtcs, m.pending_dtcs])],
       [false, ['P0420', 'P0171', 'P0730'], [[engine, ['P0420', 'P0171'], ['P0455']], [gearbox, ['P0730'], []]]]);
-    if (can) assert.deepEqual(requests(two), ['0101', '0101', '03', '07']);
+    if (can) assert.deepEqual(requests(two), ['0101', '0101', '03', '03', '07', '07']); // see 'a loss of exactly the line with 78'
   });
 }
 
@@ -1018,7 +1018,7 @@ test('older cars: more time for 0101 does not confuse which module is the engine
   for (const late of ['7A', '6E']) {
     const modules = { '7A': engine, '6E': gearbox };
     const status = modules[late]['0101'];
-    modules[late] = { ...modules[late], '0101': read => (read <= 2 ? wait('0101') : status) };
+    modules[late] = { ...modules[late], '0101': read => (read <= 4 ? wait('0101') : status) }; // it is read twice each time
     const call = await session(t, carWith(modules));
     assert.match((await coolant(call)).error, /^Ambiguous response to "0105": 2 control modules answered \(6E, 7A\)/);
     assert.match((await call('read_readiness')).error, /^Ambiguous response to "0101": 2 control modules answered/);
@@ -1280,6 +1280,32 @@ test('after a 78 without an answer the next request waits, so that the busy modu
       const ask = await session(t, quick);
       for (const tool of ['read_diagnostic_report', 'read_supported_pids', 'read_vin', 'read_ecu_info', 'read_monitor_tests']) await ask(tool);
       assert.deepEqual(quick.waits, []);
+    }
+  }
+});
+
+test('a loss of exactly the line with 78 does not change what the modules say', async t => {
+  const module = (codes, line) => { const answers = says({ stored: codes, pending: codes, permanent: codes, '020200': `420200${codeBytes(codes.slice(0, 1))}` }); return line ? slow(answers) : answers; };
+  const tools = { '0101': 'read_dtcs', '03': 'read_dtcs', '07': 'read_dtcs', '0A': 'read_permanent_dtcs', '020200': 'read_freeze_frame' };
+  // Only the gearbox asks for more time, or both do. The loss begins in the line before the one with 78.
+  for (const [first, commands, from, to] of [[false, Object.keys(tools), 0, 40], [true, ['020200'], 40, 60]]) for (const command of commands) {
+    const read = async at => {
+      const car = carWith({ '7E8': module(['P0301', 'P0302'], first), '7E9': module(['P0730'], true) }), call = await session(t, car), send = car.sendRaw;
+      await call('read_dtcs');
+      let lost = at < 0;
+      car.sendRaw = async sent => {
+        const text = await send(sent);
+        if (sent !== command || lost) return text;
+        lost = true;
+        return text.slice(0, at) + text.slice(at + 20); // as long as a line with 11-bit addresses
+      };
+      const { isError, freeze_frame, ...result } = await call(tools[command]);
+      return isError ? 'error' : freeze_frame ?? result; // the freeze frame of the engine is what counts
+    };
+    const whole = await read(-1);
+    for (let at = from; at < to; at++) {
+      const said = await read(at);
+      if (said !== 'error') assert.deepEqual(said, whole, `${command}, lost at ${at}`);
     }
   }
 });
