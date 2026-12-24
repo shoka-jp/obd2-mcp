@@ -151,6 +151,21 @@ test('an adapter that went to another car without a new connection: never "no co
   assert.deepEqual([again.mil_on, again.stored_dtcs, again.pending_dtcs, again.modules], [false, [], [], undefined]);
 });
 
+test('an engine that is known, but silent when codes are read, is not left out: the lists of the gearbox are not those of the car', async t => {
+  for (const [engine, gearbox, can] of [['7E8', '7E9', true], ['10', '18', false], ['7A', '6E', false]]) {
+    const monitors = '040000';
+    const car = carWith({ [engine]: { ...ENGINE, ...(engine === '7A' ? { '0101': '410181076504' } : {}) }, [gearbox]: { ...says({ monitors, can, permanent: [] }), ...GEARBOX } });
+    const call = await session(t, car);
+    assert.equal((await call('read_live_data', { pids: ['coolant_temp'] })).live_data.coolant_temp.module, engine);
+    delete car.modules[engine]['0101'];
+    for (const [tool, lists] of [['read_dtcs', ['stored_dtcs', 'pending_dtcs']], ['read_permanent_dtcs', ['permanent_dtcs']]]) {
+      const result = await call(tool);
+      for (const list of lists) assert.deepEqual([result[list], Object.fromEntries(result.modules.map(m => [m.address, m[list]]))], [null, { [engine]: null, [gearbox]: [] }], `${tool} ${engine} ${list}`);
+    }
+    assert.match((await call('read_dtcs')).note, /if the adapter was moved, call reconnect and read again/);
+  }
+});
+
 test('an answer that cannot be used is an error of its module, and the others stay readable', async t => {
   const long = ['P0420', 'P0171', 'P0301', 'P0455'];
   for (const [label, stored, error] of [
@@ -659,7 +674,7 @@ test('older cars: a module that is silent about codes has none if it counts none
   const alone = await session(t, carWith({ 10: speed, 18: { ...silent(), ...speed, '0101': '410100040000' } }));
   await alone('read_live_data', { pids: ['vehicle_speed'] });
   const { stored_dtcs, modules } = await alone('read_dtcs');
-  assert.deepEqual([stored_dtcs, modules.map(m => [m.address, m.dtc_count, m.stored_dtcs])], [null, [['18', 0, null]]]);
+  assert.deepEqual([stored_dtcs, modules.map(m => [m.address, m.dtc_count, m.stored_dtcs])], [null, [['10', null, null], ['18', 0, null]]]);
   // A count of another module, or one that is not 0, does not help.
   const pending = { '07': '47000000000000' };
   const unknown = await read({ ...silent(), ...pending }, { ...silent(), ...pending, '0101': undefined });

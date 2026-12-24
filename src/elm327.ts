@@ -113,9 +113,13 @@ export class Elm327 {
     return this.initialized || this.initializing !== null;
   }
 
-  /** The control modules that report trouble codes, once it is known that the car has several modules; empty before. */
+  /**
+   * The control modules that report trouble codes, once it is known that the car has several modules; empty before. The
+   * engine is one of them also when it has only answered other requests: no other module can say that there are no codes.
+   */
   get modules(): string[] {
-    return [...this.seen].filter(([, answered]) => ["0101", ...CODE_REQUESTS].some(cmd => answered.has(cmd))).map(([module]) => module).sort();
+    const engine = engineOf([...this.seen.keys()]);
+    return [...this.seen].filter(([module, answered]) => module === engine || ["0101", ...CODE_REQUESTS].some(cmd => answered.has(cmd))).map(([module]) => module).sort();
   }
 
   async init(): Promise<string> {
