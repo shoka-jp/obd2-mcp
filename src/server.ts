@@ -64,6 +64,22 @@ const MONITORS_CD_DIESEL: Array<[number, string]> = [
  */
 const READ_ONLY = { readOnlyHint: true, destructiveHint: false, idempotentHint: false, openWorldHint: true } as const;
 const DESTRUCTIVE = { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true } as const;
+/**
+ * What the app shows to the user before mode 04 is sent, and the name of the box to tick. It is the only text of this server that
+ * reaches the user directly, without the AI in between, so it has to be in the user's language and say everything by itself.
+ */
+const CLEAR_APPROVAL = {
+  en: {
+    message:
+      "Clear the stored trouble codes of the connected car? The codes of every control module that answers go together, not one of them alone. This also erases what was recorded when the fault came up (freeze frame), and the car's self-tests (readiness monitors) begin again. Approve only when the car is safely parked and you understand this.",
+    approve: "Approve clearing the trouble codes",
+  },
+  ja: {
+    message:
+      "接続中の車に記録された故障コードを消しますか？応答する制御ユニットのコードがまとめて消え、1つだけを選んで消すことはできません。故障したときの記録（フリーズフレーム）も消え、車の自己診断（レディネスモニタ）は最初からやり直しになります。車を安全な場所に停め、内容を理解した場合だけ承認してください。",
+    approve: "故障コードの消去を承認する",
+  },
+} as const;
 /** Reads only local operating-system information, never the adapter or vehicle. */
 const LOCAL_READ_ONLY = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false } as const;
 
@@ -1460,11 +1476,14 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
     "clear_dtcs",
     {
       title: "Clear trouble codes (destructive)",
-      description: "Clear the stored DTCs of every control module that answers OBD-II requests and turn off the MIL (mode 04); it cannot clear one code or one module alone. Permanent DTCs stay. DESTRUCTIVE: also erases freeze frame data and resets readiness monitors, which can make the vehicle fail an emissions inspection until drive cycles complete. On a real vehicle it is disabled unless the user has enabled it: say so before you ask for approval. Call read_dtcs and read_freeze_frame first, and only call this with confirm=true after the user explicitly agrees.",
-      inputSchema: { confirm: z.boolean().describe("Must be true. Confirms the user understands freeze frame data will be lost and readiness monitors reset.") },
+      description: "Clear the stored DTCs of every control module that answers OBD-II requests and turn off the MIL (mode 04); it cannot clear one code or one module alone. Permanent DTCs stay. DESTRUCTIVE: also erases freeze frame data and resets readiness monitors, which can make the vehicle fail an emissions inspection until drive cycles complete. On a real vehicle it is disabled unless the user has enabled it: say so before you ask for approval. Call read_dtcs and read_freeze_frame first, and only call this with confirm=true after the user explicitly agrees, each time.",
+      inputSchema: {
+        confirm: z.boolean().describe("Must be true. Confirms the user understands freeze frame data will be lost and readiness monitors reset."),
+        language: z.enum(["en", "ja"]).optional().describe("Language of the approval question that the app shows the user: en (default) or ja"),
+      },
       annotations: DESTRUCTIVE,
     },
-    async ({ confirm }, { signal }) => {
+    async ({ confirm, language }, { signal }) => {
       if (!confirm) {
         return fail(
           "Not cleared. Set confirm=true only after the user explicitly confirms — clearing erases freeze frame evidence and resets readiness monitors."
@@ -1475,13 +1494,14 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
       }
       const { elm } = session;
       if (!session.mock) {
+        const { message, approve } = CLEAR_APPROVAL[language ?? "en"];
         try {
           const response = await server.server.elicitInput({
             mode: "form",
-            message: "Clear diagnostic trouble codes on the connected vehicle? This erases freeze-frame data and resets readiness monitors. Confirm only when the vehicle is safely parked and you understand the consequences.",
+            message,
             requestedSchema: {
               type: "object",
-              properties: { approve: { type: "boolean", title: "Approve clearing vehicle diagnostic codes", default: false } },
+              properties: { approve: { type: "boolean", title: approve, default: false } },
               required: ["approve"],
             },
           }, { timeout: 120000, signal }); // stopping the call withdraws the question

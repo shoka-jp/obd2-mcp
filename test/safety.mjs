@@ -441,6 +441,31 @@ test('real adapter clearing requires explicit elicitation approval', async () =>
   }
 });
 
+// The app shows this question itself, so no AI can translate it or add what is missing.
+test('the approval question is in the language that was asked for, and says that all codes go together', async () => {
+  const old = process.env.OBD2MCP_ENABLE_CLEAR;
+  process.env.OBD2MCP_ENABLE_CLEAR = '1';
+  try {
+    const en = [/^Clear the stored trouble codes of the connected car\?.*not one of them alone\..*freeze frame.*readiness monitors.*safely parked/, 'Approve clearing the trouble codes'];
+    const ja = [/^接続中の車に記録された故障コードを消しますか？.*1つだけを選んで消すことはできません。.*フリーズフレーム.*レディネスモニタ.*安全な場所に停め/, '故障コードの消去を承認する'];
+    for (const [language, [message, title]] of [[{}, en], [{ language: 'en' }, en], [{ language: 'ja' }, ja]]) {
+      const asked = [];
+      const { client, server } = await clientFor({ '04': '44' }, false, {});
+      client.setRequestHandler(ElicitRequestSchema, async ({ params }) => { asked.push(params); return { action: 'decline' }; });
+      try {
+        const result = await client.callTool({ name: 'clear_dtcs', arguments: { confirm: true, ...language } });
+        assert.match(result.content[0].text, /user approval was not granted/);
+        assert.equal(asked.length, 1);
+        assert.match(asked[0].message, message);
+        assert.deepEqual(asked[0].requestedSchema, { type: 'object', properties: { approve: { type: 'boolean', title, default: false } }, required: ['approve'] });
+      } finally { await client.close(); await server.close(); }
+    }
+  } finally {
+    if (old === undefined) delete process.env.OBD2MCP_ENABLE_CLEAR;
+    else process.env.OBD2MCP_ENABLE_CLEAR = old;
+  }
+});
+
 test('mixed NO DATA and data replies are ambiguous', async () => {
   const elm = new Elm327(adapter({ '03': 'NO DATA\r43 01 04 20\r' }));
   await assert.rejects(elm.obd('03', '43'), /Ambiguous/);

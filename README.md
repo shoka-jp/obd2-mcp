@@ -284,7 +284,7 @@ Protocol references: [ELM327 datasheet, “Talking to the Vehicle”](https://el
 | `reconnect` | Reconnect to the current adapter after it stopped answering (timeout, unplugged, Bluetooth or WiFi dropped), without restarting the server or Claude Desktop. Sends nothing to the car. |
 | `use_adapter` | Connect this session to a found adapter (or back to mock) without editing settings or restarting. Checks the adapter first and keeps the old connection on failure; accepts only serial ports and local-network WiFi addresses. |
 | `list_serial_ports` | List this computer's serial ports and their `serial:` connection values to find a USB or Bluetooth adapter. Does not open a port; works in mock mode. |
-| `clear_dtcs` | Clear codes — **disabled for real adapters by default**; warns that freeze frame evidence is erased and readiness monitors reset |
+| `clear_dtcs` | Clear codes — **disabled for real adapters by default**; the app then asks you to approve, in English or Japanese, because freeze frame evidence is erased and readiness monitors reset |
 
 ## Resources
 

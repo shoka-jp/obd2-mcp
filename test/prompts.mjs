@@ -118,7 +118,7 @@ test('a rule that concerns one tool stands in the description of that tool', asy
       ['read_vin', /only when the user needs it, and remind them to remove it before sharing/],
       ['read_ecu_info', /Do not conclude that a module was modified or tuned, or needs an update/],
       ['read_monitor_tests', /do not guess what they measure/],
-      ['clear_dtcs', /every control module that answers OBD-II requests .*cannot clear one code or one module alone\. Permanent DTCs stay\. .*disabled unless the user has enabled it: say so before you ask for approval/],
+      ['clear_dtcs', /every control module that answers OBD-II requests .*cannot clear one code or one module alone\. Permanent DTCs stay\. .*disabled unless the user has enabled it: say so before you ask for approval\. .*after the user explicitly agrees, each time\./],
     ]) assert.match(tools.find(tool => tool.name === name).description, rule, name);
   });
 });
