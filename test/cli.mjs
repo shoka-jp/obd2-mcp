@@ -128,14 +128,14 @@ for (const [how, leave] of [
   ["dies", ({ child }) => { child.stdin.destroy(); child.stdout.destroy(); }],
   // Only an answer that cannot be written shows this one.
   ["stops reading", ({ child, send }) => { child.stdout.destroy(); send({ id: 99, method: "ping" }); }],
-  // The SDK closes the connection itself.
-  ["sends more than the SDK accepts", ({ child }) => child.stdin.write("x".repeat(11 * 1024 * 1024))],
+  // The SDK closes the connection itself. How long the machine takes to hand over 10 MB does not count (seconds on a Mac).
+  ["sends more than the SDK accepts", ({ child }) => new Promise(resolve => child.stdin.write("x".repeat(10 * 1024 * 1024 + 1), resolve))],
 ]) {
-  test(`when the client ${how} during a call, the server drops it, closes the adapter and leaves`, async t => {
+  test(`when the client ${how} during a call, the server drops it, closes the adapter and leaves`, { timeout: 60000 }, async t => {
     const server = await startServer(t, "mock", bluetooth);
     void server.call("use_adapter", { connection: "ble:000000000002" }); // would wait 12 s for an answer
     await server.logged("fake 000000000002: connect\n");
-    leave(server);
+    await leave(server);
     assert.equal(await server.left(), 0);
     assert.match(server.stderr(), /fake 000000000002: disconnect\n/);
   });

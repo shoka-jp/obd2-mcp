@@ -8,10 +8,16 @@ import { MockTransport } from '../dist/mock.js';
 import { TcpTransport } from '../dist/transport.js';
 import { buildServer } from '../dist/server.js';
 
-/** A WiFi-style adapter on localhost that answers like the mock; `drop()` cuts the current link. */
+/**
+ * A WiFi-style adapter on localhost that answers like the mock. `drop()` cuts the current link and waits until the program
+ * has seen that. `links` are the program's ends of the links, in order.
+ */
 async function wifiAdapter(t) {
   const mock = new MockTransport('catalyst');
   const sockets = new Set();
+  const links = [];
+  const { createConnection } = net;
+  t.mock.method(net, 'createConnection', (...args) => { const link = createConnection(...args); links.push(link); return link; });
   let connections = 0;
   const server = net.createServer(socket => {
     connections++;
@@ -33,7 +39,12 @@ async function wifiAdapter(t) {
   return {
     port: server.address().port,
     connections: () => connections,
-    drop: async () => { for (const s of sockets) s.destroy(); await new Promise(r => setTimeout(r, 50)); },
+    links,
+    drop: async () => {
+      const seen = new Promise(resolve => links.at(-1).once('close', resolve));
+      for (const s of sockets) s.destroy();
+      await seen;
+    },
   };
 }
 
@@ -65,7 +76,7 @@ test('after the link drops, reconnect restores reads without a restart', async t
   assert.equal(data.vehicle_communication, 'not_checked');
   assert.equal(adapter.connections(), 2);
   // A late close event from the dropped link must not break the new one.
-  await new Promise(r => setTimeout(r, 50));
+  adapter.links[0].emit('close');
   assert.deepEqual((await call('read_dtcs')).data.stored_dtcs, ['P0420']);
   assert.deepEqual((await call('read_dtcs')).data.stored_dtcs, ['P0420']);
 });
