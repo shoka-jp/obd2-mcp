@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+### Added
+
+- `read_vin` reads the chassis number (車台番号) of cars sold in Japan, for example `ABC12-1234567` (made up). Such cars usually have no 17-character VIN, and their answer was an error. `vin` is now `null`, `chassis_number` holds the number, and `type_code` is the part before the hyphen, usually the type code (型式) without a prefix such as `DAA-`. A note says that nothing is wrong with the reading, and which of the two a recall lookup in Japan asks for. Unlike a VIN, the number is not decoded.
+  - It has to have its usual form with a hyphen, filled up with zeros or spaces to the length of a VIN, and the car has to give the same answer twice. So a damaged VIN cannot pass for a chassis number. Everything else stays an error. The error now shows the form of the answer, for example `[01][00]x4AAA99-9999999`, but not the number: if your car answers in another way, a report with this text helps.
+  - Privacy is the same as for the VIN. Reports, comparisons and `obd2-mcp --check` do not contain the number.
+  - Errors of `read_vin` no longer quote the answer of the car. Up to v0.10.0 they could contain the VIN in hexadecimal digits.
+  - When the answer of another control module arrived damaged, a part of it can have got into the VIN. The VIN is then read a second time, too.
+
+  From SAE J1979 as remembered, not checked against its text. Tested with simulated cars only.
+
 ### Fixed
 
 - Characters lost between the adapter and the computer could still give wrong trouble codes without an error, because something else took their place. On cars with CAN that was the filler at the end of a list: with 5, 12 or 19 codes one lost byte was enough (`P0171` became `C3103`), and in `read_ecu_info` a calibration ID could lose a character. On cars from before about 2008 (K-line) two lines without the line end between them looked like one list, and a line that was cut could look like no codes. Whole lines have a known size, so an answer with a line of any other size is now read once more. The second answer is used if it is whole and holds what is left of the first one; otherwise it is an error. Whole answers need no further request. A car or an adapter that leaves the filler out, or a car that leaves places empty behind the codes of a short list, gets one request more per connection. The request to clear codes is never repeated. Rare cases remain. Examples: on an older car with one control module, the loss of exactly one whole line from its pending codes, or a line that loses two bytes or more in the very first list after connecting when the car has one stored code; on cars with CAN, a loss that leaves a line of a size that a whole one can have.

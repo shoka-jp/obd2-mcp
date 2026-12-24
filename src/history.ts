@@ -9,8 +9,8 @@ import { parseSavedReport, MAX_SAVED_REPORT_CHARS } from "./compare.js";
  * at start-up. That lets compare_diagnostic_reports compare across days, for
  * example before and after a repair, without the user saving files by hand.
  *
- * Reports from the simulated vehicle are not saved. Reports contain no VIN and
- * no adapter port or address. Nothing leaves the computer.
+ * Reports from the simulated vehicle are not saved. Reports contain no VIN or
+ * chassis number and no adapter port or address. Nothing leaves the computer.
  */
 
 const FILE = /^obd2-report-(\d{8}T\d{6}(?:\d{3})?Z)\.json$/;

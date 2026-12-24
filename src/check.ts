@@ -5,11 +5,12 @@ import { Elm327 } from "./elm327.js";
 import { buildServer } from "./server.js";
 import type { Transport } from "./transport.js";
 import { VERSION } from "./version.js";
+import { CHASSIS_NUMBER } from "./vin.js";
 
 /**
  * `obd2-mcp --check`: a short, read-only test of a real adapter and car that
  * prints a Markdown summary to paste into the "Real setup report" issue form.
- * It never reads the VIN or clears codes, and it leaves out port names,
+ * It never reads the VIN or chassis number or clears codes, and it leaves out port names,
  * network addresses and other identifying details.
  */
 
@@ -45,6 +46,7 @@ export function scrub(text: string): string {
     .replace(/(?:serial:)?(?:\/dev\/[\w.-]+|COM\d+)(?:@\d+)?/gi, "<port>")
     .replace(FILE_PATH, "<path>")
     .replace(/\b[A-HJ-NPR-Z0-9]{17}\b/g, "<VIN>")
+    .replace(new RegExp(`\\b${CHASSIS_NUMBER.source}\\b`, "g"), "<chassis number>")
     .replace(/\s+/g, " ")
     .trim()
     .slice(0, 160);
@@ -150,7 +152,7 @@ export async function runCheck(target: CheckTarget, now: () => number = () => Da
     ...steps.map(s => `| ${s.label} | ${s.result.replace(/\|/g, "/")} | ${seconds(s.ms)} |`),
     "",
     ...nextStep,
-    "Read-only: no VIN was read and no codes were cleared. Port names and network addresses are left out.",
+    "Read-only: no VIN or chassis number was read and no codes were cleared. Port names and network addresses are left out.",
     `Paste this into the real setup report: ${REPORT_FORM}`,
   ].join("\n");
 }

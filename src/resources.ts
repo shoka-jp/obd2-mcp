@@ -146,7 +146,7 @@ export function registerResources(server: McpServer, record: SessionRecord): voi
       uri,
       {
         title,
-        description: "The most recent read_diagnostic_report as readable Markdown to save or hand to a workshop: codes, freeze frame, live data and readiness, with unavailable values and errors kept visible. No VIN and no adapter port or address.",
+        description: "The most recent read_diagnostic_report as readable Markdown to save or hand to a workshop: codes, freeze frame, live data and readiness, with unavailable values and errors kept visible. No VIN or chassis number and no adapter port or address.",
         mimeType: "text/markdown",
       },
       async u => ({

@@ -37,6 +37,10 @@ const HINTS: Array<[RegExp, string]> = [
   [/Adapter rejected AT/i, "The device on this port answered, but not like an ELM327 adapter. It may be the wrong port: ask to find the adapter (find_adapter), or check list_serial_ports. If find_adapter has already named this device, try once more; if that fails too, obd2-mcp cannot use it, and searching again does not help."],
   [/Invalid adapter identity/i, "The device on this port answered, but not like an ELM327 adapter. It may be the wrong port: ask to find the adapter again (find_adapter), or check list_serial_ports."],
   [
+    /VIN response/i,
+    "The car's answer is neither a complete VIN nor a chassis number in its usual form, so it is not shown. Read again. If that does not help, this car has no number stored or writes it in another way: take it from the registration document. A setup report with this error text would help; the text shows only the form of the answer, not the number.",
+  ],
+  [
     // Two lines that begin with the same answer code (4101... | 4101...). For the VIN, the older protocols number the lines of
     // one module (490201... | 490202...), so there the same number has to come twice.
     /Ambiguous or invalid response to "(?:(?!0902)[^"]*": (4[\dA-F]{1,3})[\dA-F ]* \| \1|0902": (?:.* \| )?(49 ?02 ?\d\d).* \| \2)/i,
@@ -51,7 +55,7 @@ const HINTS: Array<[RegExp, string]> = [
     "More than one control module of the car answered this request, and their addresses and answers do not show which one is the engine, so obd2-mcp does not choose. This is not a fault of the car or the adapter. If the adapter was in another car before, call reconnect and read again. read_dtcs still shows the codes of every module. For the other readings, use another scan tool or ask a workshop.",
   ],
   [/Not every control module could be read/i, "The answer of a control module cannot be used, so the codes of this car are not complete. Read them again. What the other modules said is listed under modules."],
-  [/a second read with headers did not match/i, "The car did not give the same answer twice, for example because one control module stayed silent. Read again."],
+  [/a second read (?:with headers )?did not match/i, "The car did not give the same answer twice, for example because one control module stayed silent. Read again."],
 ];
 
 /** `connection` is the one in use: a timeout alone does not tell how the adapter is connected. */

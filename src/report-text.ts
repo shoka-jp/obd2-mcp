@@ -149,7 +149,7 @@ const T = {
     title: "Vehicle diagnostic report",
     simulated: "> **Simulated data.** No real car was connected; these values come from the obd2-mcp mock vehicle.",
     collected: (time: string, number?: number) => `Collected ${time}${number !== undefined ? ` (report ${number} of this session)` : ""} through a generic OBD-II adapter.`,
-    disclaimer: "These are readings, not a diagnosis: a trouble code shows which test failed, not which part is faulty. The VIN is not included.",
+    disclaimer: "These are readings, not a diagnosis: a trouble code shows which test failed, not which part is faulty. The VIN or chassis number is not included.",
     codesHeading: "Warning light and trouble codes",
     mil: "Check-engine light (MIL)",
     on: "on",

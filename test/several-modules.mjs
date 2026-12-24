@@ -880,7 +880,8 @@ test('more time for a long answer: the VIN, also with the echo on, and with the 
     const between = carWith({ [first]: ENGINE, [second]: { '0902': wait('0902') } });
     const { vin, module } = await (await session(t, between))('read_vin');
     assert.deepEqual([vin, module], ['1HGFC2F56GA000042', first]);
-    assert.deepEqual(requests(between), ['0100', '0902', '0902']);
+    // The answer of the other module is missing. A part of it could stand in this one, so the same VIN has to come twice with headers.
+    assert.deepEqual(requests(between), ['0100', '0902', '0902', '0902']);
   }
 });
 

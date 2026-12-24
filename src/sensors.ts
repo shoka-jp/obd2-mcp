@@ -135,5 +135,5 @@ export function sensorReader(adapter: () => Elm327) {
 
 export function requireBytes(bytes: number[], count: number, command: string): void {
   if (bytes.length < count) throw new Error(`Incomplete response to "${command}": expected ${count} bytes, got ${bytes.length}`);
-  if (command !== "0902" && bytes.length !== count) throw new Error(`Ambiguous response to "${command}": expected ${count} bytes, got ${bytes.length}`);
+  if (bytes.length !== count) throw new Error(`Ambiguous response to "${command}": expected ${count} bytes, got ${bytes.length}`);
 }

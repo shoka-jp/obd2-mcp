@@ -6,7 +6,7 @@ labels: ""
 assignees: ""
 ---
 
-Issues are public. Remove VINs, registration plates, credentials, personal information and private network details from text, screenshots and logs.
+Issues are public. Remove VINs, chassis numbers, registration plates, credentials, personal information and private network details from text, screenshots and logs.
 Issueは公開されます。車台番号・ナンバー・認証情報・個人情報・非公開ネットワーク情報は画像やログからも取り除いてください。
 
 ## What happened? / 実際に起きたこと

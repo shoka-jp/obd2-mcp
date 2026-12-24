@@ -33,7 +33,7 @@ import { clearingHint, errorHint } from "./hints.js";
 import { findAdapters, NOT_CHECKED, type FindAdapterResult, type ProbeResult } from "./discover.js";
 import { parseConnection, sessionConnectionError } from "./connection.js";
 import type { Transport } from "./transport.js";
-import { decodeVin } from "./vin.js";
+import { readCarNumber, withoutNumber } from "./vin.js";
 import { decodeFuelSystemStatus, decodeFuelType, decodeObdStandard, decodeOxygenSensors, engineFor, REFRIGERANT_NOTE, type EngineType, type FuelSystemStatus, type OxygenSensors } from "./vehicle-info.js";
 
 const MONITORS_B = ["misfire", "fuel_system", "components"] as const;
@@ -267,8 +267,10 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
   };
 
   const fail = (err: unknown, data: Record<string, unknown> = {}) => {
-    const error = String(err instanceof Error ? err.message : err);
-    const hint = errorHint(error, session.elm.describe());
+    const message = String(err instanceof Error ? err.message : err);
+    const hint = errorHint(message, session.elm.describe());
+    // The hint goes by the whole text. What "no data" and a refusal quote is no part of a number.
+    const error = err instanceof NoDataError ? message : withoutNumber(message);
     return {
       content: [{ type: "text" as const, text: JSON.stringify({ error, ...(hint ? { hint } : {}), ...data }) }],
       isError: true,
@@ -991,7 +993,7 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
     "read_diagnostic_report",
     {
       title: "Collect diagnostic evidence report",
-      description: "Collect stored, pending and permanent codes, freeze frame, live data and readiness in one timestamped report, for a general check, a warning light or a workshop. pids selects other live sensors (the names of read_live_data). Without pids, the default sensors are read and, for certain codes, the few that belong to them: evaporative system, misfire, lean or rich mixture, catalyst efficiency, coolant warm-up or thermostat, mass air flow sensor, oxygen sensor, exhaust gas recirculation (EGR), fuel pressure, throttle or accelerator pedal position, and intake air temperature codes. added_for_codes then says which were added, which the car did not answer and what one reading cannot show; pass that on. The VIN is not read and codes are not cleared. The result contains observations, not a diagnosis. Do not state the meaning of a manufacturer-defined code (see code_info) from memory. Permanent codes, or several incomplete monitors, without stored codes can mean that codes were cleared recently: a question to ask, not proof. After a repair, a permanent code that is still there means that the fix is not confirmed yet, not that it failed. Each report gets a session_report_number, so that compare_diagnostic_reports can compare it with another one, for example after a test drive or a repair. If the user has set a report history folder, reports of a real vehicle are also saved there, and the latest come back after a restart (marked loaded_from).",
+      description: "Collect stored, pending and permanent codes, freeze frame, live data and readiness in one timestamped report, for a general check, a warning light or a workshop. pids selects other live sensors (the names of read_live_data). Without pids, the default sensors are read and, for certain codes, the few that belong to them: evaporative system, misfire, lean or rich mixture, catalyst efficiency, coolant warm-up or thermostat, mass air flow sensor, oxygen sensor, exhaust gas recirculation (EGR), fuel pressure, throttle or accelerator pedal position, and intake air temperature codes. added_for_codes then says which were added, which the car did not answer and what one reading cannot show; pass that on. The VIN or chassis number is not read and codes are not cleared. The result contains observations, not a diagnosis. Do not state the meaning of a manufacturer-defined code (see code_info) from memory. Permanent codes, or several incomplete monitors, without stored codes can mean that codes were cleared recently: a question to ask, not proof. After a repair, a permanent code that is still there means that the fix is not confirmed yet, not that it failed. Each report gets a session_report_number, so that compare_diagnostic_reports can compare it with another one, for example after a test drive or a repair. If the user has set a report history folder, reports of a real vehicle are also saved there, and the latest come back after a restart (marked loaded_from).",
       inputSchema: { pids: z.array(z.string()).optional().describe("Live PID names to read; omit or pass an empty list for the default set") },
       annotations: READ_ONLY,
     },
@@ -1154,7 +1156,7 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
     "format_diagnostic_report",
     {
       title: "Format a diagnostic report to share",
-      description: `Turn a read_diagnostic_report from this session into readable Markdown, in English or Japanese, for the user to save, print or send to a workshop: warning light, stored, pending and permanent codes, the freeze frame kept apart from live data, and readiness monitors, with unavailable values and errors shown as such. No VIN and no adapter port or address. Does not contact the vehicle. Show the text to the user as it is; add symptoms or questions outside it, not inside. Defaults to the latest report; report_number selects another (the last ${KEPT_REPORTS} are kept).`,
+      description: `Turn a read_diagnostic_report from this session into readable Markdown, in English or Japanese, for the user to save, print or send to a workshop: warning light, stored, pending and permanent codes, the freeze frame kept apart from live data, and readiness monitors, with unavailable values and errors shown as such. No VIN or chassis number and no adapter port or address. Does not contact the vehicle. Show the text to the user as it is; add symptoms or questions outside it, not inside. Defaults to the latest report; report_number selects another (the last ${KEPT_REPORTS} are kept).`,
       inputSchema: {
         report_number: z.number().int().min(1).optional().describe("session_report_number; default: the latest report"),
         language: z.enum(["en", "ja"]).optional().describe("en (default) or ja"),
@@ -1202,28 +1204,15 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
   server.registerTool(
     "read_vin",
     {
-      title: "Read VIN",
-      description: "Read the Vehicle Identification Number (VIN) from the ECU (mode 09 PID 02). A VIN identifies the vehicle: call this only when the user needs it, and remind them to remove it before sharing results. `decoded` adds what the VIN's own characters say, worked out offline with no lookup: region, country of the manufacturer identifier, manufacturer for common identifiers (else null), model-year candidates and the check digit. Outside North America and China a check-digit mismatch or a missing year is normal.",
+      title: "Read VIN or chassis number",
+      description: "Read the Vehicle Identification Number (VIN) from the ECU (mode 09 PID 02), or the shorter chassis number (車台番号) that cars sold in Japan usually have instead. Both identify the vehicle: call this only when the user needs it, and remind them to remove it before sharing results. `decoded` adds what the VIN's own characters say, worked out offline with no lookup: region, country of the manufacturer identifier, manufacturer for common identifiers (else null), model-year candidates and the check digit. Outside North America and China a check-digit mismatch or a missing year is normal. With a chassis number, vin is null, chassis_number holds it, and type_code the part before its hyphen, usually the type code (型式).",
       inputSchema: {},
       annotations: READ_ONLY,
     },
     async () => {
       try {
-        const { elm } = session;
-        await elm.findCar();
-        const answers = await elm.answers("0902", "4902");
-        const { module, bytes } = elm.engineAnswer("0902", answers, true);
-        requireBytes(bytes, 18, "0902");
-        // CAN: a data-item count of 1, then 17 characters. Older protocols: 17 characters filled up
-        // to 20 bytes with leading zeros. Accept exactly these two: dropping other bytes or just
-        // taking the last 17 characters can turn a mixed response into a false VIN.
-        const can = bytes.length === 18 && bytes[0] === 0x01;
-        const legacy = bytes.length === 20 && bytes.slice(0, 3).every(b => b === 0x00);
-        if (!can && !legacy) throw new Error("Invalid or ambiguous VIN response");
-        const vin = String.fromCharCode(...bytes.slice(-17));
-        if (!/^[A-HJ-NPR-Z0-9]{17}$/.test(vin)) throw new Error("Invalid or incomplete VIN response");
-        const different = answers.filter(a => a.module !== module && a.bytes.join() !== bytes.join()).map(a => a.module);
-        return wrap({ vin, decoded: decodeVin(vin), ...(module ? { module } : {}), ...(different.length ? { note: `The answer of ${different.join(", ")} to the same request is different or could not be read.` } : {}) });
+        await session.elm.findCar();
+        return wrap(await readCarNumber(session.elm));
       } catch (err) {
         return fail(err);
       }

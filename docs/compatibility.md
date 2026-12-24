@@ -10,7 +10,7 @@ This page lists adapter and vehicle combinations that people have reported from 
 |---|---|---|---|---|---|---|---|
 | — | — | — | — | — | — | No reports yet | — |
 
-**Add your setup:** open a [real setup report](https://github.com/shoka-jp/obd2-mcp/issues/new?template=hardware-report.yml). Partial results and failures are as useful as successes. Test with the vehicle safely parked, use read-only tools, and remove the VIN and personal details before posting.
+**Add your setup:** open a [real setup report](https://github.com/shoka-jp/obd2-mcp/issues/new?template=hardware-report.yml). Partial results and failures are as useful as successes. Test with the vehicle safely parked, use read-only tools, and remove the VIN or chassis number and personal details before posting.
 
 How this page is maintained:
 

@@ -28,6 +28,8 @@ test('common adapter and vehicle errors get a plain-language next step', () => {
     // The older protocols number the lines of a VIN. The same number twice: two modules. Otherwise a line is missing or damaged.
     ...['49020100000031 | 49020100000031 | 49020248474643', '49 02 01 00 00 00 31 | 49 02 02 48 47 46 43 | 49 02 01 00 00 00 31'].map(text => [`Ambiguous or invalid response to "0902": ${text}`, /More than one control module.*not a fault/]),
     ...['49020100000031 | 49020332463536', '49 02 01 00 00 00 31 | 49 02 02 48 47'].map(text => [`Ambiguous or invalid response to "0902": ${text}`, /lost on the way.*Read again/]),
+    ...['Incomplete VIN response. Its form', 'Invalid or ambiguous VIN response. Its form', 'Invalid or incomplete VIN response. Its form'].map(text => [text, /neither a complete VIN nor a chassis number.*Read again\..*registration document.*not the number/]),
+    ...['a second read did not match', 'a second read with headers did not match (4100 | 4100, then 4100)'].map(text => [`Ambiguous response to "0902": ${text}`, /not give the same answer twice.*Read again/]),
     ['Ambiguous response to "03": 2 control modules answered (10, 18); their codes are not combined', /More than one control module.*not a fault/],
     ...['Incomplete DTC response: a part of the answer is missing', 'Incomplete multi-frame response to "03"', 'Invalid frame sequence for "0902"', 'Ambiguous DTC response: unexpected trailing data',
       'Incomplete stored DTC response: vehicle reports 3 code(s), received 2'].map(text => [text, /lost on the way.*says nothing about the car\. Read again/]),

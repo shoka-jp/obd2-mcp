@@ -13,7 +13,7 @@ const SHARED_RULES = [
   "Treat tool results as observations, not a diagnosis. Say when a value is missing, unknown or an error, and never present it as a clean result.",
   "If a result has simulated: true, say clearly that it comes from the mock vehicle, not the user's car.",
   "Do not call clear_dtcs, and do not suggest clearing codes: that erases freeze-frame evidence and resets readiness monitors.",
-  "Do not request the VIN.",
+  "Do not request the VIN or chassis number.",
 ];
 
 const optionalText = (description: string) => z.string().max(2000).optional().describe(description);
@@ -100,7 +100,7 @@ export function registerPrompts(server: McpServer): void {
               "Keep the covering note short enough to read at the counter. Do not add a diagnosis or repair recommendation, and do not edit the formatted report.",
             ],
             language,
-            ["Leave out the VIN, names, contact details, licence plates and private network addresses. Adapter error text can contain device details; shorten it if it is not useful to the mechanic."]
+            ["Leave out the VIN or chassis number, names, contact details, licence plates and private network addresses. Adapter error text can contain device details; shorten it if it is not useful to the mechanic."]
           ),
         ].join("\n")
       )
