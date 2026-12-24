@@ -101,6 +101,18 @@
 
 - `clear_dtcs`: when nobody answers the approval question within two minutes, the error now says that. Before, it blamed the app.
 
+### Documentation
+
+- README (English and Japanese), after reading it as a car owner who has installed nothing yet. It is a quarter shorter, and it says first what you need: a computer and not only a phone, a Claude account, which adapter, and that many electric cars and some of the newest do not answer. In Japanese, how to connect a car no longer stands behind the report and its long table. The steps end with unplugging the adapter, because it can drain the battery. The table of the sensors that a report adds for certain codes no longer repeats the cautions that the report itself gives.
+
+- [Connection troubleshooting](./docs/troubleshooting.md) (EN/JA) begins with what to check at the car. It says that a port which was found needs no setting and no restart, which commands need Node.js and a terminal, and what to do when Windows shows no COM port.
+
+- Corrected, because the program does something else: with `--summary`, the demo command prints neither the freeze frame nor the speed. `node dist/index.js --list-ports` works only after a build from source. `find_adapter` also finds WiFi and Bluetooth LE adapters when it is asked to, and `use_adapter` takes a Bluetooth LE device ID, too. obd2-mcp keeps reports if a folder is set for them, not when somebody asks (`docs/alternatives.md`). In the Spanish guides: only `BUS INIT: ...ERROR` is an error, and `--lang ja` changes the summary of the demo, not the results of the tools. New is that the Claude Desktop extension has no setting to enable clearing codes on a real car.
+
+- The roadmap says briefly what exists and links to the README. In Japanese, links lead to the Japanese half of a page, and a few things that had two names, such as アダプター and アダプタ, have one.
+
+- Tests: `test/docs.mjs` compares, section by section, which names, commands and links the English and the Japanese documents hold, and finds links from Japanese text to the English half of a page.
+
 ## [0.10.0] - 2026-12-23
 
 Reads cars that v0.9.0 could not. On cars with CAN (most cars since about 2008), v0.9.0 usually showed an error instead of the trouble codes when there were three or more, and it could fail to connect to older cars with a K-line connection (many Japanese cars from before about 2008), or connect without showing their codes. On cars on which several control modules answer, for example the engine and an automatic transmission, it showed an error; now the codes of all of them are read. The first connection fails less often, more adapters can be used, and Claude is now told to say first when it is reading the simulated car and not yours. New: the diagnostic report reads a few related sensors when certain codes are present; 63 live sensors instead of 38; the region, the maker and the possible model years that the VIN itself gives; the fuel type and the fitted oxygen sensors that the car reports; next steps that fit the error; and, as an experiment, adapters with Bluetooth LE only. Checked with simulated cars and adapters only, not with real ones.
