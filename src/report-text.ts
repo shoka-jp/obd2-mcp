@@ -273,6 +273,14 @@ const T = {
   },
 };
 
+/** Why a section is missing, in a Japanese report. The error text is English and helps nobody at the counter, so other reasons are left out. */
+const WHY_JA: Array<[RegExp, string]> = [
+  [/asked for more time/, "制御ユニットの応答が間に合いませんでした"],
+  [/UNABLE TO CONNECT|BUS INIT/, "車と通信できませんでした"],
+  [/Timeout|unusable|closed/, "アダプターが応答しませんでした"],
+  [/^(?:Incomplete|Invalid frame)|multi-frame response to "[^"]*"$/, "応答の一部が途中で失われました"],
+];
+
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 
 function section(report: Record<string, unknown>, name: string): { ok: true; data: Record<string, unknown> } | { ok: false; error: string | null } {
@@ -315,7 +323,11 @@ export function renderReport(report: Record<string, unknown>, lang: ReportLangua
   const number = typeof report.session_report_number === "number" ? report.session_report_number : undefined;
   lines.push(t.collected(formatTime(report.started_at) ?? t.unavailable, number), "", t.disclaimer, "");
 
-  const failure = (s: { ok: false; error: string | null }) => `${t.unavailable}${s.error ? (lang === "ja" ? `（${s.error}）` : ` (${s.error})`) : ""}`;
+  const failure = ({ error }: { ok: false; error: string | null }) => {
+    if (lang === "en") return `${t.unavailable}${error ? ` (${error})` : ""}`;
+    const why = WHY_JA.find(([pattern]) => pattern.test(error ?? ""))?.[1];
+    return `${t.unavailable}${why ? `（${why}）` : ""}`;
+  };
   const sep = lang === "ja" ? "：" : ": ";
 
   // Codes

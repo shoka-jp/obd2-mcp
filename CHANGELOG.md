@@ -82,7 +82,7 @@
 
 - When the first line of a long answer, such as a list of three or more codes, was damaged on the way from the adapter, the error had no next step. It now says that a part was lost, and to read again. If two control modules answer and the adapter does not name them, reading again cannot help: the error now says so, with the usual advice for such a car. Tested with simulated cars only.
 
-- `format_diagnostic_report` and the readable report resources show the time of the computer, for example `2026-12-24 21:53 UTC+9`. It was the time in UTC, so in Japan a note for the workshop was nine hours off, and before nine in the morning it carried the date of the day before.
+- `format_diagnostic_report` and the readable report resources show the time of the computer, for example `2026-12-24 21:53 UTC+9`. It was the time in UTC, so in Japan a note for the workshop was nine hours off, and before nine in the morning it carried the date of the day before. In the Japanese report, the reason why something could not be read is now in Japanese, too, or left out. It was an English error text.
 
 ## [0.10.0] - 2026-12-23
 
