@@ -748,7 +748,9 @@ for (const [label, engine, gearbox, can] of [
       assert.deepEqual(requests(car).slice(0, 3), ['010C', '0105', '020200']);
       assert.ok(!car.sent.includes('ATH1'));
     }
-    const two = carWith({ [engine]: slow(says(codes)), [gearbox]: says({ stored: ['P0730'], ...(can ? { permanent: [] } : {}), can }) });
+    // How often it asks for more time can change from one read to the next.
+    const stored = read => [...Array(1 + (read % 2)).fill(wait('03')), says(codes)['03']].flat();
+    const two = carWith({ [engine]: { ...slow(says(codes)), '03': stored }, [gearbox]: says({ stored: ['P0730'], ...(can ? { permanent: [] } : {}), can }) });
     const call = await session(t, two);
     const all = await call('read_dtcs');
     assert.deepEqual([all.isError, all.stored_dtcs, all.modules.map(m => [m.address, m.stored_dtcs, m.pending_dtcs])],
@@ -853,6 +855,9 @@ test('clearing codes: 44 behind a 78 of the same module confirms it, 78 alone do
     assert.match(result.error, /^Unexpected response to "04": one control module was still busy before/);
     assert.match(result.hint, /^It is not certain whether the codes were cleared/);
     assert.deepEqual(requests(car), ['0101', '0101', '04']);
+    // With a name, it is missing by name.
+    const named = await (await session(t, carWith({ '7E8': { '0101': wait('0101') }, '7E9': { ...codes, '04': '44' } }), true))('clear_dtcs', { confirm: true });
+    assert.equal(named.error, 'Not every control module confirmed "04": no answer from 7E8; confirmed by 7E9');
   } finally {
     if (old === undefined) delete process.env.OBD2MCP_ENABLE_CLEAR;
     else process.env.OBD2MCP_ENABLE_CLEAR = old;
