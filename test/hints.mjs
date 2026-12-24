@@ -25,6 +25,9 @@ test('common adapter and vehicle errors get a plain-language next step', () => {
     ['Invalid adapter identity: ?', /find_adapter[^.]*list_serial_ports\.$/],
     ['read ECONNRESET', /ask Claude to reconnect/],
     ...['"0101": 410183076504 | 410181040000', '"0A": 4A 00 | 4A 00', '"020200": 4202000420 | 4202000000 | 4202000000'].map(text => [`Ambiguous or invalid response to ${text}`, /More than one control module.*not a fault/]),
+    // The older protocols number the lines of a VIN. The same number twice: two modules. Otherwise a line is missing or damaged.
+    ...['49020100000031 | 49020100000031 | 49020248474643', '49 02 01 00 00 00 31 | 49 02 02 48 47 46 43 | 49 02 01 00 00 00 31'].map(text => [`Ambiguous or invalid response to "0902": ${text}`, /More than one control module.*not a fault/]),
+    ...['49020100000031 | 49020332463536', '49 02 01 00 00 00 31 | 49 02 02 48 47'].map(text => [`Ambiguous or invalid response to "0902": ${text}`, /lost on the way.*Read again/]),
     ['Ambiguous response to "03": 2 control modules answered (10, 18); their codes are not combined', /More than one control module.*not a fault/],
     ...['Incomplete DTC response: a part of the answer is missing', 'Incomplete multi-frame response to "03"', 'Invalid frame sequence for "0902"', 'Ambiguous DTC response: unexpected trailing data',
       'Incomplete stored DTC response: vehicle reports 3 code(s), received 2'].map(text => [text, /lost on the way.*says nothing about the car\. Read again/]),

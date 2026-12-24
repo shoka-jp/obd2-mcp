@@ -37,12 +37,13 @@ const HINTS: Array<[RegExp, string]> = [
   [/Adapter rejected AT/i, "The device on this port answered, but not like an ELM327 adapter. It may be the wrong port: ask to find the adapter (find_adapter), or check list_serial_ports. If find_adapter has already named this device, try once more; if that fails too, obd2-mcp cannot use it, and searching again does not help."],
   [/Invalid adapter identity/i, "The device on this port answered, but not like an ELM327 adapter. It may be the wrong port: ask to find the adapter again (find_adapter), or check list_serial_ports."],
   [
-    // Two lines that begin with the same answer code (4101... | 4101...).
-    /Ambiguous or invalid response to "[^"]*": (4[\dA-F]{1,3})[\dA-F ]* \| \1/i,
+    // Two lines that begin with the same answer code (4101... | 4101...). For the VIN, the older protocols number the lines of
+    // one module (490201... | 490202...), so there the same number has to come twice.
+    /Ambiguous or invalid response to "(?:(?!0902)[^"]*": (4[\dA-F]{1,3})[\dA-F ]* \| \1|0902": (?:.* \| )?(49 ?02 ?\d\d).* \| \2)/i,
     "More than one control module of the car answered this request, for example the engine and the automatic transmission, but the answer does not show which line is whose, and obd2-mcp does not mix them. This is not a fault of the car. Readings that only the engine answers still work, for example rpm (read_live_data). For the others, use another adapter or ask a workshop.",
   ],
   [
-    /^(?:Incomplete |Invalid frame sequence|Invalid response to "[^"]*": (?!Unexpected|More than one)|Ambiguous DTC response)|a line does not name its control module/i,
+    /^(?:Incomplete |Invalid frame sequence|Invalid response to "[^"]*": (?!Unexpected|More than one)|Ambiguous DTC response|Ambiguous or invalid response to "0902")|a line does not name its control module/i,
     "A part of the car's answer was lost on the way to this computer, so it is not shown. This says nothing about the car. Read again. If it keeps happening, push the adapter in fully and, with Bluetooth, move the computer closer to it.",
   ],
   [

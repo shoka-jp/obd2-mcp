@@ -56,6 +56,8 @@
 
 - On cars on which several control modules answer, a gap in the VIN's answer could give a wrong VIN without an error: when six characters were lost at the end of a line on the way from the adapter, two lines became one, and for example a G turned into a B. The same could happen to a list of exactly nine trouble codes, where P0304 could become P0204. Such a line is now an error. This also concerns v0.10.0. Tested with simulated cars only.
 
+- When a line of the VIN was lost on the way from the adapter on a car with an older protocol, the advice was about several control modules and a workshop. It now says to read again.
+
 ## [0.10.0] - 2026-12-23
 
 Reads cars that v0.9.0 could not. On cars with CAN (most cars since about 2008), v0.9.0 usually showed an error instead of the trouble codes when there were three or more, and it could fail to connect to older cars with a K-line connection (many Japanese cars from before about 2008), or connect without showing their codes. On cars on which several control modules answer, for example the engine and an automatic transmission, it showed an error; now the codes of all of them are read. The first connection fails less often, more adapters can be used, and Claude is now told to say first when it is reading the simulated car and not yours. New: the diagnostic report reads a few related sensors when certain codes are present; 63 live sensors instead of 38; the region, the maker and the possible model years that the VIN itself gives; the fuel type and the fitted oxygen sensors that the car reports; next steps that fit the error; and, as an experiment, adapters with Bluetooth LE only. Checked with simulated cars and adapters only, not with real ones.
