@@ -101,14 +101,14 @@ export function registerPrompts(server: McpServer): void {
     ({ symptoms, language }) =>
       message(
         [
-          "Prepare a handover note for a workshop from my car's OBD-II data.",
+          "Prepare a handover note for a mechanic from my car's OBD-II data.",
           "",
           reported(symptoms),
           "",
           readCar(
             [
               "Call read_diagnostic_report with no arguments, then format_diagnostic_report (language ja if the reply is in Japanese, otherwise en).",
-              "Write a note of at most ten lines, to be read at the counter: the user's words, quoted and marked as theirs; in one plain line, what could not be read and why, without error text; and questions for the workshop. Repeat nothing else from the report. No diagnosis and no repair recommendation.",
+              "Write a note of at most ten lines, to be read at the counter: the user's words, quoted and marked as theirs; in one plain line, what could not be read and why, without error text; and questions for the mechanic. Repeat nothing else from the report. No diagnosis and no repair recommendation.",
               "Give the user the note first and the text of the report under it, unchanged.",
             ],
             language,
@@ -212,7 +212,7 @@ export function registerPrompts(server: McpServer): void {
               "Confirm the car is parked with the ignition on (engine idling outdoors is fine). Readings are only taken while parked.",
               "Call read_dtcs, read_readiness and read_permanent_dtcs. Then call read_supported_pids and, if it lists warmups_since_clear and distance_since_clear, read them with read_live_data: they show how long ago codes were last cleared (by a scan tool, a battery disconnect or a repair).",
               "Report the warning light (MIL) state; stored, pending and permanent codes; and the readiness monitors as complete, incomplete or not_supported. Monitors reported as not_supported do not apply to this car and never count against it.",
-              "Explain the rules of the country where the car is inspected, and of no other, as typical rules rather than this car's verdict. 車検 means Japan; if nothing shows the country, ask. The local inspection program sets the actual rules; suggest checking its website.",
+              "Explain the rules of the country where the car is inspected, and of no other, as typical rules rather than this car's verdict. 車検 means Japan; if nothing shows the country, ask. The inspection program sets the actual rules; suggest checking its website.",
               "In the US, programs following EPA guidance fail a car when the warning light is commanded on, and when too many monitors are incomplete: model years 1996 to 2000 may have up to two incomplete monitors, 2001 and newer up to one. Diesel vehicles and some states are stricter: for example, California allows only the EVAP monitor to be incomplete on 2000 and newer gasoline cars and also fails 2010 and newer cars that report a permanent code.",
               "In Japan, a warning light that stays on is enough to fail. New domestic models introduced from October 2021, and imported models from October 2022, also get an OBD inspection with an official scan tool and a server check for manufacturer-defined \"specific DTCs\" in safety systems such as driver assistance and brakes. This tool cannot read those, so a clean result here does not guarantee passing.",
               "For a diesel (engine_type compression_ignition), the monitors are NMHC catalyst, NOx/SCR, boost pressure, exhaust gas sensor, PM filter and EGR/VVT; the particulate filter monitor often needs a longer drive at steady speed to complete. Diesels from before about 2007 list their monitors under the names of petrol cars, and engine_type can be null (unknown); ask which engine the car has if it matters.",
