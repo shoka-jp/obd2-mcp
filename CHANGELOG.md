@@ -14,6 +14,7 @@
 - Intake pressure, air flow and lambda of cars that state their own scale for them (PID 4F and 50). The raw numbers of such a car mean something else, but were read with the usual scale: a turbocharged engine could show 100 kPa instead of 137, or lambda 0.5 instead of 1.0. The car's scale is now used in live data, `watch_live_data`, the freeze frame and the report (PIDs 0B, 10, 24, 26, 28, 34, 36, 38 and 44).
   - If the car lists the scale but it cannot be read, the value is left out and the reason given, because the number could be wrong by a factor.
   - A car that is asked for one of these values gets one more read-only request (`0140`), which shows whether it has such a scale, and only then the one for the scale. Both are sent once, and again after a pause of 10 seconds, because a USB adapter can go from car to car without a new connection.
+  - With several control modules, the scale is always that of the module that gave the value. A car with a scale of its own gets one more request (`0100`), which every control module answers, to see whether there are several.
   - Reports of such a car that were saved before still hold the old numbers.
 
   This follows SAE J1979 as remembered, not checked against its text. Tested with simulated cars only.

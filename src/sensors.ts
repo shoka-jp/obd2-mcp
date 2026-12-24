@@ -87,31 +87,49 @@ export function sensorReader(adapter: () => Elm327) {
     return value === undefined ? undefined : { ...reading(def, value, answer!.module), pid };
   };
 
+  /**
+   * The highest value that a car has set for a sensor (see PidDef.max), or 0 for the usual scale, always that of the module
+   * whose answer it is for. Undefined when the car has several modules, but this answer has no name.
+   */
+  const maximum = async ({ pid, byte, times }: NonNullable<PidDef["max"]>, module: string | null): Promise<number | undefined> => {
+    // What was asked for before several modules answered has no names and cannot be matched with this answer any more.
+    if (module !== null && [...known.answers.values()].some(kept => Array.isArray(kept) && kept.some(a => a.module === null))) forget();
+    const named = (modules: Array<string | null>) => module === null && modules.some(name => name !== null);
+    // When the car's list of PIDs cannot be read, the request for the scale itself shows whether there is one.
+    const having = await modulesWith(pid).catch(() => undefined);
+    if (having && !having.some(name => module === null || name === module)) return 0;
+    if (named(having ?? [])) return undefined;
+    const scales = await constant(`01${pid}`, !having);
+    if (named(scales.map(s => s.module))) return undefined;
+    const own = scales.find(s => s.module === module);
+    if (!own && having) throw new Error("no answer");
+    const max = own ? own.bytes[byte] * times : 0;
+    // Without names, this scale can be that of another module than the value. Every module answers 0100.
+    if (max > 0 && module === null && named((await constant("0100", true)).map(a => a.module))) return undefined;
+    return max;
+  };
+
   /** One sensor in its unit, live (mode 01) or from the freeze frame (02). */
-  const read = async (def: PidDef, mode: "01" | "02" = "01"): Promise<Reading> => {
-    let bytes: number[], module: string | null;
+  const read = async (def: PidDef, mode: "01" | "02" = "01", again = true): Promise<Reading> => {
+    let answer: ModuleAnswer;
     try {
-      ({ bytes, module } = await ask(mode, def.pid, [def.bytes]));
+      answer = await ask(mode, def.pid, [def.bytes]);
     } catch (err) {
       const newer = err instanceof NoDataError ? await readNewer(def, mode) : undefined;
       if (newer) return newer;
       throw err;
     }
-    let max = 0;
-    if (def.max) {
-      const { pid, byte, times } = def.max;
-      // When the car's list of PIDs cannot be read, the request for the scale itself shows whether there is one.
-      const having = await modulesWith(pid).catch(() => undefined);
-      if (!having || having.some(name => module === null || name === module)) {
-        const scales = await constant(`01${pid}`, !having).catch(err => { throw scaleUnknown(pid, err.message); });
-        // Several modules have answered only now. The same request again shows which of them this value comes from.
-        if (module === null && [...(having ?? []), ...scales.map(s => s.module)].some(name => name !== null)) ({ bytes, module } = await ask(mode, def.pid, [def.bytes]));
-        const own = scales.find(s => s.module === module);
-        if (!own && having?.includes(module)) throw scaleUnknown(pid, "no answer");
-        max = own ? own.bytes[byte] * times : 0;
-      }
+    const { bytes, module } = answer;
+    if (!def.max) return reading(def, def.parse(bytes), module);
+    try {
+      const max = await maximum(def.max, module);
+      if (max !== undefined) return reading(def, decodeSensor(def, bytes, max), module);
+      if (!again) throw new Error("it does not say which control module it is from");
+    } catch (err) {
+      forget(); // "Read it again" has to be a new request
+      throw scaleUnknown(def.max.pid, err instanceof Error ? err.message : String(err));
     }
-    return reading(def, decodeSensor(def, bytes, max), module);
+    return read(def, mode, false); // now the answer has a name
   };
 
   return { read, modulesWith, forget };

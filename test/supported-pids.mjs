@@ -4,7 +4,9 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { Elm327 } from '../dist/elm327.js';
 import { MockTransport, mockPidNames } from '../dist/mock.js';
+import { PIDS } from '../dist/pids.js';
 import { renderReport } from '../dist/report-text.js';
+import { sensorReader } from '../dist/sensors.js';
 import { buildServer } from '../dist/server.js';
 
 async function session(t, responses = {}, name) {
@@ -367,7 +369,8 @@ async function readScaled(t, answers, pids = SCALED) {
 
 test('a car that states its own scale for pressure, air flow and lambda is read with it, and asked for it only once', async t => {
   const { read } = await readScaled(t, OWN_SCALE);
-  assert.deepEqual(await read(), { values: [137.25, 62.5, 1, 1, 1], sent: ['010B', '0140', '014F', '0110', '0150', '0144', '0124', '0134'] });
+  // 0100 shows once that no other module can have given the scale.
+  assert.deepEqual(await read(), { values: [137.25, 62.5, 1, 1, 1], sent: ['010B', '0140', '014F', '0100', '0110', '0150', '0144', '0124', '0134'] });
   assert.deepEqual((await read()).sent, ['010B', '0110', '0144', '0124', '0134']);
 });
 
@@ -397,13 +400,24 @@ test('no value is shown when the scale of the car cannot be read: the number cou
     assert.match(maf, reason);
     assert(Number.isFinite(rpm), 'the other values are read as usual');
   }
-  // One bad answer is not remembered.
-  const answers = { ...OWN_SCALE, ...RAW, '0150': 'NO DATA' };
-  const { client } = await session(t, answers);
-  const maf = async () => JSON.parse((await client.callTool({ name: 'read_live_data', arguments: { pids: ['maf'] } })).content[0].text).live_data.maf;
-  assert.match((await maf()).error, /not shown/);
-  answers['0150'] = OWN_SCALE['0150'];
-  assert.deepEqual(await maf(), { value: 62.5, unit: 'g/s' });
+  // One bad answer is not remembered, nor are two in a row.
+  for (const bad of [{ '0150': 'NO DATA' }, { '0140': 'CAN ERROR', '0150': 'CAN ERROR' }]) {
+    const answers = { ...OWN_SCALE, ...RAW, ...bad };
+    const { client } = await session(t, answers);
+    const maf = async () => JSON.parse((await client.callTool({ name: 'read_live_data', arguments: { pids: ['maf'] } })).content[0].text).live_data.maf;
+    assert.match((await maf()).error, /not shown.*Read it again/);
+    Object.assign(answers, OWN_SCALE);
+    assert.deepEqual(await maf(), { value: 62.5, unit: 'g/s' });
+  }
+});
+
+test('a value that never gets a name on a car with several modules is not shown, and not asked for without end', async () => {
+  const sent = [];
+  const answers = { '0110': [[null, [0x10, 0]]], '0140': [[null, [0xfe, 0xd3, 0x8c, 1]]], '0150': [[null, [100, 0, 0, 0]]], '0100': [['7E8', [0, 0, 0, 0]], ['7E9', [0, 0, 0, 0]]] };
+  const elm = { answers: async cmd => { sent.push(cmd); return answers[cmd].map(([module, bytes]) => ({ module, bytes })); }, engineAnswer: (cmd, [answer]) => answer };
+  const { read } = sensorReader(() => elm);
+  await assert.rejects(read(PIDS.find(p => p.name === 'maf')), /^Error: Read, but not shown: .*it does not say which control module it is from/);
+  assert.deepEqual(sent, ['0110', '0140', '0150', '0100', '0110']);
 });
 
 test('the freeze frame is read with the scale of the car, too, and keeps its other values when that is missing', async t => {
