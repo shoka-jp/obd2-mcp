@@ -513,7 +513,7 @@ test('codes are cleared only when every module confirms it, and the request is n
       const send = car.sendRaw;
       car.sendRaw = command => { if (command === '04') car.headers = false; return send(command); };
     }],
-    ['44', /^Ambiguous or invalid response to "04": 44 \| 44$/, (call, car) => { car.modules['7E8']['0101'] = car.modules['7E9']['0101'] = undefined; }],
+    ['44', null, (call, car) => { car.modules['7E8']['0101'] = car.modules['7E9']['0101'] = undefined; }], // both confirm by name
   ]) {
     const car = carWith({ '7E8': { ...says({ stored: ['P0420'] }), '010C': ENGINE['010C'], '04': '44' }, '7E9': { ...says({ stored: ['P0730'] }), '010C': ENGINE['010C'], '04': answer } });
     const call = await session(t, car, true);
@@ -741,12 +741,11 @@ for (const [label, engine, gearbox, can] of [
       // Each list, and 0101, is read once more with headers: only names show that the answer comes from the same module.
       assert.deepEqual(requests(car), ['0101', '0101', '03', '03', '07', '07']);
       assert.deepEqual((await call('read_permanent_dtcs')).permanent_dtcs, can ? ['P0420'] : null);
-      // Only one module answered 0101, so for other values one request is enough.
+      // The same for a value: that only one module has answered so far does not prove that there is no other one.
       car.sent.length = 0;
       assert.deepEqual((await call('read_live_data', { pids: ['rpm', 'coolant_temp'] })).live_data, { rpm: { value: 750, unit: 'rpm' }, coolant_temp: { value: 83, unit: 'degC' } });
       assert.equal((await call('read_freeze_frame')).freeze_frame.dtc, 'P0420');
-      assert.deepEqual(requests(car).slice(0, 3), ['010C', '0105', '020200']);
-      assert.ok(!car.sent.includes('ATH1'));
+      assert.deepEqual(requests(car).slice(0, 6), ['010C', '010C', '0105', '0105', '020200', '020200']);
     }
     // How often it asks for more time can change from one read to the next.
     const stored = read => [...Array(1 + (read % 2)).fill(wait('03')), says(codes)['03']].flat();
@@ -828,6 +827,9 @@ test('a module that is still busy on the second read is not overlooked: its code
     const car = carWith({ [first]: { '03': read => (read === 1 ? wait('03') : null) }, [second]: says({ can }) });
     assert.match((await (await session(t, car))('read_dtcs')).error, /^Ambiguous response to "03": a second read with headers did not match/);
   }
+  // Two were busy on the first read. One of them is so again, and answers; the other one is silent.
+  const three = carWith({ '7E8': { '0A': read => (read === 1 ? wait('0A') : null) }, '7E9': { '0A': '4A00' }, '7EA': { '0A': read => (read === 1 ? wait('0A') : [wait('0A'), '4A00']) } });
+  assert.match((await (await session(t, three))('read_permanent_dtcs')).error, /^Ambiguous response to "0A": a second read with headers did not match/);
   // The value of the engine is enough, whoever else asked for more time.
   const car = carWith({ '7E8': ENGINE, '7E9': { '0105': read => (read === 1 ? wait('0105') : null) } });
   assert.deepEqual((await (await session(t, car))('read_live_data', { pids: ['coolant_temp'] })).live_data.coolant_temp, { value: 83, unit: 'degC' });
@@ -875,7 +877,7 @@ test('older cars: more time for 0101 does not confuse which module is the engine
   }
 });
 
-test('a new connection, or a pause, forgets that the last car had one module, and which one was its engine', async t => {
+test('a new connection, or a pause: a slow module of the next car is not overlooked, nor taken for the engine of the last one', async t => {
   let clock = 0;
   t.mock.method(performance, 'now', () => clock);
   const coolant = async call => (await call('read_live_data', { pids: ['coolant_temp'] })).live_data.coolant_temp;
@@ -887,7 +889,6 @@ test('a new connection, or a pause, forgets that the last car had one module, an
     clock += 10000;
     car.sent.length = 0;
     assert.equal((await coolant(call)).value, 83, way);
-    assert.deepEqual(requests(car), ['0105'], 'an answer behind 78 is that of the only module');
     Object.assign(car.modules, { '7E8': { '0105': wait('0105') }, '7E9': GEARBOX });
     await toAnotherCar(call);
     car.sent.length = 0;
@@ -966,17 +967,29 @@ test('more time, then "not supported" is a refusal, and a line of codes that loo
   assert.deepEqual((await codes('read_dtcs')).stored_dtcs, ['P0420', 'C3F03', 'C3800']);
 });
 
-test('an adapter without headers: an answer behind 78 counts if only one module has answered 0101', async t => {
-  for (const adapter of ['ignores ATH1', 'rejects ATH1']) {
-    const car = answers => {
-      const made = carWith({ '7E8': answers }, { ignoresHeaders: true });
-      const send = made.sendRaw;
-      if (adapter === 'rejects ATH1') made.sendRaw = async command => (command === 'ATH1' ? '?\r' : send(command));
-      return made;
-    };
-    const codes = says({ stored: ['P0420'], permanent: ['P0420'] });
-    const known = await (await session(t, car({ ...codes, '03': [wait('03'), codes['03']] })))('read_dtcs');
-    assert.deepEqual([known.isError, known.stored_dtcs], [false, ['P0420']], adapter);
-    assert.match((await (await session(t, car(slow(codes))))('read_permanent_dtcs')).error, /^Ambiguous/, adapter);
+test('only the gearbox has answered 0101, and the engine asks for more time: nothing the gearbox says counts for the car', async t => {
+  const old = process.env.OBD2MCP_ENABLE_CLEAR;
+  process.env.OBD2MCP_ENABLE_CLEAR = '1';
+  t.after(() => { if (old === undefined) delete process.env.OBD2MCP_ENABLE_CLEAR; else process.env.OBD2MCP_ENABLE_CLEAR = old; });
+  const engine = Object.fromEntries(['03', '0105', '04'].map(command => [command, wait(command)]));
+  for (const adapter of ['shows headers', 'ignores ATH1', 'rejects ATH1']) {
+    const error = adapter === 'shows headers' ? /7E8 asked for more time/ : /^Ambiguous or invalid response/;
+    for (const first of ['read_dtcs', 'read_live_data', 'clear_dtcs']) {
+      const car = carWith({ '7E8': engine, '7E9': { ...says({ monitors: '040000' }), ...GEARBOX, '04': '44' } }, { ignoresHeaders: adapter === 'ignores ATH1' });
+      const send = car.sendRaw;
+      if (adapter === 'rejects ATH1') car.sendRaw = async command => (command === 'ATH1' ? '?\r' : send(command));
+      const call = await session(t, car, true);
+      await call('read_readiness');
+      for (const tool of [first, 'read_dtcs', 'read_live_data', 'clear_dtcs']) {
+        const result = await call(tool, tool === 'clear_dtcs' ? { confirm: true } : tool === 'read_live_data' ? { pids: ['coolant_temp'] } : {});
+        assert.match(result.live_data?.coolant_temp.error ?? result.error, error, `${adapter}: ${tool}, first ${first}`);
+      }
+    }
+    // One module that confirms is enough without headers, too, as long as nothing else is said.
+    const one = carWith({ '7E8': { ...says({}), '04': '44' } }, { ignoresHeaders: adapter === 'ignores ATH1' });
+    const send = one.sendRaw;
+    if (adapter === 'rejects ATH1') one.sendRaw = async command => (command === 'ATH1' ? '?\r' : send(command));
+    assert.equal((await (await session(t, one, true))('clear_dtcs', { confirm: true })).cleared, true, adapter);
+    assert.deepEqual(requests(one), ['0101', '04']);
   }
 });

@@ -105,7 +105,7 @@ test('ATZ is sent again when it is lost, and answers stay with their command, ho
       assert.deepEqual((await adapter.run(elm.obd('0100', '4100'))).value, [0xbe, 0x3e, 0xb8, 0x11]);
       // No other command is repeated, above all not the one that clears codes.
       assert.match((await adapter.run(elm.obd('04', '44'))).error, /^Timeout waiting for adapter response to "04"/);
-      assert.deepEqual(adapter.sent().slice(start(count).length), ['0100', '04']);
+      assert.deepEqual(adapter.sent().slice(start(count).length), ['0100', 'ATH1', '04', 'closed']);
     });
   }
 });

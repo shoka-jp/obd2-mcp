@@ -100,11 +100,8 @@ export class Elm327 {
   private fillsLines = false;
   /** This car or adapter prints lines of other sizes, for example CAN frames without filler, so they are no sign of lost data. */
   private ownSizes = false;
-  /**
-   * Whether the car has only one module, by the last 0101, which every module answers, if only with a refusal. False if
-   * one asked for more time then and did not show up; null if it is not known, also after a pause (see engineMonitors).
-   */
-  private alone: boolean | null = null;
+  /** At the last 0101, which is read right before codes are cleared, a module asked for more time and did not show up with its name. */
+  private busy = false;
   /** Serializes requests, so a headers-on section (withHeaders) never interleaves with another request. */
   private queue: Promise<unknown> = Promise.resolve();
 
@@ -152,8 +149,7 @@ export class Elm327 {
         this.unanswered.ms = 0;
         this.pause = null;
         this.failedStart = null;
-        this.several = this.nameless = this.fillsLines = this.ownSizes = false;
-        this.alone = null;
+        this.several = this.nameless = this.fillsLines = this.ownSizes = this.busy = false;
         this.seen.clear();
         this.engineMonitors = undefined;
         this.padded.clear();
@@ -301,7 +297,6 @@ export class Elm327 {
       this.unanswered.ms = 0;
       if (performance.now() - this.answered > SAME_CAR) {
         this.engineMonitors = undefined;
-        this.alone = null;
         this.cars++;
       }
       this.answered = performance.now();
@@ -378,10 +373,9 @@ export class Elm327 {
   async answers(cmd: string, prefix: string): Promise<ModuleAnswer[]> {
     return this.exclusive(async () => {
       await this.ensureInit();
-      if (cmd === "0101") this.alone = null;
-      const answers = await (this.several ? this.askModules(cmd, prefix) : this.askCar(cmd, prefix));
-      if (cmd === "0101") this.alone ||= null; // whoever asked for more time has shown up
-      if (cmd === "04" && this.alone === false) throw new Error('Unexpected response to "04": one control module was still busy before, and it is not known whether it has confirmed');
+      const answers = await (this.several ? this.askModules(cmd, prefix) : cmd === "04" ? this.clear(cmd, prefix) : this.askCar(cmd, prefix));
+      if (cmd === "0101") this.busy = false; // whoever asked for more time has shown up
+      if (cmd === "04" && this.busy) throw new Error('Unexpected response to "04": one control module was still busy before, and it is not known whether it has confirmed');
       // Codes are read from every module, but any other value has to be that of the engine (see engineByMonitors). When this
       // brings nothing, it is not asked for again with every value.
       if (answers[0]?.module?.length === 2 && /^0[129]/.test(cmd) && !this.engineMonitors && !engineOf([...this.seen.keys()])) {
@@ -436,23 +430,29 @@ export class Elm327 {
     });
   }
 
+  /**
+   * The request to clear codes is never sent twice, so its answers need their names at once: 44 confirms only what its sender
+   * has done, and another module can still be busy (7F 04 78). Without names, only a single 44 is clear.
+   */
+  private async clear(cmd: string, prefix: string): Promise<ModuleAnswer[]> {
+    const lines = await this.headersOn(() => this.lines(cmd)).catch(err => {
+      if (/^Adapter rejected ATH1/.test(err.message)) return this.lines(cmd); // nothing has been sent to the car yet
+      throw err;
+    });
+    const answers = splitByModule(lines, cmd, prefix, this.padded) ?? [{ module: null, bytes: this.payload(cmd, prefix, lines) }];
+    return answers.length > 1 ? answers : [{ ...answers[0], module: null }];
+  }
+
   private async askCar(cmd: string, prefix: string): Promise<ModuleAnswer[]> {
     const raw = await this.wholeLines(cmd);
     const first = raw.filter(l => !isPending(l, cmd));
     const asked = raw.length - first.length;
-    if (asked && cmd === "0101") this.alone = false; // until this has an answer
-    const alone = this.alone === true;
-    const one = (bytes: number[], lines: string[]) => {
-      if (cmd === "0101") this.alone = lines.length === 1 || null;
-      return [{ module: null, bytes }];
-    };
-    const asOne = () => one(this.payload(cmd, prefix, alone ? splitPending(raw, cmd).lines : raw), raw);
+    if (asked && cmd === "0101") this.busy = true; // until this has an answer
+    const asOne = () => [{ module: null, bytes: this.payload(cmd, prefix, raw) }];
     const sizes = answerSizes(first, cmd, prefix);
-    // An answer behind 7F xx 78 can be the one of another module, unless there is only one. Lists of codes are not taken on
-    // trust, because nobody would notice that a part is missing: a module that is busy can have missed 0101 as well.
-    const doubtful = asked > 0 && first.length > 0 && !(alone && !CODE_REQUESTS.includes(cmd));
-    // The request to clear codes is never sent twice.
-    if (!(sizes.length > 1 || doubtful) || this.nameless || cmd === "04") return asOne();
+    // An answer behind 7F xx 78 can be the one of another module, also when only one has answered 0101: one that is busy can
+    // have missed that as well.
+    if (!(sizes.length > 1 || (asked && first.length)) || this.nameless) return asOne();
     const older = first.some(l => isOlderCodeLine(l, prefix));
     const read = await this.headersOn(async () => {
       const second = await this.repeat(cmd);
@@ -489,7 +489,7 @@ export class Elm327 {
     if (agree && this.several) return answers;
     if (agree && refused) throw new NotSupportedError(cmd, second.join(" | "));
     // One module: a long list on the older protocols, or it sent the same answer twice, which is an error of its own.
-    if (answers.length === 1 && (agree || (!older && answers[0].error))) return one(this.engineAnswer(cmd, answers).bytes, splitPending(second, cmd).lines);
+    if (answers.length === 1 && (agree || (!older && answers[0].error))) return [{ module: null, bytes: this.engineAnswer(cmd, answers).bytes }];
     if (!older && answerSizes(second, cmd, prefix).length > (asked ? 0 : 1)) {
       this.nameless = true;
       return asOne();
