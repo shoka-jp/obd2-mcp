@@ -64,6 +64,11 @@ function codeList(report: Report, key: "stored_dtcs" | "pending_dtcs" | "permane
   const sec = section(report, key === "permanent_dtcs" ? "read_permanent_dtcs" : "read_dtcs", label);
   if (!sec.known) return sec;
   const list = sec.value[key];
+  const sent = sec.value.stored_dtcs_incomplete;
+  if (key === "stored_dtcs" && Array.isArray(sent)) {
+    const codes = sent.filter((c): c is string => typeof c === "string" && CODE.test(c));
+    return { known: false, reason: `the list of stored codes in the ${label} report is not complete: the car counted more than it sent (${codes.join(", ") || "none"})` };
+  }
   if (!Array.isArray(list)) {
     return { known: false, reason: key === "permanent_dtcs"
       ? `the car did not answer the permanent code request in the ${label} report, or does not support it`
@@ -317,7 +322,7 @@ export function compareReports(earlierInput: CompareInput, laterInput: CompareIn
     observations.push("No change in the warning light, stored, pending or permanent codes, freeze frame or readiness monitors that both reports could show.");
   }
   if (missing.length > 0) {
-    observations.push(`Not compared, because at least one report does not have it: ${list(missing)}. This is unknown, not unchanged.`);
+    observations.push(`Not compared, because at least one report does not have it in full: ${list(missing)}. This is unknown, not unchanged.`);
   }
 
   return {

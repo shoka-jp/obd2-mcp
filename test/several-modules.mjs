@@ -193,7 +193,7 @@ test('an answer that cannot be used is an error of its module, and the others st
     ['frames in the wrong order', { raw: ['7E9100A430407300715', '7E9220720075000AAAA'] }, /Frame out of sequence from 7E9/],
     ['a character is lost', { raw: ['7E90643020730071AA'] }, /Unexpected line in a headered response|Incomplete frame from 7E9/],
     ['a byte is lost, and the filler would take its place', { raw: ['7E906430207300715'] }, /Incomplete frame from 7E9/],
-    ['fewer codes than the module counts', '43010730', /7E9 stored_dtcs: Incomplete stored DTC response: vehicle reports 2 code\(s\), received 1/],
+    ['fewer codes than the module counts, and not the same ones twice', read => (read === 1 ? '43010730' : '43010715'), /7E9 stored_dtcs: Incomplete stored DTC response: vehicle reports 2 code\(s\), received 1, then 1/],
     ['a refusal that does not mean "not supported"', '7F0322', /Unexpected answer from 7E9: 7F0322/],
     ['a list without its length, which would name P0730 on an older car', '430730', /7E9 stored_dtcs: Incomplete DTC response/],
   ]) {
@@ -211,6 +211,67 @@ test('an answer that cannot be used is an error of its module, and the others st
   const unnamed = await (await session(t, carWith({ '7E8': says({}), '7E9': { ...says({}), '07': { raw: ['7902470107 30'] } } })))('read_dtcs');
   assert.match(unnamed.error, /^Ambiguous response to "07": a line does not name its control module/);
   assert.match(unnamed.hint, /lost on the way/);
+});
+
+test('a car that sends fewer stored codes than it counts: read once more, and the same list twice is shown, but never as the whole one', async t => {
+  const part = { ...ENGINE, ...says({ stored: ['P0420'], pending: ['P0171'], permanent: [] }), '0101': '410182076504' };
+  const car = carWith({ '7E8': part });
+  const call = await session(t, car, true);
+  const codes = await call('read_dtcs');
+  assert.deepEqual([codes.isError, codes.mil_on, codes.dtc_count, codes.stored_dtcs, codes.stored_dtcs_incomplete, codes.pending_dtcs, codes.modules], [false, true, 2, null, ['P0420'], ['P0171'], undefined]);
+  assert.equal(codes.stored_dtcs_note, 'The car counts 2 stored codes (0101), but sent only 1 (03), twice the same. So stored_dtcs_incomplete is not the whole list. Say that the car counts more codes than it names, and that another scan tool or a workshop may be able to read the others.');
+  assert.ok(codes.code_info.P0420);
+  assert.deepEqual(requests(car), ['0101', '03', '07', '03']);
+  // The report reads the sensors for the code that is known, and both languages say that it is not the only one.
+  const report = await call('read_diagnostic_report');
+  assert.equal(report.sections.read_dtcs.is_error, false);
+  assert.ok(report.sections.read_live_data.data.added_for_codes.codes.includes('P0420'));
+  assert.match(await call('format_diagnostic_report'), /- Stored codes: \*\*not complete\*\* \(the car counts 2, but sent only 1\): P0420 \(SAE\)\n/);
+  assert.match(await call('format_diagnostic_report', { language: 'ja' }), /- 記録されたコード：\*\*一覧は不完全です\*\*（車が数えているのは2件、送られてきたのは1件）：P0420（SAE定義）\n/);
+  // Compared with a report that holds the whole list, no code is called gone.
+  part['03'] = '430204200171';
+  await call('read_diagnostic_report');
+  const { stored_dtcs, observations } = await call('compare_diagnostic_reports');
+  assert.equal(stored_dtcs.status, 'unknown');
+  assert.match(stored_dtcs.reason, /the list of stored codes in the earlier report is not complete/);
+  assert.deepEqual(observations.filter(o => /P0420|P0171/.test(o)), []);
+  // The request to clear codes still goes out once.
+  part['03'] = '43010420';
+  const old = process.env.OBD2MCP_ENABLE_CLEAR;
+  process.env.OBD2MCP_ENABLE_CLEAR = '1';
+  t.after(() => { if (old === undefined) delete process.env.OBD2MCP_ENABLE_CLEAR; else process.env.OBD2MCP_ENABLE_CLEAR = old; });
+  part['04'] = '44';
+  assert.equal((await call('clear_dtcs', { confirm: true })).cleared, true);
+  assert.equal(requests(car).filter(command => command === '04').length, 1);
+});
+
+test('a list that is short only once is read again: a line was lost, or the two reads are an error', async t => {
+  const four = ['P0420', 'P0171', 'P0301', 'P0455'];
+  const lines = listOf('43', four, false);
+  const read = async (...lists) => {
+    const car = carWith({ 10: { ...ENGINE, ...says({ stored: four, can: false }), '03': n => lists[Math.min(n, lists.length) - 1] } });
+    return { ...(await (await session(t, car))('read_dtcs')), sent: requests(car) };
+  };
+  const again = await read(lines.slice(0, 1), lines);
+  assert.deepEqual([again.stored_dtcs, again.stored_dtcs_note], [four, undefined]);
+  assert.deepEqual(again.sent, ['0101', '03', '07', '03', '03'], 'four codes are two lines, which are read with headers as well');
+  const other = await read(lines.slice(0, 1), lines.slice(1));
+  assert.match(other.error, /^Incomplete stored DTC response: vehicle reports 4 code\(s\), received 3, then 1$/);
+  assert.match(other.hint, /Read again/);
+});
+
+test('several modules, and one sends fewer stored codes than it counts: its list and that of the car are marked', async t => {
+  const call = await session(t, carWith({ '7E8': says({ stored: ['P0420'] }), '7E9': { ...says({ stored: ['P0730', 'P0715'] }), '03': '43010730' } }));
+  const report = await call('read_diagnostic_report', { pids: ['rpm'] });
+  const { data, is_error } = report.sections.read_dtcs;
+  assert.deepEqual([is_error, data.dtc_count, data.stored_dtcs, data.stored_dtcs_incomplete], [false, 3, null, ['P0420', 'P0730']]);
+  assert.deepEqual(data.modules.map(m => [m.address, m.dtc_count, m.stored_dtcs, m.stored_dtcs_incomplete]), [['7E8', 1, ['P0420'], undefined], ['7E9', 2, null, ['P0730']]]);
+  assert.match(data.stored_dtcs_note, /^7E9 counts 2 stored codes \(0101\), but sent only 1 \(03\), twice the same\./);
+  const [english, japanese] = [await call('format_diagnostic_report'), await call('format_diagnostic_report', { language: 'ja' })];
+  assert.match(english, /- Stored codes: \*\*not complete\*\* \(a control module counts more codes than it sent\): P0420 \(SAE\), P0730 \(SAE\)\n/);
+  assert.match(english, /  - 7E8 \(usually the engine\): light on; stored P0420; pending none\n  - 7E9 \(usually the transmission\): light on; stored P0730 \(only 1 of 2\); pending none/);
+  assert.match(japanese, /- 記録されたコード：\*\*一覧は不完全です\*\*（数えている件数より少ないコードしか送ってこない制御ユニットがあります）：P0420（SAE定義）、P0730（SAE定義）\n/);
+  assert.match(japanese, /  - 7E9（通常は変速機）：警告灯 点灯／記録 P0730（2件中1件のみ）／保留中 なし/);
 });
 
 test('an older car: a list with codes is read twice for every module, and a line that is missing once is an error', async t => {
@@ -265,7 +326,7 @@ test('long lists of two modules, mixed line by line and in any order', async t =
 test('a module that stays silent on the second read is an error at first and visible as unknown later', async t => {
   let silent = true;
   const gearbox = says({ stored: ['P0730'] });
-  const call = await session(t, carWith({ '7E8': says({}), '7E9': { ...gearbox, '0101': read => (read === 2 && silent ? null : gearbox['0101']), '03': read => (read === 2 ? null : gearbox['03']) } }));
+  const call = await session(t, carWith({ '7E8': says({}), '7E9': { ...gearbox, '0101': read => (read === 2 && silent ? null : gearbox['0101']), '03': read => (read === 2 || read === 3 ? null : gearbox['03']) } }));
   const first = await call('read_dtcs');
   assert.match(first.error, /^Ambiguous response to "0101": a second read with headers did not match/);
   assert.match(first.hint, /Read again/);
@@ -273,8 +334,10 @@ test('a module that stays silent on the second read is an error at first and vis
   assert.deepEqual((await call('read_dtcs')).stored_dtcs, ['P0730']);
   // Known by now, so its silence is not "no codes": it counts one, but does not name it.
   const later = await call('read_dtcs');
-  assert.match(later.error, /7E9 stored_dtcs: Incomplete stored DTC response: vehicle reports 1 code\(s\), received 0/);
-  assert.equal(later.modules[1].stored_dtcs, null);
+  assert.deepEqual([later.stored_dtcs, later.stored_dtcs_incomplete, later.modules.map(m => [m.stored_dtcs, m.stored_dtcs_incomplete])], [null, [], [[[], undefined], [null, []]]]);
+  assert.match(later.stored_dtcs_note, /^7E9 counts 1 stored code \(0101\), but sent none \(03\), twice the same\./);
+  // A silence that does not last costs one request more.
+  assert.deepEqual((await call('read_dtcs')).stored_dtcs, ['P0730']);
 });
 
 test('when a later request is the first that several modules answer, the earlier ones are read again to learn who sent them', async t => {
@@ -715,9 +778,9 @@ test('older cars: a module that is silent about codes has none if it counts none
   const unknown = await read({ ...silent(), ...pending }, { ...silent(), ...pending, '0101': undefined });
   assert.deepEqual([unknown.codes.data.stored_dtcs, unknown.codes.data.modules.map(m => m.stored_dtcs)], [null, [[], null]]);
   const counted = await read(silent(), { ...silent(), '0101': '410101076504' });
-  assert.equal(counted.codes.is_error, true);
-  assert.match(counted.codes.data.error, /18 stored_dtcs: Incomplete stored DTC response: vehicle reports 1 code\(s\), received 0/);
-  assert.deepEqual(counted.codes.data.modules.map(m => m.stored_dtcs), [[], null]);
+  assert.deepEqual([counted.codes.data.stored_dtcs, counted.codes.data.stored_dtcs_incomplete, counted.codes.data.modules.map(m => m.stored_dtcs)], [null, [], [[], null]]);
+  assert.match(counted.codes.data.stored_dtcs_note, /^10 sent no list of stored codes.*\. 18 counts 1 stored code \(0101\), but sent none \(03\), twice the same\./);
+  assert.match(counted.text, /- Stored codes: \*\*not complete\*\* \(a control module counts more codes than it sent\)\n/);
   // A list that arrives damaged is not silence, whatever the module counts.
   const damaged = await read(silent(), { ...silent(), '03': { raw: ['486B18430730071507'] } });
   assert.match(damaged.codes.data.error, /18 stored_dtcs: Incomplete answer from 18/);

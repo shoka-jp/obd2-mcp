@@ -522,6 +522,20 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
       const unnamed = (values: ModuleValue<unknown>[]) => session.elm.modules.length > 0 && values.some(v => v.module === null);
       if (unnamed(stored)) stored = await readList("03", "43");
       if (unnamed(status)) status = await readStatus();
+      // A module can count more codes than it sends. If a line was lost, the next list is whole. The same list twice is all
+      // that this car sends: its codes are shown then, but never in the place of a whole list.
+      const tooShort = () => status.flatMap(({ module, value }) => {
+        const list = stored.find(v => v.module === module);
+        const codes = list?.value ?? [];
+        return value && !list?.error && codes.length < value.dtc_count ? [{ module, count: value.dtc_count, codes }] : [];
+      });
+      const before = tooShort();
+      if (before.length > 0) {
+        stored = await readList("03", "43");
+        if (unnamed(status)) status = await readStatus();
+      }
+      const short = before.length > 0 ? tooShort().map(s => ({ ...s, first: before.find(b => b.module === s.module)?.codes })) : [];
+      const incomplete = short.filter(({ codes, first }) => first?.join() === codes.join());
       // On J1850 and ISO 9141-2 (protocols 1 to 3), a module without codes need not answer 03. Its own status can then say
       // that there are none, if nothing in it speaks against that: a light that is on belongs to a code, and a status that
       // names no monitor may not be filled in at all. To refuse 03 is not silence. And the engine has to be among the modules
@@ -532,28 +546,36 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
       const modules = modulesIn(status, stored, pending).map(module => {
         const of = <T>(values: ModuleValue<T>[]) => values.find(v => v.module === module);
         const [light, codes, early] = [of(status), of(stored), of(pending)];
-        const count = light?.value?.dtc_count ?? null;
-        const received = codes?.value?.length ?? 0;
-        const missing = count !== null && received < count ? `Incomplete stored DTC response: vehicle reports ${count} code(s), received ${received}` : undefined;
+        const partly = incomplete.find(s => s.module === module);
+        const lost = partly ? undefined : short.find(s => s.module === module);
+        const missing = lost && `Incomplete stored DTC response: vehicle reports ${lost.count} code(s), received ${lost.first?.length ?? "all"}, then ${lost.codes.length}`;
         if (missing && module === null) throw new Error(missing);
         return {
           ...moduleName(module),
           mil_on: light?.value?.mil_on ?? null,
-          dtc_count: count,
-          stored_dtcs: codes?.value ?? (silent.includes(module) ? [] : null),
+          dtc_count: light?.value?.dtc_count ?? null,
+          stored_dtcs: partly ? null : codes?.value ?? (silent.includes(module) ? [] : null),
+          ...(partly ? { stored_dtcs_incomplete: partly.codes } : {}),
           pending_dtcs: early?.value ?? null,
           ...errorsOf({ mil_on: light?.error, stored_dtcs: codes?.error ?? missing, pending_dtcs: early?.error }),
         };
       });
       const counts = modules.map(m => m.dtc_count);
-      const [all, allPending] = [allCodes(modules.map(m => m.stored_dtcs)), allCodes(modules.map(m => m.pending_dtcs))];
+      const sent = allCodes(modules.map(m => m.stored_dtcs_incomplete ?? m.stored_dtcs));
+      const allPending = allCodes(modules.map(m => m.pending_dtcs));
+      const notes = [
+        ...(silent.length ? [`${silent.map(module => module ?? "The car").join(", ")} sent no list of stored codes (03), as older cars may do when there are none. The status (0101) of the same control module shows that there are none: its count is 0 and it does not turn the warning light on.`] : []),
+        ...incomplete.map(({ module, count, codes }) => `${module ?? "The car"} counts ${count} stored code${count === 1 ? "" : "s"} (0101), but sent ${codes.length ? `only ${codes.length}` : "none"} (03), twice the same.`),
+        ...(incomplete.length ? ["So stored_dtcs_incomplete is not the whole list. Say that the car counts more codes than it names, and that another scan tool or a workshop may be able to read the others."] : []),
+      ];
       return wrapModules({
         mil_on: anyOn(modules.map(m => m.mil_on)),
         dtc_count: counts.includes(null) ? null : counts.reduce((sum: number, count) => sum + count!, 0),
-        stored_dtcs: all,
-        ...(silent.length ? { stored_dtcs_note: `${silent.map(module => module ?? "The car").join(", ")} sent no list of stored codes (03), as older cars may do when there are none. The status (0101) of the same control module shows that there are none: its count is 0 and it does not turn the warning light on.` } : {}),
+        stored_dtcs: incomplete.length ? null : sent,
+        ...(incomplete.length ? { stored_dtcs_incomplete: sent ?? [] } : {}),
+        ...(notes.length ? { stored_dtcs_note: notes.join(" ") } : {}),
         pending_dtcs: allPending,
-      }, modules, [...(all ?? []), ...(allPending ?? [])], modules.some(m => !m.errors && [m.mil_on, m.stored_dtcs, m.pending_dtcs].every(said => said === null)) ? SILENT_MODULE : "");
+      }, modules, [...(sent ?? []), ...(allPending ?? [])], modules.some(m => !m.errors && [m.mil_on, m.stored_dtcs, m.pending_dtcs].every(said => said === null)) ? SILENT_MODULE : "");
     } catch (err) {
       return fail(err);
     }
@@ -563,7 +585,7 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
     "read_dtcs",
     {
       title: "Read trouble codes",
-      description: "Read diagnostic trouble codes: stored (confirmed) DTCs, pending DTCs, MIL (check-engine light) state, and DTC count. A null code list means the adapter returned no data, not that there are no codes. code_info tells, for each code, its system, whether SAE or the manufacturer defines its meaning and, where known, the area its range covers; do not state the meaning of a manufacturer-defined code from memory. For a warning light, read_diagnostic_report returns this together with the freeze frame, live data and readiness.",
+      description: "Read diagnostic trouble codes: stored (confirmed) DTCs, pending DTCs, MIL (check-engine light) state, and DTC count. A null code list means the adapter returned no data, not that there are no codes. If the car counts more stored codes than it sends, stored_dtcs is null too, and stored_dtcs_incomplete holds the ones it sent: never present them as all codes. code_info tells, for each code, its system, whether SAE or the manufacturer defines its meaning and, where known, the area its range covers; do not state the meaning of a manufacturer-defined code from memory. For a warning light, read_diagnostic_report returns this together with the freeze frame, live data and readiness.",
       inputSchema: {},
       annotations: READ_ONLY,
     },
@@ -1015,7 +1037,7 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
         engineModule ??= data.engine_module; // the same in every section, so the report says this once, too
         delete data.engine_module;
         if (usesDefaults && (name === "read_dtcs" || name === "read_permanent_dtcs")) {
-          for (const key of ["stored_dtcs", "pending_dtcs", "permanent_dtcs"]) {
+          for (const key of ["stored_dtcs", "stored_dtcs_incomplete", "pending_dtcs", "permanent_dtcs"]) {
             const list = data[key];
             if (!Array.isArray(list)) continue;
             for (const code of list) {

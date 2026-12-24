@@ -192,12 +192,15 @@ test('rejects short status data and incomplete PID data', async () => {
 });
 
 test('does not report an empty code list when the vehicle reports a stored code', async () => {
-  const { client, server } = await clientFor({ '0101': '41 01 81 07 E5 04', '03': 'NO DATA', '07': 'NO DATA' });
-  try {
-    const result = await client.callTool({ name: 'read_dtcs', arguments: {} });
-    assert.equal(result.isError, true);
-    assert.match(result.content[0].text, /Incomplete stored DTC response/);
-  } finally { await client.close(); await server.close(); }
+  for (const [silence, empty] of [['NO DATA', 'NO DATA'], ['43 00 00 00 00 00 00', '47 00 00 00 00 00 00'], ['7F 03 11', '7F 07 11']]) {
+    const { client, server } = await clientFor({ ATDPN: 'A3', '0101': '41 01 81 07 E5 04', '03': silence, '07': empty });
+    try {
+      const result = await client.callTool({ name: 'read_dtcs', arguments: {} });
+      const { mil_on, dtc_count, stored_dtcs, stored_dtcs_incomplete, stored_dtcs_note } = JSON.parse(result.content[0].text);
+      assert.deepEqual([mil_on, dtc_count, stored_dtcs, stored_dtcs_incomplete], [true, 1, null, []], silence);
+      assert.match(stored_dtcs_note, /^The car counts 1 stored code \(0101\), but sent none \(03\), twice the same\. So stored_dtcs_incomplete is not the whole list\./);
+    } finally { await client.close(); await server.close(); }
+  }
 });
 
 test('NO DATA is reported as unavailable; only stored codes can be "none" then, when the protocol allows silence and the status of the car speaks for it', async () => {

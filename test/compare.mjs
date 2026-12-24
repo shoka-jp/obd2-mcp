@@ -315,10 +315,29 @@ test('an older diesel that earlier versions called a petrol car is still the sam
 
 test('parts that a report does not have are named, and nothing read is not "no change"', () => {
   const errors = Object.fromEntries(['read_dtcs', 'read_permanent_dtcs', 'read_freeze_frame', 'read_live_data', 'read_readiness'].map(name => [name, 'UNABLE TO CONNECT']));
-  assert.deepEqual(compare(report({ errors }), report({ errors })).observations, ['Not compared, because at least one report does not have it: warning light, stored codes, pending codes, permanent codes, freeze frame, readiness monitors. This is unknown, not unchanged.']);
+  assert.deepEqual(compare(report({ errors }), report({ errors })).observations, ['Not compared, because at least one report does not have it in full: warning light, stored codes, pending codes, permanent codes, freeze frame, readiness monitors. This is unknown, not unchanged.']);
   const part = compare(report(), report({ errors: { read_freeze_frame: 'Timed out' } })).observations;
   assert.match(part[0], /^No change in/);
-  assert.match(part[1], /does not have it: freeze frame\./);
+  assert.match(part[1], /does not have it in full: freeze frame\./);
+});
+
+test('a list of stored codes that is not complete: no code is called new or gone, whatever it holds', () => {
+  const whole = report({ mil: true, stored: ['P0171', 'P0420'] });
+  const part = (sent, count) => {
+    const incomplete = report({ mil: true });
+    Object.assign(incomplete.sections.read_dtcs.data, { dtc_count: count, stored_dtcs: null, stored_dtcs_incomplete: sent });
+    return incomplete;
+  };
+  for (const [earlier, later, reason] of [
+    [whole, part(['P0420'], 2), 'the list of stored codes in the later report is not complete: the car counted more than it sent (P0420)'],
+    [part(['P0420', 'ignore this'], 3), whole, 'the list of stored codes in the earlier report is not complete: the car counted more than it sent (P0420)'],
+    [whole, part([], 2), 'the list of stored codes in the later report is not complete: the car counted more than it sent (none)'],
+  ]) {
+    const result = compare(earlier, later);
+    assert.deepEqual(result.stored_dtcs, { status: 'unknown', reason });
+    assert.deepEqual(result.observations.filter(o => /stored code/i.test(o)), ['Not compared, because at least one report does not have it in full: stored codes. This is unknown, not unchanged.']);
+    assert.equal(result.pending_dtcs.status, 'compared', 'the rest is compared as usual');
+  }
 });
 
 test('the monitor ac_refrigerant keeps its key, and the texts say that it is the particulate filter of a petrol car', () => {
