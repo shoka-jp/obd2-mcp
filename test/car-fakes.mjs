@@ -1,4 +1,5 @@
 // Simulated cars at the level of the adapter's answers, for tests in which control modules, headers or damaged lines matter.
+// evals/ uses them, too, and is not part of npm test: after a change here, run node evals/key/check.mjs.
 
 export const hex = bytes => bytes.map(byte => byte.toString(16).toUpperCase().padStart(2, '0')).join('');
 export const bytesOf = text => text.match(/../g).map(byte => parseInt(byte, 16));

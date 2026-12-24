@@ -5,6 +5,7 @@ dist/
 Thumbs.db
 .env
 build/
+evals/key/log/
 *.mcpb
 __pycache__/
 *.pyc

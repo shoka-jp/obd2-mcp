@@ -23,6 +23,8 @@ Browse [open good first issues](https://github.com/shoka-jp/obd2-mcp/issues?q=is
 
 For packaging or installation changes, also run `npm run test:package`. This verifies a clean tarball and its mock demo after installation into a temporary consumer directory. See the [release checklist](./docs/releasing.md).
 
+Before a release, and when you change a text that an AI reads (server instructions, tool descriptions, hints, notes, prompts), also play the [conversations with car owners](./evals/README.md). They show what an AI tells the owner in the end. They need AIs and somebody who reads the answers, so they are not part of `npm test`.
+
 Use the mock vehicle for development. Clearly distinguish mock results from real-hardware results. Include adapter and OS details for hardware-specific changes; never claim compatibility you have not tested.
 
 Keep English and Japanese user-facing instructions aligned: `npm test` compares the names, commands and links in both (`test/docs.mjs`). If you can write only one of them, say so in the pull request; the check stays red until the other one follows. The Spanish pages are shorter versions and do not have to follow every change; if a change makes one of them wrong, fix it or note it in the pull request. Do not include VINs, chassis numbers, credentials, or personal information in fixtures or logs.
@@ -79,5 +81,7 @@ For a small documentation fix without installing Git:
 [初めての方向けIssue](https://github.com/shoka-jp/obd2-mcp/issues?q=is%3Aissue%20is%3Aopen%20label%3A%22good%20first%20issue%22)から、目的と確認方法を見て選べます。作業の重複を避けるため、着手前にIssueへ一言コメントしてください。質問・報告・PRは日本語でも歓迎します。スペイン語での質問や、[スペイン語の短い案内](./docs/README.es.md)の修正も歓迎します（この貢献ガイド自体は英語と日本語のみです）。車やAIアカウントを使わずにできるドキュメントやモックのテストもあります。詳しくは各Issueをご確認ください。
 
 配布・導入に関わる変更では `npm run test:package` も実行してください。ビルド前のソースから作った配布物を、一時ディレクトリへインストールして検証します。[公開前チェックリスト](./docs/releasing.md#日本語)も参照してください。
+
+公開前と、AIが読む文（サーバーの指示、ツールの説明、ヒント、注記、プロンプト）を変えたときは、[車の持ち主との会話テスト](./evals/README.md)も行ってください。AIが最後に持ち主へ何を伝えるかを確かめるテストです。AIと、その答えを読む人が必要なため、`npm test` には含めていません。
 
 小さなドキュメント修正や、再現手順つきの不具合報告から歓迎します。開発時は模擬車両を利用し、`npm ci` → 修正 → `npm test` の順で確認してください。PRには変更理由と検証結果を記載し、実車で未検証の対応を保証しないでください。利用者向けの説明は英日で揃え（`npm test` の `test/docs.mjs` が、名前・コマンド・リンクを英日で比べます。片方の言語しか書けない場合は、PRにその旨を書いてください。もう一方が揃うまで、この検証は失敗のままです）、ログやテストデータから個人情報を除いてください。
