@@ -183,7 +183,7 @@ test('characters lost in the first answer are read again; a car or adapter witho
   const usual = await session(t);
   const wanted = (await usual.call('read_ecu_info')).data;
   // MOCK-ECM-A540 without one byte was MOCK-ECM-A50; other bytes make a module lose all it supports, or its address.
-  for (const [command, from, to] of [['0904', '7E8 22 35 34 30', '7E8 22 35 30'], ['0900', '49 00 54 40', '49 00 40'], ['0900', '7E8', 'E8']]) {
+  for (const [command, from, to] of [['0904', '7E8 22 35 34 30', '7E8 22 35 30'], ['0900', '49 00 54 40', '49 00 40'], ['0900', '7E8', 'E8'], ['0904', '7E8 10', '7E 10']]) {
     let first = true;
     const { call, commands } = await session(t, { override: (c, real) => {
       if (c !== command || !first) return undefined;
@@ -202,8 +202,10 @@ test('characters lost in the first answer are read again; a car or adapter witho
     assert.deepEqual((await call('read_ecu_info')).data, wanted, command);
     assert.deepEqual(commands.slice(commands.indexOf(command), commands.indexOf(command) + 3), [command, 'ATH1', command]);
   }
-  // A second answer without the damaged module, or no second answer, does not hide that something is missing.
-  for (const [first, second] of [[real => real.replace('49 00 54', '49 00'), real => real.slice(real.indexOf('7E9'))], [() => '49 00 54 40 00 00\r', () => 'NO DATA\r']]) {
+  // A second answer without the damaged module, or no second answer, does not hide that something is missing. Nor does one
+  // module alone when the line end between the two was lost.
+  const alone = real => real.slice(real.indexOf('7E9'));
+  for (const [first, second] of [[real => real.replace('49 00 54', '49 00'), alone], [real => real.replace(/\s+7E9/, ' 7E9'), alone], [() => '49 00 54 40 00 00\r', () => 'NO DATA\r']]) {
     let read = 0;
     const { call } = await session(t, { override: (c, real) => (c === '0900' ? (read++ === 0 ? first : second)(real) : undefined) });
     assert.match((await call('read_ecu_info')).data.error, /^Incomplete response to "0900": a line is not whole, and a second read did not match/);

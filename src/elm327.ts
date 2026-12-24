@@ -240,7 +240,10 @@ export class Elm327 {
     // The second answer has to have as many lines and the same whole ones, apart from remarks of the adapter. Lines that
     // should have an address and all have none are those of a restarted chip: there is nothing to compare.
     const data = headers && !plain.some(l => CAN_SENDER.test(l)) ? [] : lines.filter(l => /^[0-9A-F:\s]+$/i.test(l));
-    const repaired = second.length >= Math.max(data.length, 1) && second.every(whole) && data.every(l => !whole(l) || second.includes(l));
+    // What is left of a damaged line has to be found in the second answer: two lines without the line end between them can be
+    // those of two modules, and one of the two can be silent this time.
+    const text = second.map(compact).join("");
+    const repaired = second.length >= Math.max(data.length, 1) && second.every(whole) && data.every(l => (whole(l) ? second.includes(l) : isPartOf(compact(l), text)));
     const same = sorted(second) === sorted(lines);
     this.ownSizes = same && !data.every(whole);
     if (!same && !repaired) {
@@ -498,6 +501,13 @@ function joinNumberedLines(cmd: string, prefix: string, raw: string[]): string {
   return prefix + lines.map(l => l.slice(6)).join("");
 }
 
+/** Whether `part` is `text` with some characters missing. */
+function isPartOf(part: string, text: string): boolean {
+  let found = 0;
+  for (const c of text) if (c === part[found]) found++;
+  return found === part.length;
+}
+
 const sorted = (items: string[]) => [...items].sort().join();
 
 const changed = (cmd: string, first: string[], second: string[]) =>
@@ -514,7 +524,8 @@ function hasWholeSize(line: string, cmd: string, headers: boolean, filled: boole
   const plain = compact(line);
   const answer = `4${cmd[1]}`;
   const address = CAN_SENDER.exec(plain)?.[0];
-  if (headers) return address ? plain.length === address.length + 16 : plain.startsWith(answer, 6) || plain.startsWith("7F", 6);
+  // Only cars with CAN are asked for module information (09) and monitor tests (06) with headers.
+  if (headers) return address ? plain.length === address.length + 16 : !/^0[69]/.test(cmd) && (plain.startsWith(answer, 6) || plain.startsWith("7F", 6));
   if (/^[0-9A-F]:/.test(plain)) return plain.length === 16 || (plain.startsWith("0") && plain.length === 14);
   if (CODE_REQUESTS.includes(cmd) && plain.startsWith(answer)) return plain.length === 14 || (!filled && plain.length < 14 && plain.length % 2 === 0);
   return true;

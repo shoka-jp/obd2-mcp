@@ -646,7 +646,8 @@ test('a line of codes of an older car that cannot be whole is read once more', a
   for (const cut of ['47 01 71 03', '47 01 71', '47 00 00 00', '47 00', '47 01 71 03 00 0', '47 01 71 03 00 00']) assert.deepEqual(await read(none, cut, whole), [codes, 2], cut);
   // No line has more than seven bytes. These two lost the end of the first and the line end: P0447 was never sent.
   await assert.rejects(read(none, '47 01 71 03 00 04 47 01 28 00 00 00 00', 'NO DATA'), /^Error: Incomplete response to "07"/);
-  assert.deepEqual(await read(none, '47 01 71 03 00 04 47 01 28 00 00 00 00', whole), [codes, 2]);
+  // The second answer has to hold all that is left of them, or a code would be gone without a word.
+  await assert.rejects(read(none, '47 01 71 03 00 04 47 01 28 00 00 00 00', whole), /^Error: Incomplete response to "07"/);
   // A car that does not fill up its lines is asked as often as before, also when three codes make a full one.
   for (const stored of ['43 01 33', '43 01 33 01 34 01 35']) assert.deepEqual(await read([stored], '47 01 71 03 00'), [codes, 1], stored);
   // After a new start it can be another car: four bytes are a whole list on CAN.
@@ -656,6 +657,13 @@ test('a line of codes of an older car that cannot be whole is read once more', a
   await elm.reconnect();
   await elm.obd('07', '47');
   assert.deepEqual(requests(car), ['03', '07']);
+});
+
+test('codes of two control modules that lost the line end between them are not replaced by the answer of one module', async () => {
+  // 7E9 has P038D and U0191. It does not answer the second time, and 7E8 alone says that there are no codes.
+  for (const first of ['4A 00 4A 02 03 8D C1 91', '4A 0 4A 02 03 8D C1 91', '4A 02 03 8D C1 9 4A 00']) {
+    await assert.rejects(new Elm327(inTurn('0A', `${first}\r`, '4A 00\r')).obd('0A', '4A'), /^Error: Incomplete response to "0A"/, first);
+  }
 });
 
 test('the numbered VIN lines of older protocols are joined only when complete, in order and from one module', async () => {
