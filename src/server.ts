@@ -1323,6 +1323,7 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
               for (const m of asked!) m.errors[`support_${hex(base)}`] = message;
               break;
             }
+            for (const m of asked ?? []) if (!answers.has(m.address)) m.errors[`support_${hex(base)}`] = "advertised more monitor tests but did not answer";
             for (const [address, payload] of answers) {
               if (asked && !asked.some(m => m.address === address)) continue;
               const m = module(address);
