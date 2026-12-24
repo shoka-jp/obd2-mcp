@@ -155,7 +155,7 @@ test('an adapter that cannot be reached costs one attempt for the whole check', 
 });
 
 test('the check names the engine only as far as the car does', async () => {
-  for (const [fuel, engine] of [['41 51 01', 'petrol'], ['41 51 04', 'diesel'], ['NO DATA', 'petrol or older diesel']]) {
+  for (const [fuel, engine] of [['41 51 01', 'petrol'], ['41 51 04', 'diesel'], ['NO DATA', 'engine type unknown']]) {
     const mock = new MockTransport('healthy');
     const answers = { '0151': fuel, '0100': '41 00 98 3B 80 11' }; // no ignition timing
     const transport = { describe: () => 'serial:COM5@38400', open: () => mock.open(), close: () => mock.close(), sendRaw: async c => (c in answers ? `${answers[c]}\r` : mock.sendRaw(c)) };

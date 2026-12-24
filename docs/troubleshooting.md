@@ -72,7 +72,7 @@ Available since v0.10.0, but not in the Claude Desktop extension, and not tested
 
 - `connection_status` confirms the adapter only (`vehicle_communication: not_checked`).
 - `UNABLE TO CONNECT` or `BUS INIT: ...ERROR` usually means the adapter could not talk to the vehicle: check that the ignition is on and the adapter is fully seated in the OBD-II port. If that does not help on an older car, see the next section.
-- **Many electric cars and some of the newest cars** do not answer the usual OBD-II requests, also with the ignition on. The newest ones follow a newer standard (SAE J1979-2), which obd2-mcp cannot read yet. This says nothing about trouble codes; a workshop can read them.
+- **Many electric cars and some of the newest cars** do not answer the usual OBD-II requests, even with the ignition on. The newest ones follow a newer standard (SAE J1979-2), which obd2-mcp cannot read yet. This says nothing about trouble codes; a workshop can read them.
 - `CAN ERROR`, `BUS ERROR` or `DATA ERROR` means the adapter and the car could not exchange clean data: make sure the ignition is on and try again. If it keeps happening, unplug the adapter, push it back in fully and reconnect; after that, try another adapter. `STOPPED` means the adapter was interrupted; just try again.
 - If clearing codes ends with an error, read the codes again before you do anything else: they may have been cleared already.
 - `NO DATA` for one reading means the vehicle did not answer that request. Run `read_supported_pids` and request only supported sensors. A missing reading is not a clean result.

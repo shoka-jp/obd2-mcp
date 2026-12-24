@@ -329,7 +329,7 @@ test('the monitor ac_refrigerant keeps its key, and the texts say that it is the
   ]) {
     const result = compare(report({ monitors: { ac_refrigerant: before } }), report({ monitors: { ac_refrigerant: after } }));
     assert.match(result.observations[0], sentence);
-    assert.match(result.notes.at(-1), /^ac_refrigerant is the particulate filter \(GPF\) of a petrol car\./);
+    assert.match(result.notes.at(-1), /^ac_refrigerant is an old name: .* the particulate filter \(GPF\) of a petrol car,/);
   }
   assert.ok(!compare(report(), report()).notes.some(note => /refrigerant/.test(note)));
 });

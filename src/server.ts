@@ -902,7 +902,7 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
       const obdStandard = await coded("1C", decodeObdStandard);
       const fuelType = await coded("51", decodeFuelType);
       // Until about 2007 the bit for a diesel was reserved and always 0. So 0 alone does not mean petrol: the fuel has to
-      // say so, or an ignition timing (PID 0E), which only a petrol engine has.
+      // say so, or an ignition timing (PID 0E), which a diesel normally does not report.
       let engineType: EngineType | undefined = dieselMonitors ? "compression_ignition" : engineFor(fuelType?.code);
       if (!engineType && (await sensors.modulesWith("0E").catch(() => [])).length > 0) engineType = "spark_ignition";
       // PID 03 (fuel system status): optional as well, two bytes, one per fuel system.
@@ -919,7 +919,7 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
       return wrap({
         mil_on: anyOn(modules.map(m => m.mil_on)),
         engine_type: engineType ?? null,
-        ...(engineType ? {} : { engine_type_note: "This car does not say what kind of engine it has. A diesel from before about 2007 looks like a petrol car here." }),
+        ...(engineType ? {} : { engine_type_note: "Nothing in the answers of this car shows whether it has a petrol or a diesel engine. A diesel from before about 2007 looks like a petrol car here." }),
         obd_standard: obdStandard,
         fuel_type: fuelType,
         fuel_system_status: fuelSystemStatus,
