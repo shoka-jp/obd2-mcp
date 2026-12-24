@@ -94,6 +94,9 @@ export function splitPending(raw: string[], cmd: string): { lines: string[]; wai
   return { lines: raw.filter((_, i) => !done.has(i)), waits: waits.map(sender), pending };
 }
 
+/** Who refuses the request as not supported, in lines of the older protocols with headers. splitByModule leaves them out. */
+export const refusing = (raw: string[], cmd: string) => raw.map(plain).filter(line => isRefusal(line.slice(6, 12), cmd)).map(line => line.slice(4, 6));
+
 /**
  * What each module says, in lines with headers, sorted by address. A module that refuses the request as not supported
  * is left out, as if it were silent; not so for clearing codes (04). Null when no line has a header: the adapter

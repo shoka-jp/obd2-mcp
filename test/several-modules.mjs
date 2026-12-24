@@ -1170,3 +1170,24 @@ test('one module that asks for more time: headers stay on, but the results look 
     assert.deepEqual((await call('read_live_data', { pids: ['coolant_temp'] })).live_data.coolant_temp, { value: 83, unit: 'degC', module: address });
   }
 });
+
+test('older cars: a module that refuses 03 is not silent, so its list stays unknown', async t => {
+  const quiet = says({ can: false }), refuses = { ...quiet, '03': '7F0311' }, silent = { ...quiet, '03': undefined };
+  const read = async modules => {
+    const { isError, stored_dtcs, stored_dtcs_note, modules: said } = await (await session(t, carWith(modules)))('read_dtcs');
+    return [isError, stored_dtcs, said.map(m => m.stored_dtcs), stored_dtcs_note?.replace(/ .*/, '')];
+  };
+  for (const refusal of ['7F0311', '7F0312', [wait('03'), '7F0311']]) for (const [first, second] of [['10', '18'], ['6E', '7A']]) {
+    assert.deepEqual(await read({ [first]: quiet, [second]: { ...quiet, '03': refusal } }), [false, null, [[], null], undefined]);
+    assert.deepEqual(await read({ [first]: { ...quiet, '03': refusal }, [second]: quiet }), [false, null, [null, []], undefined]);
+  }
+  // The codes of the other one are still those of the car, and who is really silent has none by its own count.
+  assert.deepEqual(await read({ 10: says({ stored: ['P0420'], can: false }), 18: refuses }), [false, ['P0420'], [['P0420'], null], undefined]);
+  assert.deepEqual(await read({ 10: quiet, 18: refuses, 28: silent }), [false, null, [[], null, []], '28']);
+  // Whoever has refused it once does not have none because it says nothing later. In another car, that is forgotten.
+  const car = carWith({ 10: quiet, 18: { ...quiet, '03': read => (read <= 2 ? '7F0311' : null) } });
+  const call = await session(t, car);
+  for (const lists of [[[], null], [[], null]]) assert.deepEqual((await call('read_dtcs')).modules.map(m => m.stored_dtcs), lists);
+  await call('reconnect');
+  assert.deepEqual((await call('read_dtcs')).modules.map(m => m.stored_dtcs), [[], []]);
+});

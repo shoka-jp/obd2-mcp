@@ -547,7 +547,7 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
       // that there are none, if nothing in it speaks against that: a light that is on belongs to a code, and a status that
       // names no monitor may not be filled in at all. To refuse 03 is not silence. And the engine has to be among the modules
       // that were heard, because nobody else can speak for it.
-      const quiet = status.filter(({ module, value }) => value?.dtc_count === 0 && !value.mil_on && value.reports_monitors && !stored.some(v => v.module === module));
+      const quiet = status.filter(({ module, value }) => value?.dtc_count === 0 && !value.mil_on && value.reports_monitors && !stored.some(v => v.module === module) && !session.elm.refuses(module, "03"));
       const possible = quiet.length > 0 && !refused && status.some(({ value }) => value?.engine_monitors);
       const silent = possible && /^[123]$/.test(protocolNumber([await session.elm.at("ATDPN")]) ?? "") ? quiet.map(({ module }) => module) : [];
       const modules = modulesIn(status, stored, pending).map(module => {

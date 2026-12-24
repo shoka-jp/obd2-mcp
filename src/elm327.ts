@@ -1,5 +1,5 @@
 import { needsTime } from "./mode09.js";
-import { answerSizes, CAN_SENDER, engineOf, isOlderCodeLine, isPending, isRefusal, listsEngineMonitors, splitByModule, splitPending, type ModuleAnswer } from "./modules.js";
+import { answerSizes, CAN_SENDER, engineOf, isOlderCodeLine, isPending, isRefusal, listsEngineMonitors, refusing, splitByModule, splitPending, type ModuleAnswer } from "./modules.js";
 import { DEFAULT_TIMEOUT, type Transport } from "./transport.js";
 
 export class NoDataError extends Error {
@@ -90,6 +90,8 @@ export class Elm327 {
   private nameless = false;
   /** The modules seen with headers on, each with the requests that it has answered. */
   private seen = new Map<string, Set<string>>();
+  /** Which module of an older car has refused which request ("18 03"). It is not in the answers, but that is not silence. */
+  private refusals = new Set<string>();
   /**
    * What modules have said to 0101: whether they list monitors that only an engine has. Undefined until it has been asked
    * for, and again after a pause: in another car the same address can be that of another module.
@@ -157,6 +159,7 @@ export class Elm327 {
         this.failedStart = null;
         this.several = this.nameless = this.fillsLines = this.ownSizes = this.busy = false;
         this.seen.clear();
+        this.refusals.clear();
         this.engineMonitors = undefined;
         this.padded.clear();
         return identity;
@@ -413,8 +416,14 @@ export class Elm327 {
     return this.withHeaders(async send => splitByModule(await send(cmd), cmd, prefix, this.padded) ?? []);
   }
 
+  /** Whether this module has said that it does not support the request. */
+  refuses(module: string | null, cmd: string): boolean {
+    return this.refusals.has(`${module} ${cmd}`);
+  }
+
   /** Remember which modules the car has. One that asks for more time is there as well. */
-  private note(cmd: string, answers: ModuleAnswer[]): void {
+  private note(cmd: string, answers: ModuleAnswer[], lines: string[]): void {
+    for (const module of refusing(lines, cmd)) this.refusals.add(`${module} ${cmd}`);
     for (const { module, bytes, error, pending } of answers) {
       if (module === null || (error && !pending)) continue;
       this.seen.set(module, (this.seen.get(module) ?? new Set()).add(cmd));
@@ -436,7 +445,7 @@ export class Elm327 {
     }
     if (!answers) throw new Error(`Ambiguous response to "${cmd}": the adapter does not name the control modules (${lines.join(" | ")})`);
     if (answers.length === 0) throw new NotSupportedError(cmd, lines.join(" | "));
-    this.note(cmd, answers);
+    this.note(cmd, answers, lines);
     // On the older protocols nothing shows that a line of a list is missing, and one line can be all that is left of two.
     // So a list with codes is read twice (see askCar).
     if (CODE_REQUESTS.includes(cmd) && answers.some(({ module, bytes }) => module?.length === 2 && bytes.some(byte => byte > 0))) {
@@ -512,7 +521,7 @@ export class Elm327 {
       const whole = this.padded.size === 0 || new Set(lines.map(l => compact(l).length)).size === 1;
       // Headers stay on also when a part has changed, but not when these lines are not understood at all.
       this.several = answers.filter(a => !a.error || a.pending).length > (asked ? 0 : 1) && before.some(item => now.includes(item));
-      if (this.several) this.note(cmd, answers);
+      if (this.several) this.note(cmd, answers, second);
       if (!asked) return { second, answers, refused, agree: whole && list(before) === list(now) };
       // Whoever asked for more time may have answered by now as well. A module that is still busy can be silent, so each 78
       // of the first read has to be accounted for: by one with a name, or by an answer more. Only the value of the engine
