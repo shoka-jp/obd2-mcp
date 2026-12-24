@@ -1262,7 +1262,7 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
           ] as const;
           for (const { pid, cmd, field, parse } of fields) {
             const asked = [...modules.values()].filter(m => m.supports.has(pid));
-            for (const m of modules.values()) if (!m.supports.has(pid)) m.not_supported.push(field);
+            for (const m of modules.values()) if (!m.supports.has(pid) && !m.errors.supported_information) m.not_supported.push(field);
             if (asked.length === 0) continue;
             let answers: Map<string, number[] | Error>;
             try {

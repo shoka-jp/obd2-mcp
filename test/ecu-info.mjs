@@ -289,6 +289,6 @@ test('a module whose support answer is broken is listed with the error', async t
   const { call } = await session(t, { override: c => (c === '0900' ? '7E8 06 49 00 54 40 00 00 00\r7E9 10 09 49 00 10 40 00 00\r' : undefined) });
   const { data } = await call('read_ecu_info');
   const tcm = data.modules.find(m => m.address === '7E9');
-  assert.equal(tcm.errors.supported_information, 'Incomplete answer from 7E9');
+  assert.deepEqual(tcm, { address: '7E9', errors: { supported_information: 'Incomplete answer from 7E9' } }, 'and nothing is called not supported');
   assert.equal(data.modules.find(m => m.address === '7E8').name, 'ECM-EngineControl');
 });
