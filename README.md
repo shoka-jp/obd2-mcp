@@ -174,7 +174,7 @@ If something fails, see [connection troubleshooting](./docs/troubleshooting.md).
 
 **Tried it with a real car?** Please [report your setup](https://github.com/shoka-jp/obd2-mcp/issues/new?template=hardware-report.yml), whether it worked or not; the reports are listed in [reported setups](./docs/compatibility.md). `obd2-mcp --check` prints a summary for the report: with the adapter plugged in and the ignition on, it finds the adapter, runs the read-only reads one by one and shows the adapter, the protocol, the voltage and a result for each step, without the VIN or chassis number, port names or addresses. Add `--wifi` or `--ble` for such an adapter, or `--connection serial:COM3`.
 
-In a terminal, `obd2-mcp` stands for `npm exec --yes --package=<release .tgz URL> -- obd2-mcp`, as in the demo command above, or for `node dist/index.js` after a build from source.
+In a terminal, `obd2-mcp` stands for `npm exec --yes --package=<release .tgz URL> -- obd2-mcp`, as in the [demo command](#or-try-it-in-a-terminal-without-claude), or for `node dist/index.js` after a build from source.
 
 ## Guided prompts
 
@@ -227,11 +227,9 @@ To choose the live sensors yourself, name them, for example `{"pids":["rpm","coo
 
 ## Discover available live sensors
 
-Ask your MCP client to run `read_supported_pids` before choosing live sensors. It reads the Mode 01 support bitmaps from `0100` onwards, following continuation flags as far as the car advertises (up to `01A0`, which covers the odometer). It returns `supported_sensor_names` for use as the `pids` argument of `read_live_data` or `read_diagnostic_report`.
+Ask Claude to run `read_supported_pids` before you choose live sensors. It asks the car which ones it supports (Mode 01, from `0100` as far as the car says, up to `01A0`), without reading their values or the VIN. Pass the names from `supported_sensor_names` as `pids` to `read_live_data` or `read_diagnostic_report`.
 
-Each sensor is `supported` (the vehicle advertises support), `not_advertised` (its bit or continuation is absent), or `unknown` (the required reply could not be read). Incomplete discovery returns `complete: false`, a tool error, the successful earlier results and the failed request. `NO DATA`, truncated and ambiguous replies are never treated as proof of no support. Discovery is refreshed on each call and does not read sensor values, request VIN or clear codes.
-
-Use only a **nonempty** list of supported names for the next read: passing `pids: []` still selects the existing default set. Advertised support does not guarantee a reading, and `complete` covers only this stated PID range. This feature has mock/protocol test coverage; real vehicle and adapter compatibility remains unverified.
+Each sensor is `supported`, `not_advertised` or, if the answer could not be read, `unknown`. `NO DATA` or a damaged answer never counts as "not supported": the result is then an error with `complete: false`, and what was read before stays in it. That a car names a sensor does not guarantee a reading.
 
 Protocol references: [ELM327 datasheet, “Talking to the Vehicle”](https://elmelectronics.com/wp-content/uploads/2020/05/ELM327DSL.pdf) and [python-OBD command tables](https://python-obd.readthedocs.io/en/latest/Command%20Tables/).
 
@@ -239,26 +237,26 @@ Protocol references: [ELM327 datasheet, “Talking to the Vehicle”](https://el
 
 | Tool | What it does |
 |---|---|
-| `read_supported_pids` | Discover advertised support for this server's live sensors; preserve unknowns and partial failures. Sensors that only another control module offers, for example that of a hybrid battery, are listed with the module's address. |
-| `read_diagnostic_report` | Collect a timestamped evidence report from five readers (codes, permanent codes, freeze frame, live data, readiness), optionally selecting live sensors and including unavailable fields and errors. |
-| `read_dtcs` | Stored + pending trouble codes, MIL state, DTC count. When several control modules answer (for example engine and transmission), the lists hold the codes of all of them, and `modules` shows which module each code comes from. A code list is `null` when the adapter returns no data; this is not a confirmed empty list. One exception: older cars without codes may stay silent when asked for stored codes. If the status of such a car counts 0 codes and has the light off, the list is empty and `stored_dtcs_note` says how this is known. If a car counts more stored codes than it sends, `stored_dtcs` is `null` and `stored_dtcs_incomplete` holds the codes it sent: a list that is not complete. `code_info` tells, for each code, its system, whether SAE or the manufacturer defines its meaning and, for SAE-defined codes in well-known ranges, the `area` the range covers (for example `ignition system or misfire`; a group of codes, not the meaning of one code). |
-| `read_permanent_dtcs` | Permanent trouble codes (Mode 0A) that stay after codes are cleared until the car confirms the repair: a clue that codes were cleared recently, for example before buying a used car. `null` when the vehicle does not support it (common before about 2010); this is not a confirmed empty list. |
-| `read_freeze_frame` | The DTC that set the freeze frame and the engine conditions at that moment |
-| `read_live_data` | Live sensors: RPM, coolant temp, fuel trims, MAF, O2 voltages, wide-range O2 lambda, EVAP purge, commanded lambda, fuel rate, time since codes were cleared, engine torque, ethanol content, hybrid battery and more (63 PIDs). The bank 2 oxygen sensor names (upstream `o2_b2s1_voltage` and `o2_b2s1_lambda`, downstream `o2_b2s2_voltage`, their `_pid16` / `_pid26` / `_pid17` forms, and `o2_b2s1_lambda_pid38` / `_pid36` for cars whose wide-range sensors report current) are read only after the car confirms how it numbers its oxygen sensors; the name that does not match is refused instead of returning another sensor's value. Some cars state their own scale for air flow, intake pressure and lambda (PID 50 and 4F); it is used, and if it cannot be read, the value is left out. Newer cars that do not answer the usual PIDs for coolant temperature, intake air temperature and air flow are asked for the newer ones (67, 68 and 66). Common other names (`speed`, `coolant`, `battery`, `水温`) and PID codes (`010C`) also work; an unknown name gets a suggestion |
-| `watch_live_data` | Watch up to 4 live sensors for 5–30 seconds while parked, to see how they change (for example coolant temperature while warming up, or idle rpm stability). Returns timestamped samples and min/max/first/last per sensor; unsupported sensors stay `null`. Read-only. |
-| `read_readiness` | Emissions monitor completion status (inspection readiness), with counts and the list of incomplete monitors. Clearing codes or disconnecting the battery resets them. When the car supports it, also the progress on the current drive (`this_drive_cycle`), the OBD standard it says it complies with (`obd_standard`, for example EOBD or JOBD) and the fuel type it reports (`fuel_type`), plus whether the fuel system is in closed or open loop right now (`fuel_system_status`) and which oxygen sensor locations the car says are fitted (`oxygen_sensors`, for example `B1S1` and `B1S2`; a `B2` entry means a second bank). |
-| `format_diagnostic_report` | Turn a diagnostic report from this session into readable Markdown, in English or Japanese, to save or hand to a workshop: codes, the freeze frame apart from live data, and readiness, with unavailable values and errors shown as such. No VIN or chassis number, no adapter address; never contacts the vehicle. |
-| `compare_diagnostic_reports` | Compare two diagnostic reports, for example before and after a test drive or a repair: new and gone codes, the warning light, readiness monitors that completed or were reset, live values side by side, and neutral observations such as signs that codes were cleared in between. Works on reports already collected (the last 10 of the session, or one saved earlier from `obd2://report/latest`) and never contacts the vehicle. |
-| `read_battery_voltage` | The voltage at the OBD-II port as measured by the adapter (`ATRV`), with a rough guide for a 12 V battery with the engine off or running. Asks the adapter, not the car's modules, so it also works with the ignition off. Not a battery load test. |
-| `read_vin` | Vehicle Identification Number from the ECU, plus what its own characters say (`decoded`): region, country of the manufacturer identifier, manufacturer for common identifiers, model-year candidates and the check digit. Worked out offline; nothing is looked up, and unknown values stay `null`. Cars sold in Japan usually have a shorter chassis number (車台番号) instead, for example `ABC12-1234567` (made up): `vin` is then `null`, `chassis_number` holds it, and `type_code` is the part before the hyphen, usually the type code (型式) without a prefix such as `DAA-`. In Japan, the recall lookups of the makers ask for the whole number; the list of the transport ministry and [automotive-ai-skills](https://github.com/shoka-jp/automotive-ai-skills) go by the type code. Not a history or recall check. |
-| `read_monitor_tests` | The car's own emissions self-test results (mode 06): each test's value with the minimum and maximum the car accepts, and pass, fail or not run; misfire counts per cylinder when the car reports them. Can be limited to one system (misfire, catalyst, oxygen sensors, EVAP …). Manufacturer-defined tests are given as pass or fail without guessing their meaning. CAN vehicles only. |
-| `read_ecu_info` | The control modules that answer (engine, transmission and others), each with its name, calibration IDs (software version) and calibration verification numbers (mode 09). Useful when a workshop asks for software versions, for example to check whether an update applies. CAN vehicles only (most cars from 2008 on); fields a module does not support are listed, never guessed. Does not read the VIN. |
-| `connection_status` | Adapter identity and port voltage if available. A connected adapter does not itself confirm communication with the vehicle. |
-| `find_adapter` | Find a USB or Bluetooth ELM327 adapter automatically: opens only adapter-like ports briefly and sends the identification command `ATZ`; never contacts the vehicle. |
-| `reconnect` | Reconnect to the current adapter after it stopped answering (timeout, unplugged, Bluetooth or WiFi dropped), without restarting the server or Claude Desktop. Sends nothing to the car. |
-| `use_adapter` | Connect this session to a found adapter (or back to mock) without editing settings or restarting. Checks the adapter first and keeps the old connection on failure; accepts only serial ports and local-network WiFi addresses. |
-| `list_serial_ports` | List this computer's serial ports and their `serial:` connection values to find a USB or Bluetooth adapter. Does not open a port; works in mock mode. |
-| `clear_dtcs` | Clear codes — **disabled for real adapters by default**; once you have enabled it, the app asks you to approve every clearing, in English or Japanese, because freeze frame evidence is erased and readiness monitors reset |
+| `read_supported_pids` | Asks the car which live sensors it supports ([details](#discover-available-live-sensors)). Sensors that only another control module offers, for example that of a hybrid battery, are listed with the module's address. |
+| `read_diagnostic_report` | Collects codes, permanent codes, the freeze frame, live data and readiness in one timestamped report ([details](#one-call-evidence-report)). |
+| `read_dtcs` | Stored and pending trouble codes, the warning light (MIL) and the number of codes. If several control modules answer, such as engine and transmission, the lists hold the codes of all of them, and `modules` shows whose they are. `null` means no answer, not "no codes"; an older car that stays silent because it has none gets an empty list and a `stored_dtcs_note`. If the car counts more stored codes than it sends, `stored_dtcs` is `null` and `stored_dtcs_incomplete` holds those it sent. `code_info` gives each code's system, who defines its meaning (SAE or the manufacturer) and, where known, the `area` of its range (for example `ignition system or misfire`; a group of codes, not the meaning of one). |
+| `read_permanent_dtcs` | Permanent trouble codes (Mode 0A). They stay after codes are cleared until the car confirms the repair: a clue that codes were cleared recently, for example on a used car. `null` when the car does not support them (common before about 2010), which does not mean "no codes". |
+| `read_freeze_frame` | The code that set the freeze frame, and the engine conditions at that moment. |
+| `read_live_data` | 63 live sensors, such as engine speed, temperatures, fuel trims, air flow, oxygen sensors, lambda, fuel rate, torque and hybrid battery. Other common names (`speed`, `coolant`, `水温`) and PID codes (`010C`) work, too; an unknown name gets a suggestion. Bank 2 oxygen sensors have several names, because cars number them differently: one that does not fit the car is refused, so you never get another sensor's value. Cars with a scale of their own (PID 4F and 50) and the PIDs of newer cars (66, 67 and 68) are understood. |
+| `watch_live_data` | Repeats up to 4 live sensors for 5–30 seconds while parked, to see how they change, for example the coolant temperature while warming up. Returns timestamped samples and min/max/first/last per sensor. |
+| `read_readiness` | Which of the car's emissions self-tests (readiness monitors) are complete. Clearing codes or disconnecting the battery resets them. If the car reports it, also the progress on this drive (`this_drive_cycle`), the OBD standard (`obd_standard`), the fuel (`fuel_type`), closed or open loop (`fuel_system_status`) and the fitted oxygen sensors (`oxygen_sensors`). |
+| `format_diagnostic_report` | Turns a report into readable Markdown, in English or Japanese, to save or hand to a workshop. |
+| `compare_diagnostic_reports` | Compares two reports, for example before and after a repair: the last 10 of this session, or one saved earlier. |
+| `read_battery_voltage` | The voltage at the OBD-II port as measured by the adapter (`ATRV`), with a rough guide for a 12 V battery. Works with the ignition off. Not a battery load test. |
+| `read_vin` | The VIN and what its characters say (`decoded`: region, country, common makers, possible model years, check digit), worked out offline; unknown values stay `null`. Cars sold in Japan usually have a shorter chassis number (車台番号) instead, for example `ABC12-1234567` (made up): `chassis_number` holds it, and `type_code` the part before the hyphen, usually the type code (型式) without a prefix such as `DAA-`. In Japan, the recall lookups of the makers ask for the whole number; the list of the transport ministry and [automotive-ai-skills](https://github.com/shoka-jp/automotive-ai-skills) go by the type code. Not a history or recall check. |
+| `read_monitor_tests` | The results of the car's own emissions self-tests (Mode 06): each value with its limits, and pass, fail or not run; misfire counts per cylinder if the car reports them. CAN vehicles only (most cars from 2008 on). |
+| `read_ecu_info` | The control modules that answer, with name, software version (calibration ID) and verification number (Mode 09), for example when a workshop wants to know whether an update applies. CAN vehicles only. |
+| `connection_status` | The adapter's identity and the port voltage. That the adapter answers does not mean that the car does. |
+| `find_adapter` | Finds a USB or classic Bluetooth adapter; with `include_wifi` or `include_ble` also a WiFi or Bluetooth LE one. Sends only the identification command `ATZ`, only to what looks like an adapter, and nothing to the car. |
+| `reconnect` | Reconnects to an adapter that stopped answering (timeout, unplugged, Bluetooth or WiFi dropped), without a restart. Sends nothing to the car. |
+| `use_adapter` | Connects this session to a found adapter, or back to the simulated car, without editing settings or restarting. If the adapter does not answer, the old connection stays. Accepts only serial ports, Bluetooth LE device IDs and local-network WiFi addresses. |
+| `list_serial_ports` | Lists this computer's serial ports with their `serial:` values, without opening one. |
+| `clear_dtcs` | Clears the stored codes of all control modules that answer, together with the freeze frame, and resets the readiness monitors. **Disabled for real cars by default**; when it is enabled, the app asks for your approval each time, in English or Japanese ([conditions](#safety-and-scope)). |
 
 ## Resources
 
@@ -277,10 +275,6 @@ Reference material you can attach to a conversation without asking Claude to cal
 | `obd2://code/{code}` | A trouble code's system, whether SAE or the manufacturer defines its meaning and, where known, the area its range covers (no individual code meanings bundled); completes codes read in this session |
 | `obd2://sensor/{name}` | One sensor's PID, unit and description; completes sensor names |
 
-The three guides are served in English and Japanese. Shorter Spanish versions of them are not resources; read them from the [Spanish index](./docs/README.es.md).
-
-Clients that support argument completion also suggest languages for the prompts' `language` argument.
-
 ## Pairs with automotive-ai-skills 🔧
 
 This server is the *tool* layer. The knowledge layer — how to reason from codes to causes, what to test before buying parts, when to see a professional — lives in [automotive-ai-skills](https://github.com/shoka-jp/automotive-ai-skills):
@@ -288,26 +282,24 @@ This server is the *tool* layer. The knowledge layer — how to reason from code
 ```text
 /plugin marketplace add shoka-jp/automotive-ai-skills
 /plugin install automotive-ai-skills@automotive-ai-skills
-claude mcp add obd2 -- node "/absolute/path/to/obd2-mcp/dist/index.js"
 ```
 
 With both installed, Claude reads the codes from your car *and* runs the diagnostic workflow on them.
 
 ## Safety and scope
 
-- **Real vehicle code clearing is disabled by default.** To enable mode 04, set `OBD2MCP_ENABLE_CLEAR=1` before starting the server, set the tool's `confirm` argument to true, and approve the separate MCP form confirmation. Clients without form elicitation cannot clear real codes. This relies on the client displaying the confirmation to a human; the server cannot verify the identity of the approver. Mock clearing remains available for testing.
-- **Tool annotations.** Every tool has a display title. The readers are annotated read-only and `clear_dtcs` is annotated destructive, so MCP clients can present or confirm them differently. Annotations are hints for the client and do not replace the safeguards above.
-- **Response limitations.** When several control modules answer, for example the engine and an automatic transmission, trouble codes are read from all of them and listed by module, and other values are those of the engine module. On older cars, the addresses of the modules may not show which one is the engine: if only one of them lists readiness monitors of an engine, it is taken as the engine, and `engine_module` in the result says so. If that does not settle it, or the adapter does not show who answered, you get an error that says so instead of a guess. Diesel (compression-ignition) engines get their own readiness monitors; those from before about 2007 list them under the names of petrol cars, and `engine_type` is `null` when the car does not show which engine it has. VIN reading accepts the CAN-formatted response with data-item count `01` followed by exactly 17 characters, and the five numbered lines of the older, non-CAN protocols. The characters have to be a valid VIN, or a chassis number with its hyphen, filled up with zeros or spaces and the same in two readings. Anything else is an error that shows the form of the answer, but not the number. Following an adapter timeout or disconnect, ask Claude to reconnect; restarting the server is the fallback. Real-vehicle and adapter compatibility must be verified independently.
+- **Real vehicle code clearing is disabled by default.** To enable mode 04, set `OBD2MCP_ENABLE_CLEAR=1` before starting the server, set the tool's `confirm` argument to true, and approve the separate MCP form confirmation. The Claude Desktop extension has no setting for this, and clients without form elicitation cannot clear real codes. This relies on the client displaying the confirmation to a human; the server cannot verify the identity of the approver. Mock clearing remains available for testing.
+- **Tool annotations.** The readers are annotated read-only and `clear_dtcs` destructive, so MCP clients can present or confirm them differently. These are hints and do not replace the safeguards above.
+- **Response limitations.** When several control modules answer, for example the engine and an automatic transmission, trouble codes come from all of them and other values from the engine module. If it is not clear who answered or which module is the engine, you get an error instead of a guess ([more on this](./docs/troubleshooting.md#cars-from-before-about-2008-older-protocols)). Diesel engines have their own readiness monitors; those from before about 2007 list them under the names of petrol cars, and `engine_type` is `null` when the car does not show which engine it has. A VIN or chassis number that is not whole is an error that shows the form of the answer, but not the number.
 - **Diagnosis support, not a verdict.** Codes identify failed tests, not failed parts. Verify with physical tests before spending money, and defer safety-critical work (brakes, fuel, SRS, high-voltage) to professionals.
 - Never drive while interacting with an AI assistant. Read with the vehicle parked.
 - **Found a safety or security problem?** Report it privately as described in [SECURITY.md](./SECURITY.md), not in a public issue.
 
 ## Development
 
+After the [build from source](#from-source):
+
 ```bash
-git clone https://github.com/shoka-jp/obd2-mcp.git
-cd obd2-mcp
-npm ci
 npm test        # builds, then runs all tests against the mock vehicle
 npm run test:package  # tests an isolated installation of the actual npm tarball
 npm run build:mcpb    # stages the Claude Desktop extension in build/mcpb (see docs/releasing.md)
