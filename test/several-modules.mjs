@@ -345,17 +345,17 @@ test('a loss of exactly one line does not put what one module says behind the ad
   for (const [ids, size] of [[['7E8', '7E9'], 20], [['18DAF110', '18DAF118'], 25]]) {
     for (const [engine, gearbox] of [[['P0301', 'P0302'], []], [[], ['P0730']], [['P0301'], ['P0730', 'P0740', 'U0100']]]) {
       const frame = codes => `420200${codes.length ? codeBytes(codes.slice(0, 1)) : '0000'}`;
-      const module = codes => says({ stored: codes, permanent: codes, '020200': frame(codes) });
-      const newCar = async () => {
+      const module = codes => says({ stored: codes, permanent: codes, '0100': '410080000001', '020200': frame(codes) });
+      const newCar = async first => {
         const car = carWith({ [ids[0]]: module(engine), [ids[1]]: module(gearbox) }), call = await session(t, car);
-        await call('read_dtcs'); // from now on, the modules are known
+        await call(...first); // from now on, the modules are known: from 0101, or only from 0100 (findCar)
         return { car, call };
       };
       // The loss comes when the permanent codes and the freeze frame are read for the first time, as in a report.
-      for (const [tool, command] of [['read_dtcs', '0101'], ['read_dtcs', '03'], ['read_dtcs', '07'], ['read_permanent_dtcs', '0A'], ['read_freeze_frame', '020200']]) {
-        const whole = await (await newCar()).call(tool);
+      for (const first of [['read_dtcs'], ['read_live_data', { pids: ['rpm'] }]]) for (const [tool, command] of [['read_dtcs', '0101'], ['read_dtcs', '03'], ['read_dtcs', '07'], ['read_permanent_dtcs', '0A'], ['read_freeze_frame', '020200']]) {
+        const whole = await (await newCar(first)).call(tool);
         for (let at = 0; at < 2 * size; at++) {
-          const { car, call } = await newCar(), send = car.sendRaw, before = requests(car).length;
+          const { car, call } = await newCar(first), send = car.sendRaw, before = requests(car).length;
           let lost = false;
           car.sendRaw = async sent => {
             const text = await send(sent);
@@ -365,7 +365,7 @@ test('a loss of exactly one line does not put what one module says behind the ad
           };
           const again = await call(tool);
           const said = result => (tool === 'read_freeze_frame' ? result.freeze_frame : result);
-          if (!again.isError) assert.deepEqual(said(again), said(whole), `${command}, ${size} characters lost at ${at}`);
+          if (!again.isError) assert.deepEqual(said(again), said(whole), `${command} after ${first[0]}, ${size} characters lost at ${at}`);
           assert.ok(requests(car).slice(before).filter(sent => sent === command).length <= 2, 'the request is repeated at most once');
         }
       }

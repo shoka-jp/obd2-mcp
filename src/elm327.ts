@@ -453,7 +453,9 @@ export class Elm327 {
     return ["0101", "020200", ...CODE_REQUESTS].includes(cmd) && [...this.seen].some(([module, answered]) => {
       const can = module.length > 2;
       const said = (line: string) => (can ? compact(line).startsWith(module) : compact(line).slice(4, 6) === module);
-      return (can || cmd === "0101") && (answered.has(cmd) || answered.has("0101")) && !lines.some(said);
+      // On CAN 0100 counts, too: it is all that is known when the session began with another tool than read_dtcs (see findCar).
+      const expected = [cmd, "0101", ...(can ? ["0100"] : [])].some(request => answered.has(request));
+      return (can || cmd === "0101") && expected && !lines.some(said);
     });
   }
 
