@@ -108,6 +108,8 @@ export class Elm327 {
   private seen = new Map<string, Set<string>>();
   /** Modules whose own list of PIDs (0100) has no 0101: they keep no status and no codes. */
   private codeless = new Set<string>();
+  /** Modules of older cars that were asked for their status (0101) twice in a row and have never given one. */
+  private mute = new Set<string>();
   /** Which module of an older car has refused which request ("18 03"). It is not in the answers, but that is not silence. */
   private refusals = new Set<string>();
   /**
@@ -184,6 +186,7 @@ export class Elm327 {
         this.unnamed = 0;
         this.refusals.clear();
         this.codeless.clear();
+        this.mute.clear();
         this.engineMonitors = undefined;
         this.padded.clear();
         return identity;
@@ -490,6 +493,7 @@ export class Elm327 {
     } else if (this.isMissing(cmd, lines)) {
       lines = await this.lines(cmd);
       answers = splitByModule(lines, cmd, prefix, this.padded);
+      if (cmd === "0101") for (const [module, answered] of this.seen) if (!answered.has(cmd) && !lines.some(l => isFrom(module, l))) this.mute.add(module);
     }
     if (!answers) throw new Error(`Ambiguous response to "${cmd}": the adapter does not name the control modules (${lines.join(" | ")})`);
     if (cmd === "0101") this.there = answers.map(a => a.module!).filter(module => !this.isStray(module));
@@ -510,16 +514,16 @@ export class Elm327 {
    * Whether a module that reports trouble codes is silent, although it has answered this request before or should answer it.
    * A loss of exactly one line can do that (with 11-bit addresses that is 20 characters, one Bluetooth LE packet): what is
    * left of this module's data then stands behind the address of another one. On the older protocols a module without codes
-   * may be silent, but not when it is asked for its status (0101). A module need not know 0A or have a freeze frame, or
-   * may never answer 0101 although it lists it: then this is one request too many.
+   * may be silent, but not when it is asked for its status (0101). A module need not know 0A or have a freeze frame: then
+   * this is one request too many. One of an older car that never answers 0101 costs that only once in a session. What its
+   * own list (0100) says about 0101 does not count: some answer it all the same.
    */
   private isMissing(cmd: string, lines: string[]): boolean {
     return ["0101", "020200", ...CODE_REQUESTS].includes(cmd) && [...this.seen].some(([module, answered]) => {
       const can = module.length > 2;
-      const said = (line: string) => (can ? compact(line).startsWith(module) : compact(line).slice(4, 6) === module);
       // 0100 counts, too: it is all that is known when the session began with another tool than read_dtcs (see findCar).
-      const expected = [cmd, "0101", ...(can || !this.codeless.has(module) ? ["0100"] : [])].some(request => answered.has(request));
-      return (can || cmd === "0101") && expected && !lines.some(said);
+      const expected = [cmd, "0101", ...(can || !this.mute.has(module) ? ["0100"] : [])].some(request => answered.has(request));
+      return (can || cmd === "0101") && expected && !lines.some(l => isFrom(module, l));
     });
   }
 
@@ -702,6 +706,9 @@ function joinNumberedLines(cmd: string, prefix: string, raw: string[]): string {
   }
   return prefix + lines.map(l => l.slice(6)).join("");
 }
+
+/** Whether a line with headers comes from this module: its address stands first on CAN, on the older protocols as the third byte. */
+const isFrom = (module: string, line: string) => (module.length > 2 ? compact(line).startsWith(module) : compact(line).slice(4, 6) === module);
 
 /** Whether `part` is `text` with some characters missing. */
 function isPartOf(part: string, text: string): boolean {

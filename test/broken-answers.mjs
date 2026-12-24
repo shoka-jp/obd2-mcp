@@ -21,7 +21,7 @@ const CARS = {
   'an older protocol, five codes': { 10: engine(['P0420', 'P0171', 'P0301', 'P0302', 'P0128'], false) },
   'an older protocol, no codes, but the gearbox has some': { 10: engine([], false), 18: gearbox(false) },
 };
-const TOOLS = { read_dtcs: {}, read_permanent_dtcs: {}, read_readiness: {}, read_freeze_frame: {}, read_live_data: { pids: ['rpm', 'coolant_temp', 'vehicle_speed', 'module_voltage'] }, read_diagnostic_report: {} };
+const TOOLS = { read_dtcs: {}, read_permanent_dtcs: {}, read_readiness: {}, read_freeze_frame: {}, read_live_data: { pids: ['rpm', 'coolant_temp', 'vehicle_speed', 'module_voltage'] }, read_supported_pids: {}, read_diagnostic_report: {} };
 
 const REMARKS = ['<DATA ERROR', '<RX ERROR', 'BUFFER FULL', 'CAN ERROR', 'BUS ERROR', 'NO DATA', 'STOPPED', 'UNABLE TO CONNECT', 'SEARCHING...', 'BUS INIT: OK', '?', 'ACT ALERT', 'LV RESET', 'ERR94', 'OK', 'ELM327 v1.5'];
 const cut = (text, from, length) => text.slice(0, from) + text.slice(from + length);
@@ -44,6 +44,11 @@ const DAMAGE = {
   'noise stands between': (text, any) => { const at = any(text.length); return `${text.slice(0, at)}${String.fromCharCode(...Array.from({ length: 1 + any(3) }, () => 63 + any(190)))}${text.slice(at)}`; },
   'the request is echoed': (text, any, command) => `${command}\r${text}`,
   'nothing arrives': () => '\r\r',
+};
+/** Random damage meets a certain line only by chance, so this happens to every line of every answer: once, or every time. */
+const EACH_LINE = {
+  'this line is lost': [(lines, i) => lines.splice(i, 1), ['once']],
+  'this line has a foreign character in front': [(lines, i) => { lines[i] = `\u00fc${lines[i]}`; }, ['once', 'every time']],
 };
 
 /** Repeatable random numbers (mulberry32). */
@@ -79,6 +84,38 @@ function wrongValues(right, now) {
   return all.filter(([path]) => !NO_VALUE.test(path) && !named.some(place => path.startsWith(place))).map(([path, value]) => `${path}: ${value} instead of ${known.get(path) ?? 'nothing'}`);
 }
 
+/** Beside an error stand the modules that could be read, and the AI is told to use them: what they say has to be right, too. */
+function wrongBesideError(right, now) {
+  const known = new Map((right.modules ?? []).map(module => [module.address, module]));
+  const same = (a, b) => JSON.stringify(Array.isArray(a) ? [...a].sort() : a) === JSON.stringify(Array.isArray(b) ? [...b].sort() : b);
+  return (now.modules ?? []).flatMap(({ address, usual_role, errors = {}, ...said }) => {
+    const own = known.get(address) ?? (right.modules ? {} : right); // one module answers for the car, so it had no name
+    return Object.entries(said).filter(([key, value]) => value !== null && (key in errors || !same(value, own[key]))).map(([key, value]) => `${address} ${key}: ${JSON.stringify(value)} instead of ${JSON.stringify(own[key])}`);
+  });
+}
+function check(intact, now, story) {
+  assert.doesNotMatch(now.text, /TypeError|RangeError|undefined|NaN|\[object|Cannot read/, story);
+  assert.deepEqual(now.isError ? wrongBesideError(intact.data, now.data) : wrongValues(intact.data, now.data), [], story);
+}
+
+for (const [label, modules] of Object.entries(CARS)) test(`every line of every answer lost or damaged: ${label}`, async () => {
+  for (const tool of Object.keys(TOOLS)) {
+    const answers = [];
+    const intact = await read(modules, tool, (text, command) => { answers.push([command, text.split('\r').filter(Boolean).length]); return text; });
+    for (const [kind, [change, times]] of Object.entries(EACH_LINE)) for (const often of times) for (const [target, [request, many]] of answers.entries()) for (let i = 0; i < many; i++) {
+      let count = 0;
+      const now = await read(modules, tool, (text, command) => {
+        const hit = count++ === target || (often === 'every time' && count > target && command === request);
+        const lines = text.split('\r');
+        if (!hit || i >= lines.length - 2) return text;
+        change(lines, i);
+        return lines.join('\r');
+      });
+      check(intact, now, `${tool}, ${kind}, ${often}: line ${i + 1} of answer ${target + 1} (${request})`);
+    }
+  }
+});
+
 for (const [label, modules] of Object.entries(CARS)) test(`damaged answers never lead to a wrong value: ${label}`, async () => {
   for (const tool of Object.keys(TOOLS)) {
     let requests = 0;
@@ -93,8 +130,7 @@ for (const [label, modules] of Object.entries(CARS)) test(`damaged answers never
         story = `${tool}, ${kind}: ${command} ${JSON.stringify(text)} arrived as ${JSON.stringify(arrives)}`;
         return arrives;
       });
-      assert.doesNotMatch(now.text, /TypeError|RangeError|undefined|NaN|\[object|Cannot read/, story);
-      if (!now.isError) assert.deepEqual(wrongValues(intact.data, now.data), [], story);
+      check(intact, now, story);
     }
   }
 });

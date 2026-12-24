@@ -34,7 +34,10 @@ export async function discoverSupportedPids(elm: Pick<Elm327, "answers" | "engin
     if (!advertised && !others.has(base)) continue;
     const request = `01${hex(base)}`;
     try {
-      const answers = await elm.answers(request, `41${hex(base)}`);
+      let answers = await elm.answers(request, `41${hex(base)}`);
+      // 0100 also shows which modules the car has. A single answer can be that of the gearbox, when the engine has missed the
+      // first request: its list would count as that of the car, and nothing would show it. So it is asked for once more.
+      if (base === 0 && answers.length === 1 && answers[0].module === null) answers = await elm.answers(request, `41${hex(base)}`).catch(() => answers);
       const lists = answers.filter(a => !a.error && a.bytes.length === 4);
       const supported: string[] = [];
       if (advertised) {

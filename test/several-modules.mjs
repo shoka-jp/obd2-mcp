@@ -529,9 +529,9 @@ test('the monitors do not decide which module is the engine when anything about 
     // An answer that only one module gives is shown with its name, as before.
     assert.equal(readiness.error?.replace(/:.*/, ''), modules['6E'] && !modules['6E']['0101'] ? undefined : 'Ambiguous response to "0101"', label);
     for (const result of [supported, readiness, await call('read_dtcs')]) assert.ok(!('engine_module' in result), label);
-    // Once before the first value, and once by read_readiness and read_dtcs. Each time once more if a module is silent that has 0101 in its list.
+    // Once before the first value, and once by read_readiness and read_dtcs. Once more in the session if a module never says anything to it.
     const silent = Object.values(modules).some(answers => !answers['0101']);
-    assert.equal(requests(car).filter(command => command === '0101').length, (asked ? 3 : 2) * (silent ? 2 : 1), label);
+    assert.equal(requests(car).filter(command => command === '0101').length, (asked ? 3 : 2) + (silent ? 1 : 0), label);
   }
   // When it brings nothing, it is not asked for again with every value.
   const car = carWith({ '7A': { ...status('076504'), '0101': undefined }, '6E': { ...status('040000'), '0101': undefined } });

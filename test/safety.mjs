@@ -922,7 +922,8 @@ test('a car that does not know the first request is found all the same: the adap
   } finally { await client.close(); await server.close(); }
   // Every car answers the first request of these, and an unknown name is not a reason to ask the car anything.
   assert.deepEqual((await ask('read_dtcs')).first, ['0101', '03', '07']);
-  assert.equal((await ask('read_supported_pids')).first.filter(command => command === '0100').length, 1);
+  // This one sends 0100 itself, and once more when a single module answers: that one could be the gearbox.
+  assert.equal((await ask('read_supported_pids')).first.filter(command => command === '0100').length, 2);
   assert.deepEqual((await ask('read_live_data', { pids: ['boost'] })).first, []);
 });
 

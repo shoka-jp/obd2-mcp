@@ -108,7 +108,7 @@ const MOCK_NOTE = "Mock vehicle data — no real car is connected. If the user m
  */
 export const WATCH_LIMITS = { maxPids: 4, minSeconds: 5, maxSeconds: 30, minInterval: 1, maxInterval: 5, maxCallSeconds: 55 } as const;
 
-/** Seconds after which a report asks the car for nothing more: when the client gives up, everything read so far is lost, too. */
+/** Seconds after which a report begins nothing new: when the client gives up, everything read so far is lost, too. A part that has begun may still send a few requests. */
 const REPORT_SECONDS = 45;
 const NO_TIME = `Not read: this report had already taken ${REPORT_SECONDS} seconds, and many programs give up after 60. Read this part on its own.`;
 
@@ -850,7 +850,7 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
     }
   );
 
-  const readFreezeFrame = async () => {
+  const readFreezeFrame = async (late = () => false) => {
     // Freeze frames of other modules than the engine: only their code is read.
     let others: Array<{ address?: string; dtc?: string | null; error?: string }> = [];
     const more = () => (others.length ? { other_modules: others } : {});
@@ -873,6 +873,10 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
       if (!dtc) return wrap({ freeze_frame: null, ...from, ...more(), note: `No freeze frame stored${none.length ? ` in control module ${none.join(", ")}` : ""}.${others.length ? " See other_modules." : ""}` });
       const conditions: Record<string, { value: number; unit: string } | { error: string }> = {};
       for (const name of FREEZE_PIDS) {
+        if (late()) {
+          conditions[name] = { error: NO_TIME };
+          continue;
+        }
         try {
           const { value, unit } = await sensors.read(PID_BY_NAME.get(name)!, "02");
           conditions[name] = { value, unit };
@@ -900,7 +904,7 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
       inputSchema: {},
       annotations: READ_ONLY,
     },
-    readFreezeFrame
+    () => readFreezeFrame()
   );
 
   /** Decode PID 01 or PID 41 bytes B-D: [available or enabled, incomplete] per monitor. */
@@ -1030,7 +1034,7 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
     async ({ pids }, extra) => {
       const { signal } = extra;
       const { elm } = session;
-      const now = deps.now ?? (() => Date.now());
+      const now = deps.now ?? (() => performance.now()); // the time of day can jump when the computer sets its clock
       const begun = now();
       const late = () => now() - begun > REPORT_SECONDS * 1000;
       const startedAt = new Date().toISOString();
@@ -1053,7 +1057,7 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
       const readers = [
         ["read_dtcs", "trouble codes", readDtcs],
         ["read_permanent_dtcs", "permanent codes", readPermanentDtcs],
-        ["read_freeze_frame", "freeze frame", readFreezeFrame],
+        ["read_freeze_frame", "freeze frame", () => readFreezeFrame(late)],
         ["read_live_data", "live data", async () => {
           if (needsLayout()) additionLayout = (await readOxygenSensors())?.pid ?? null;
           return readLiveData({ pids: matched.size > 0 ? [...DEFAULT_PIDS, ...addedPids()] : pids }, late);

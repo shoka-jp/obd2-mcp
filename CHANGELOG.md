@@ -93,11 +93,11 @@
 
 - The readable report no longer shows the port or network address of the adapter when it stands in an error. A Japanese report also gives the reason when the car did not answer or does not support a reading.
 
-- `read_readiness` on a car with several control modules: when the engine missed the first request, the warning light and the self-tests of the gearbox were shown as those of the car, for example "light off" although it was on. The tool now finds out first which modules the car has. On cars with an older protocol, a module that stays silent when asked for its status is asked once more, too.
+- `read_readiness` on a car with several control modules: when the engine missed the first request, the warning light and the self-tests of the gearbox were shown as those of the car, for example "light off" although it was on. The tool now finds out first which modules the car has. On cars with an older protocol, a module that stays silent when asked for its status is asked once more, too. `read_supported_pids` had the same mistake: it could show the few sensors of the gearbox as those of the car. It now asks a second time when only one module has answered.
 
-- A line that arrived with foreign characters in it could be taken for a harmless remark of the adapter. If another module had answered as well, its value then stood alone. Such a line is now read again.
+- A line that arrived with foreign characters in it could be taken for a harmless remark of the adapter. If another module had answered as well, its value then stood alone. Such a line is now read again, or reported as an error.
 
-- `read_diagnostic_report` asks a slow car for nothing more after 45 seconds, because many programs give up after 60, and then everything read so far was lost. What it has not read is marked as not read, with the advice to read it on its own. The report also tells the app how far it is, so that the app can show it.
+- `read_diagnostic_report` begins nothing new after 45 seconds, because many programs give up after 60, and then everything read so far was lost. What it has not read is marked as not read, with the advice to read it on its own. The report also tells the app how far it is, so that the app can show it.
 
 - `clear_dtcs`: when nobody answers the approval question within two minutes, the error now says that. Before, it blamed the app.
 
