@@ -78,7 +78,7 @@
 
 - The description of `clear_dtcs` says that it clears the stored codes of every control module that answers OBD-II requests, that one code or one module alone cannot be cleared, and that permanent codes stay. In test conversations with a simulated car, an AI had offered the owner to clear only the code of the gearbox.
 
-- The question that the app shows before it clears the codes of a real car can be in Japanese, and says that the codes of all control modules go together. Until now it was in English only, although it is the one text that you read without the AI in between. The AI chooses the language with the new `language` argument (`en` or `ja`). It is also told to ask you before every clearing, not only before the first.
+- The question that the app shows before it clears the codes of a real car can be in Japanese. Until now it was in English only, although the app shows it to you directly, without the AI in between. It now also says that clearing cannot be undone and repairs nothing, that the codes of all control modules that answer are cleared together, and that the car may fail an emissions inspection until its self-tests have finished again. The AI chooses the language with the new `language` argument (`en` or `ja`). It is also told to ask you before every clearing, not only before the first.
 
 ## [0.10.0] - 2026-12-23
 
