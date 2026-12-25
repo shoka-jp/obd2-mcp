@@ -425,6 +425,9 @@ export class Elm327 {
       await this.transport.sendRaw("ATH1");
       lines = await this.lines(cmd);
       answers = splitByModule(lines, cmd, prefix, this.padded);
+    } else if (this.isMissing(cmd, lines)) {
+      lines = await this.lines(cmd);
+      answers = splitByModule(lines, cmd, prefix, this.padded);
     }
     if (!answers) throw new Error(`Ambiguous response to "${cmd}": the adapter does not name the control modules (${lines.join(" | ")})`);
     if (answers.length === 0) throw new NotSupportedError(cmd, lines.join(" | "));
@@ -437,6 +440,23 @@ export class Elm327 {
       if (said(second) !== said(lines)) throw changed(cmd, lines, second);
     }
     return answers;
+  }
+
+  /**
+   * Whether a module that reports trouble codes is silent, although it has answered this request before or should answer it.
+   * A loss of exactly one line can do that (with 11-bit addresses that is 20 characters, one Bluetooth LE packet): what is
+   * left of this module's data then stands behind the address of another one. On the older protocols a module without codes
+   * may be silent, but not when it is asked for its status (0101). A module need not know 0A or have a freeze frame: then
+   * this is one request too many.
+   */
+  private isMissing(cmd: string, lines: string[]): boolean {
+    return ["0101", "020200", ...CODE_REQUESTS].includes(cmd) && [...this.seen].some(([module, answered]) => {
+      const can = module.length > 2;
+      const said = (line: string) => (can ? compact(line).startsWith(module) : compact(line).slice(4, 6) === module);
+      // On CAN 0100 counts, too: it is all that is known when the session began with another tool than read_dtcs (see findCar).
+      const expected = [cmd, "0101", ...(can ? ["0100"] : [])].some(request => answered.has(request));
+      return (can || cmd === "0101") && expected && !lines.some(said);
+    });
   }
 
   /** The same request once more. No data now is a changed answer, not a missing one. */

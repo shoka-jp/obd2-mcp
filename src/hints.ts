@@ -10,6 +10,9 @@ const RECONNECT =
 const STOPPED_ANSWERING = /Timeout waiting for adapter response|Adapter connection is unusable|adapter connection closed|ECONNRESET|ECONNABORTED|EPIPE|Bluetooth LE adapter (?:is not connected|did not accept)/i;
 const BLE_STOPPED = `The Bluetooth LE adapter stopped answering. Check that the ignition is on, that the adapter is close to the computer, and that no phone app is connected to it. Do not pair it in the Bluetooth settings. ${RECONNECT}`;
 
+const PART_LOST =
+  "A part of the car's answer was lost on the way to this computer, so it is not shown. This says nothing about the car. Read again. If it keeps happening, push the adapter in fully and, with Bluetooth, move the computer closer to it.";
+
 const HINTS: Array<[RegExp, string]> = [
   [
     /asked for more time/i,
@@ -52,7 +55,7 @@ const HINTS: Array<[RegExp, string]> = [
   ],
   [
     /^(?:Incomplete |Invalid frame sequence|Invalid response to "[^"]*": (?!Unexpected|More than one)|Ambiguous DTC response|Ambiguous or invalid response to "0902")|a line does not name its control module/i,
-    "A part of the car's answer was lost on the way to this computer, so it is not shown. This says nothing about the car. Read again. If it keeps happening, push the adapter in fully and, with Bluetooth, move the computer closer to it.",
+    PART_LOST,
   ],
   [
     /\d+ control modules answered/i,
@@ -60,6 +63,9 @@ const HINTS: Array<[RegExp, string]> = [
   ],
   [/Not every control module could be read/i, "The answer of a control module cannot be used, so the codes of this car are not complete. Read them again. What the other modules said is listed under modules."],
   [/a second read (?:with headers )?did not match/i, "The car did not give the same answer twice, for example because one control module stayed silent. Read again."],
+  // The answer to 0105 begins with 4105: then only its end is missing. And 1057B or 41057 is no whole answer to any request.
+  [/Unexpected response to "0([\dA-F]+)": 4\1/i, PART_LOST],
+  [/Unexpected (?:response|answer) (?:to|from) [^:]*: (?!7F|4[1-9A](?: ?[\dA-F]{2})+$)[\dA-F ]+$/i, PART_LOST],
   [
     // For example 410C... as the answer to 0105. After one prompt too many, every answer is that to the request before.
     // A refusal (7F...) is an answer to the request itself.

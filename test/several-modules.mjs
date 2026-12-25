@@ -326,7 +326,7 @@ test('long lists of two modules, mixed line by line and in any order', async t =
 test('a module that stays silent on the second read is an error at first and visible as unknown later', async t => {
   let silent = true;
   const gearbox = says({ stored: ['P0730'] });
-  const call = await session(t, carWith({ '7E8': says({}), '7E9': { ...gearbox, '0101': read => (read === 2 && silent ? null : gearbox['0101']), '03': read => (read === 2 || read === 3 ? null : gearbox['03']) } }));
+  const call = await session(t, carWith({ '7E8': says({}), '7E9': { ...gearbox, '0101': read => (read === 2 && silent ? null : gearbox['0101']), '03': read => (read > 1 && read < 6 ? null : gearbox['03']) } }));
   const first = await call('read_dtcs');
   assert.match(first.error, /^Ambiguous response to "0101": a second read with headers did not match/);
   assert.match(first.hint, /Read again/);
@@ -338,6 +338,39 @@ test('a module that stays silent on the second read is an error at first and vis
   assert.match(later.stored_dtcs_note, /^7E9 counts 1 stored code \(0101\), but sent none \(03\), twice the same\./);
   // A silence that does not last costs one request more.
   assert.deepEqual((await call('read_dtcs')).stored_dtcs, ['P0730']);
+});
+
+test('a loss of exactly one line does not put what one module says behind the address of another', async t => {
+  // With 11-bit addresses a line has 20 characters with its end, as many as a Bluetooth LE packet.
+  for (const [ids, size] of [[['7E8', '7E9'], 20], [['18DAF110', '18DAF118'], 25]]) {
+    for (const [engine, gearbox] of [[['P0301', 'P0302'], []], [[], ['P0730']], [['P0301'], ['P0730', 'P0740', 'U0100']]]) {
+      const frame = codes => `420200${codes.length ? codeBytes(codes.slice(0, 1)) : '0000'}`;
+      const module = codes => says({ stored: codes, permanent: codes, '0100': '410080000001', '020200': frame(codes) });
+      const newCar = async first => {
+        const car = carWith({ [ids[0]]: module(engine), [ids[1]]: module(gearbox) }), call = await session(t, car);
+        await call(...first); // from now on, the modules are known: from 0101, or only from 0100 (findCar)
+        return { car, call };
+      };
+      // The loss comes when the permanent codes and the freeze frame are read for the first time, as in a report.
+      for (const first of [['read_dtcs'], ['read_live_data', { pids: ['rpm'] }]]) for (const [tool, command] of [['read_dtcs', '0101'], ['read_dtcs', '03'], ['read_dtcs', '07'], ['read_permanent_dtcs', '0A'], ['read_freeze_frame', '020200']]) {
+        const whole = await (await newCar(first)).call(tool);
+        for (let at = 0; at < 2 * size; at++) {
+          const { car, call } = await newCar(first), send = car.sendRaw, before = requests(car).length;
+          let lost = false;
+          car.sendRaw = async sent => {
+            const text = await send(sent);
+            if (sent !== command || lost) return text;
+            lost = true;
+            return text.slice(0, at) + text.slice(at + size);
+          };
+          const again = await call(tool);
+          const said = result => (tool === 'read_freeze_frame' ? result.freeze_frame : result);
+          if (!again.isError) assert.deepEqual(said(again), said(whole), `${command} after ${first[0]}, ${size} characters lost at ${at}`);
+          assert.ok(requests(car).slice(before).filter(sent => sent === command).length <= 2, 'the request is repeated at most once');
+        }
+      }
+    }
+  }
 });
 
 test('when a later request is the first that several modules answer, the earlier ones are read again to learn who sent them', async t => {
@@ -508,7 +541,8 @@ test('after a pause it is asked again which module is the engine: an adapter wit
   clock += 10001;
   delete car.modules['7A'];
   car.modules['6E'] = { ...engine, '0105': '41055A' };
-  assert.deepEqual(await coolant(), [50, '6E', undefined, '0105 0101'], 'one module, whose address was that of a gearbox');
+  // The other module of the last car is missing now, so 0101 is sent once more.
+  assert.deepEqual(await coolant(), [50, '6E', undefined, '0105 0101 0101'], 'one module, whose address was that of a gearbox');
   // An engine that is silent just after the pause: the gearbox does not stand in for it.
   Object.assign(car.modules, { '7A': { ...engine, '0101': undefined, '0100': undefined }, '6E': gearbox });
   clock += 10001;
@@ -641,7 +675,7 @@ test('codes are cleared only when every module confirms it, and the request is n
   }
 });
 
-test('a report on such a car: one request more, the modules by name in English and Japanese, and a fair comparison', async t => {
+test('a report on such a car: two requests more, the modules by name in English and Japanese, and a fair comparison', async t => {
   const engine = { ...says({ stored: ['P0730'], permanent: [] }), ...ENGINE, '020200': '4202000000' };
   const gearbox = { ...says({ stored: ['P0715'] }), ...GEARBOX, '020200': '4202000715', '0149': '414980' };
   const [one, two] = [carWith({ '7E8': engine }), carWith({ '7E8': engine, '7E9': gearbox })];
@@ -649,7 +683,9 @@ test('a report on such a car: one request more, the modules by name in English a
   const before = await alone('read_diagnostic_report');
   const report = await call('read_diagnostic_report');
   assert.deepEqual(Object.values(report.sections).map(s => s.is_error), [false, false, false, false, false]);
-  assert.equal(requests(two).length, requests(one).length + 1);
+  // One request to learn the names, and one for the permanent codes, about which the gearbox says nothing.
+  assert.equal(requests(two).length, requests(one).length + 2);
+  assert.equal(requests(two).filter(command => command === '0A').length, 2);
   assert.ok(!JSON.stringify(before).includes('module"'), 'a car with one module looks as before');
   const english = await call('format_diagnostic_report');
   assert.match(english, /- What each control module said:\n  - 7E8 \(usually the engine\): light on; stored P0730; pending none; permanent none\n  - 7E9 \(usually the transmission\): light on; stored P0715; pending none; permanent no answer\n/);
