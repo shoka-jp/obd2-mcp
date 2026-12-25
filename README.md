@@ -98,7 +98,7 @@ If something fails, see [connection troubleshooting](./docs/troubleshooting.md).
 
 **Can you try it with a real car?** Nobody has reported one yet: [be the first, in 20 minutes](./docs/first-real-car.md). Please [report your setup](https://github.com/shoka-jp/obd2-mcp/issues/new?template=hardware-report.yml), whether it worked or not; the reports are listed in [reported setups](./docs/compatibility.md). `obd2-mcp --check` prints a summary for the report: with the adapter plugged in and the ignition on, it finds the adapter, runs the read-only reads one by one and shows the adapter, the protocol, the voltage and a result for each step, without the VIN or chassis number, port names or addresses. Add `--wifi` or `--ble` for such an adapter, or `--connection serial:COM3`. With `--record my-car.txt` it also writes down what the adapter and the car said, for looking into a problem.
 
-In a terminal, `obd2-mcp` stands for `npm exec --yes --package=<release .tgz URL> -- obd2-mcp`, as in the [demo command](#or-try-it-in-a-terminal-without-claude), or for `node dist/index.js` after a build from source. `npm exec` and `npx` ask for the package at every start, so they need the internet even if it is there already. For a car without internet, install the command once: `npm install -g <release .tgz URL>`.
+In a terminal, `obd2-mcp` stands for `npm exec --yes --package=<release .tgz URL> -- obd2-mcp`, as in the [demo command](#or-try-it-in-a-terminal-without-claude), or for `node dist/index.js` after a build from source. `npm exec` and `npx` ask for the package at every start, so they need the internet even if it is there already. To read a car where there is no internet, install the command once: `npm install -g <release .tgz URL>`.
 
 ## Guided prompts
 
