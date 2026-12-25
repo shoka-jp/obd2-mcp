@@ -12,6 +12,10 @@
 
 Ask Claude *"why is my check-engine light on?"* and it reads the actual codes from your car, before anything gets erased, and reasons about causes. It also helps you check a used car before you buy, prepare for an emissions inspection and look again after a repair, and writes a report to hand to a workshop.
 
+**Look before you install:** [read a practice car in your browser](https://shoka-jp.github.io/automotive-ai-skills/tools/obd2-reader.html), on a phone or a computer, without an account. The page runs on the reading code of obd2-mcp. The picture shows the first part of a result.
+
+<a href="https://shoka-jp.github.io/automotive-ai-skills/tools/obd2-reader.html"><img src="docs/images/practice-car-en.png" width="340" alt="Practice data, not your car: the check-engine light is on. One trouble code is stored: P0420. A code names the test that failed, not the part that is broken. This looks mainly at the engine; brakes, airbags, tires and steering were not looked at."></a>
+
 **Read-only by default.** It starts with a simulated car, and the tools only read from the vehicle: there is no tool for sending arbitrary commands, and the one tool that changes something, clearing codes, stays off for real cars unless you turn it on and approve a confirmation ([safety and scope](#safety-and-scope)).
 
 **Not yet confirmed on a real car.** The project tests with simulated cars and adapters only. What people report from real ones is listed in [reported setups](./docs/compatibility.md).
@@ -20,7 +24,7 @@ Ask Claude *"why is my check-engine light on?"* and it reads the actual codes fr
 
 ### What you need
 
-- **A computer you can take to the car,** with [Claude Desktop](https://claude.ai/download) (the Claude app for computers) and a Claude account. obd2-mcp is free; what Claude costs depends on your Claude plan. A phone alone is not enough, but its hotspot can give the computer the internet connection that Claude needs there. No internet at the car? [Read now, ask later](./docs/adapters.md#without-internet-at-the-car).
+- **A computer you can take to the car,** with [Claude Desktop](https://claude.ai/download) (the Claude app for computers) and a Claude account. obd2-mcp is free; what Claude costs depends on your Claude plan. For Claude, a phone alone is not enough, but its hotspot can give the computer the internet connection that Claude needs there. No internet at the car? [Read now, ask later](./docs/adapters.md#without-internet-at-the-car). No computer? With an adapter, [the page in the browser](https://shoka-jp.github.io/automotive-ai-skills/tools/obd2-reader.html) reads the codes in Chrome on Android; nobody has tried that with a real adapter yet.
 - **An ELM327 adapter,** USB or classic Bluetooth. One made for the iPhone (Bluetooth LE only) does not work with the Claude Desktop extension or the Claude Code plugin.
 - **A car that answers.** Many electric cars, some of the newest cars and some older ones do not. Only the standard data on engine and emissions can be read, not the codes behind an ABS or airbag light.
 
@@ -47,7 +51,8 @@ It downloads the package attached to the [v0.10.0 release](https://github.com/sh
 
 | You want to… | Start here | You need |
 |---|---|---|
-| See what it returns, without an AI client or a car | The demo command above | Node.js 22 or 24 |
+| See a result right away | [Read a practice car in your browser](https://shoka-jp.github.io/automotive-ai-skills/tools/obd2-reader.html) | A phone or a computer |
+| See what the tools return, without an AI client or a car | The demo command above | Node.js 22 or 24 |
 | Use it in Claude Desktop | [Install the `.mcpb` extension](#claude-desktop-install-as-an-extension) | Claude Desktop |
 | Use it in Claude Code | [Install the plugin](#claude-code-install-the-plugin) | Git, and Node.js 22 or 24 |
 | Use it in another MCP client | [Register the release package with `npx`](#without-git-or-a-build) | Node.js 22 or 24 |

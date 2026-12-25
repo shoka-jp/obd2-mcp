@@ -39,6 +39,7 @@ body:
         - "Claude Code plugin / Claude Codeのプラグイン"
         - "Release package with npm install -g, npx or npm exec"
         - "Built from source / ソースからビルド"
+        - "In the browser / ブラウザーで"
         - "Other / その他"
     validations:
       required: true

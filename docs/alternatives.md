@@ -88,7 +88,7 @@ obd2-mcp has a different shape. It is free and open source, runs on a computer, 
 - **You want one program that reads the car and asks the model itself, without an MCP client, and you have an API key:** look at open-mechanic, and at what its README says is available now.
 - **Your adapter is Bluetooth LE only:** obd2-mcp's support is experimental and untested with real adapters; look at a project that already connects over BLE.
 - **You already read your car with a phone app and want the same readings in your AI client:** check whether that app has its own MCP server, as AI ELM and VehicleAI describe, and what it costs.
-- **You want to read codes with a phone alone, without a computer:** obd2-mcp does not do that; look at a phone app, and check its price, what it was tested with and its privacy policy.
+- **You want to read codes with a phone alone, without a computer:** in Chrome on Android, [the page in the browser](https://shoka-jp.github.io/automotive-ai-skills/tools/obd2-reader.html) of the companion project does it with the reading code of obd2-mcp. It is an experiment that nobody has tried with a real adapter yet, and it cannot work on an iPhone. Otherwise look at a phone app, and check its price, what it was tested with and its privacy policy.
 - **You need UDS or manufacturer-specific data:** obd2-mcp does not provide it; look at a project that describes that support, and check what it has verified.
 - **You want recall or specification lookups, or data from a car you are not next to:** obd2-mcp does not do that; look at a cloud-service server, and at that service's terms and privacy policy.
 
@@ -180,7 +180,7 @@ obd2-mcp は形が違います。無料のオープンソースで、パソコ�
 - **MCP クライアントを使わず、車を読んでモデルに問い合わせるところまで 1 つのプログラムで済ませたい（API キーは持っている）:** open-mechanic を見て、README で現在使えるとされている範囲を確かめてください。
 - **アダプタが Bluetooth LE 専用:** obd2-mcp の対応は実験的で、実際のアダプタでは未検証です。すでに BLE で接続できるプロジェクトを見てください。
 - **すでにスマホアプリで車を読んでいて、同じ内容を AI クライアントでも使いたい:** そのアプリに専用の MCP サーバーがあるか（AI ELM や VehicleAI はそう説明しています）と、料金を確認してください。
-- **パソコンを使わず、スマホだけでコードを読みたい:** obd2-mcp の対象外です。スマホアプリを見て、料金、確認済みの車種・アダプタ、プライバシーポリシーを確認してください。
+- **パソコンを使わず、スマホだけでコードを読みたい:** Android の Chrome なら、姉妹プロジェクトの[ブラウザーのページ](https://shoka-jp.github.io/automotive-ai-skills/tools/obd2-reader.ja.html)で、obd2-mcp の読み取りのコードを使って読めます。実験中で、本物のアダプタではまだだれも試していません。iPhone では使えません。それ以外はスマホアプリを見て、料金、確認済みの車種・アダプタ、プライバシーポリシーを確認してください。
 - **UDS やメーカー固有のデータが必要:** obd2-mcp にはありません。その対応を説明しているプロジェクトを見て、何が検証済みかを確認してください。
 - **リコールやスペックを調べたい、またはそばにいない車のデータを見たい:** obd2-mcp の対象外です。クラウドサービス型のサーバーと、そのサービスの利用規約・プライバシーポリシーを確認してください。
 
