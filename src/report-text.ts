@@ -65,7 +65,8 @@ const MONITORS: Record<string, { en: string; ja: string }> = {
   heated_catalyst: { en: "Heated catalyst", ja: "触媒ヒーター" },
   evaporative_system: { en: "Evaporative system (EVAP)", ja: "蒸発ガス（EVAP）系統" },
   secondary_air_system: { en: "Secondary air system", ja: "二次空気系統" },
-  ac_refrigerant: { en: "A/C refrigerant", ja: "エアコン冷媒" },
+  // Two meanings of one bit (see REFRIGERANT_NOTE).
+  ac_refrigerant: { en: "Particulate filter (GPF, petrol; on older cars A/C refrigerant)", ja: "粒子状物質フィルター（GPF、ガソリン車。古い車ではエアコン冷媒）" },
   oxygen_sensor: { en: "Oxygen sensor", ja: "O2センサー" },
   oxygen_sensor_heater: { en: "Oxygen sensor heater", ja: "O2センサーヒーター" },
   egr_system: { en: "EGR system", ja: "EGR系統" },
@@ -157,6 +158,7 @@ const T = {
     pending: "Pending codes (detected once, not confirmed)",
     permanent: "Permanent codes (stay until the car confirms a repair)",
     none: "none",
+    noneCounted: "none (the car itself counts 0 codes; an older car may send no list when there are none)",
     unavailable: "not available",
     noAnswer: "no answer from the car",
     notAll: "unknown, because not every control module answered",
@@ -215,6 +217,7 @@ const T = {
     pending: "保留中のコード（1回検出、未確定）",
     permanent: "消去しても残るコード（車が修理を確認するまで残る）",
     none: "なし",
+    noneCounted: "なし（車自身が数えているコードは0件です。古い車は、コードがないときに一覧を送らないことがあります）",
     unavailable: "取得できず",
     noAnswer: "車から応答なし",
     notAll: "不明（応答しなかった制御ユニットがあります）",
@@ -321,7 +324,8 @@ export function renderReport(report: Record<string, unknown>, lang: ReportLangua
   const readiness = section(report, "read_readiness");
   const mil = dtcs.ok && typeof dtcs.data.mil_on === "boolean" ? dtcs.data.mil_on : readiness.ok && typeof readiness.data.mil_on === "boolean" ? readiness.data.mil_on : null;
   lines.push(`- ${t.mil}${sep}${mil === null ? t.unavailable : mil ? `**${t.on}**` : t.off}`);
-  lines.push(`- ${t.stored}${sep}${dtcs.ok ? codes(dtcs.data.stored_dtcs, dtcs.data) : failure(dtcs)}`);
+  const stored = dtcs.ok ? codes(dtcs.data.stored_dtcs, dtcs.data) : failure(dtcs);
+  lines.push(`- ${t.stored}${sep}${stored === t.none && dtcs.ok && dtcs.data.stored_dtcs_note ? t.noneCounted : stored}`);
   lines.push(`- ${t.pending}${sep}${dtcs.ok ? codes(dtcs.data.pending_dtcs, dtcs.data) : failure(dtcs)}`);
   const permanent = section(report, "read_permanent_dtcs");
   if (permanent.ok || permanent.error !== null) {

@@ -73,6 +73,9 @@ const FUEL_SYSTEM_STATES: Record<number, string> = {
   16: "Closed loop: using at least one oxygen sensor, with a fault in the feedback system",
 };
 
+/** Newer tables give this monitor's bit another meaning. Its key stays, so that reports saved earlier can still be compared. */
+export const REFRIGERANT_NOTE = "ac_refrigerant is an old name: in newer tables this monitor is the particulate filter (GPF) of a petrol car, in older ones the A/C refrigerant.";
+
 export type CodedValue = { code: number; name: string | null };
 export type FuelSystemStatus = { system_1: CodedValue | null; system_2: CodedValue | null };
 
@@ -105,6 +108,14 @@ export const decodeOxygenSensors = (pid: "13" | "1D", a: number): OxygenSensors 
   }
   return { pid, present };
 };
+
+export type EngineType = "spark_ignition" | "compression_ignition";
+
+/** The kind of engine that burns a fuel (PID 51). Undefined for electricity, and for hybrids whose code does not name their fuel. */
+export function engineFor(fuelCode: number | undefined): EngineType | undefined {
+  if ([4, 19, 23].includes(fuelCode!)) return "compression_ignition";
+  return [1, 2, 3, 5, 6, 7, 9, 10, 11, 12, 13, 14, 17, 18].includes(fuelCode!) ? "spark_ignition" : undefined;
+}
 
 /** PID 51 byte A. 0 means the vehicle reports "not available", which is no fuel type. */
 export const decodeFuelType = (code: number): CodedValue | null => (code === 0 ? null : { code, name: FUEL_TYPES[code] ?? null });

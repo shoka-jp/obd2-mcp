@@ -9,13 +9,15 @@ import { clearingHint, errorHint } from '../dist/hints.js';
 
 test('common adapter and vehicle errors get a plain-language next step', () => {
   for (const [message, pattern] of [
-    ['Adapter error for "0101": UNABLE TO CONNECT', /ignition ON.*adapter and car may not work together.*Codes may still be stored: a workshop can read them/],
+    ['Adapter error for "0101": UNABLE TO CONNECT', /ignition ON.*adapter and car may not work together.*many electric cars, some of the newest cars.*SAE J1979-2.*sold in Japan before about 2008\. Codes may still be stored: a workshop can read them/],
     ['Adapter error for "03": BUS INIT: ...ERROR', /ignition ON.*adapter and car may not work together.*Codes may still be stored: a workshop can read them/],
     ['Adapter error for "03": STOPPED', /was interrupted.*try again/],
     ...['CAN ERROR', 'BUS ERROR', 'BUS BUSY', 'FB ERROR', '41 0C 1A <DATA ERROR'].map(text => [`Adapter error for "010C": ${text}`, /ignition is ON and try again.*try another adapter/]),
     ['Ambiguous or invalid response to "0A": 4A 00 | 4A 01 04 20 <RX ERROR', /ignition is ON and try again.*try another adapter/],
     ['Vehicle returned NO DATA for "0105" (parameter not supported, or ignition off)', /does not mean the result is clean/],
-    ['Timeout waiting for adapter response to "ATZ" (12000 ms)', /ask Claude to reconnect/],
+    // Unplugging the adapter is not the first thing to try when the ignition was switched off.
+    ['Timeout waiting for adapter response to "010C" (8000 ms)', /^The adapter stopped answering\. If the ignition was switched off, turn it ON again\. .*Then ask Claude to reconnect.*If that fails, unplug the adapter/],
+    ...['0100', '0101'].map(request => [`The vehicle answered that it does not support "${request}" (7F0111)`, /^The car answered, but .*electric car or one of the newest cars.*SAE J1979-2.*a workshop can read them/]),
     ['Adapter connection is unusable; restart the server: Serial adapter connection closed', /plugged in/],
     ['connect ECONNREFUSED 192.168.0.10:35000', /WiFi network.*before joining, set up a second internet connection/],
     ['Timed out after 10000 ms connecting to the adapter at tcp:192.168.0.10:35000.', /WiFi network/],
@@ -86,4 +88,29 @@ test('a tool error keeps the original text and adds the hint', async t => {
     assert.ok(data.error.includes(text), data.error);
     assert.match(data.hint, /ignition ON/);
   }
+});
+
+test('live data: the next step is given when no value could be read, and fits the cause', async t => {
+  const read = async (answers, pids) => {
+    const mock = new MockTransport();
+    const transport = {
+      describe: () => 'serial:COM5@38400', open: () => mock.open(), close: () => mock.close(),
+      sendRaw: async command => {
+        const answer = command.startsWith('AT') ? undefined : answers(command);
+        if (answer instanceof Error) throw answer;
+        return answer ?? mock.sendRaw(command);
+      },
+    };
+    const server = buildServer(new Elm327(transport), false);
+    const client = new Client({ name: 'hint-test', version: '1' });
+    const [a, b] = InMemoryTransport.createLinkedPair();
+    await Promise.all([server.connect(b), client.connect(a)]);
+    t.after(async () => { await client.close(); await server.close(); });
+    return JSON.parse((await client.callTool({ name: 'read_live_data', arguments: { pids } })).content[0].text).hint;
+  };
+  assert.match(await read(() => new Error('Timeout waiting for adapter response to "010C" (8000 ms)'), ['rpm', 'coolant_temp']), /ignition was switched off, turn it ON again/);
+  assert.match(await read(() => 'UNABLE TO CONNECT\r', ['rpm']), /Turn the ignition ON/);
+  assert.match(await read(() => 'NO DATA\r', ['rpm']), /may not support this reading/);
+  assert.equal(await read(command => (command === '010C' ? 'NO DATA\r' : undefined), ['rpm', 'coolant_temp']), undefined, 'the car answers');
+  assert.equal(await read(() => undefined, ['no_such_sensor']), undefined);
 });

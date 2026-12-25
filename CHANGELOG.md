@@ -11,6 +11,33 @@
 
   All of this was checked with simulated cars and adapters only, not with real ones.
 
+- Intake pressure, air flow and lambda of cars that state their own scale for them (PID 4F and 50). The raw numbers of such a car mean something else, but were read with the usual scale: a turbocharged engine could show 100 kPa instead of 137, or lambda 0.5 instead of 1.0. The car's scale is now used in live data, `watch_live_data`, the freeze frame and the report (PIDs 0B, 10, 24, 26, 28, 34, 36, 38 and 44).
+  - If the car lists the scale but it cannot be read, the value is left out and the reason given, because the number could be wrong by a factor.
+  - A car that is asked for one of these values gets one more read-only request (`0140`), which shows whether it has such a scale, and only then the one for the scale. Both are sent once, and again after a pause of 10 seconds, because a USB adapter can go from car to car without a new connection.
+  - With several control modules, the scale is always that of the module that gave the value. A car with a scale of its own gets one more request (`0100`), which every control module answers, to see whether there are several.
+  - Reports of such a car that were saved before still hold the old numbers.
+
+  This follows SAE J1979 as remembered, not checked against its text. Tested with simulated cars only.
+
+- Diesels from before about 2007 are no longer called petrol cars. Until then, the bit that marks a diesel was reserved and always 0, and `read_readiness` showed `engine_type: "spark_ignition"` for all of them. It now says so only if the fuel that the car reports (PID 51) or an ignition timing (PID 0E) shows a petrol engine. Otherwise `engine_type` is `null`, with a note, and `obd2-mcp --check` says "engine type unknown". An older diesel that reports its fuel is recognized. `compare_diagnostic_reports` does not take the old word in a saved report as a sign of another car. A car that does not report its fuel gets one more read-only request (`0100`). From SAE J1979 as remembered; tested with simulated cars only.
+
+- The readiness monitor that `read_readiness` calls `ac_refrigerant` is named as what it is on newer petrol cars: the particulate filter (GPF). Older tables use the same bit for the refrigerant of the air conditioning. The key stays the same, so that reports saved earlier can still be compared. The readable report in English and Japanese, the comparison and a note in the result now name both, the filter first. From memory of the newer tables, not checked against them.
+
+- Older cars without trouble codes get the answer "none". With the protocols J1850 and ISO 9141-2 (many cars from before about 2008), a car without codes may stay silent when it is asked for them, and `read_dtcs` then showed `null`, unknown. The status of the warning light (`0101`) has a count of the stored codes. If the same control module counts 0 there, has the light off and names its monitors, which shows that it fills this answer in, its list is now empty, and `stored_dtcs_note` and the readable report say how this is known. In all other cases it stays unknown: when the car refuses the request, when its protocol demands an answer, and when only a gearbox was heard, which cannot speak for the engine. Pending and permanent codes stay unknown when the car does not answer, because nothing counts them. With several control modules, each one only speaks for itself. From SAE J1979 as remembered; tested with simulated cars only.
+
+- The advice when the car is silent names the likely cause.
+  - The ignition was switched off during a session: the advice was to unplug the adapter. It now begins with the ignition, then reconnects, and unplugging comes last. An adapter that looks for the car again and says so ("SEARCHING...") gets up to 20 seconds instead of 8. It is then not given up, and the next reading works without a reconnect once the ignition is on. An adapter that says nothing is still given up after 8 seconds.
+  - Many electric cars and some of the newest cars, which follow a newer standard (SAE J1979-2), do not answer the usual requests at all. The advice was only to turn the ignition on. It now names these cars, also when a car refuses the first request.
+  - `read_live_data` gives a next step, too, when no value could be read.
+
+  The guides say the same in English, Japanese and Spanish. How electric cars and the newest cars answer is as remembered, not checked. Tested with simulated adapters only.
+
+- Values that a car offers in another place than usual.
+  - Newer cars can report coolant temperature, intake air temperature and air flow with PID 67, 68 and 66 instead of 05, 0F and 10. These values were "no data". They are now read from there (coolant temperature in the freeze frame, too) if the car does not answer the usual PID and lists the newer one, and `pid` in the result says so. If a car has two air flow sensors, both numbers are given instead of one value: they probably add up, but that is not certain. Intake pressure from PID 87 is not read, because its layout is not certain.
+  - `read_supported_pids` called a sensor "not advertised" when only another control module than the engine's offers it, for example the battery of a hybrid. It is now listed under `other_module_sensor_names` with the address of that module. `read_live_data` could read such a sensor before.
+
+  A car that does not answer one of the three usual PIDs gets one more read-only request (`0160`, its list of the newer ones), once, and again after a pause of 10 seconds. From SAE J1979 as remembered; tested with simulated cars only.
+
 ## [0.10.0] - 2026-12-23
 
 Reads cars that v0.9.0 could not. On cars with CAN (most cars since about 2008), v0.9.0 usually showed an error instead of the trouble codes when there were three or more, and it could fail to connect to older cars with a K-line connection (many Japanese cars from before about 2008), or connect without showing their codes. On cars on which several control modules answer, for example the engine and an automatic transmission, it showed an error; now the codes of all of them are read. The first connection fails less often, more adapters can be used, and Claude is now told to say first when it is reading the simulated car and not yours. New: the diagnostic report reads a few related sensors when certain codes are present; 63 live sensors instead of 38; the region, the maker and the possible model years that the VIN itself gives; the fuel type and the fitted oxygen sensors that the car reports; next steps that fit the error; and, as an experiment, adapters with Bluetooth LE only. Checked with simulated cars and adapters only, not with real ones.

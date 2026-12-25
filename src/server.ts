@@ -4,6 +4,7 @@ import { Elm327, NoDataError, NotSupportedError } from "./elm327.js";
 import { parseDtcPayload, decodeDtcPair } from "./dtc.js";
 import { codeInfo } from "./dtc-info.js";
 import { PIDS, PID_BY_NAME, DEFAULT_PIDS, FREEZE_PIDS, oxygenLayoutError, resolvePidName, unknownPidMessage } from "./pids.js";
+import { NotShownError, requireBytes, sensorReader, type Reading } from "./sensors.js";
 import { discoverSupportedPids } from "./supported-pids.js";
 import { allCodes, anyOn, decodeAnswers, moduleName, type ModuleAnswer, type ModuleValue } from "./modules.js";
 import { listSerialPorts } from "./ports.js";
@@ -33,7 +34,7 @@ import { findAdapters, NOT_CHECKED, type FindAdapterResult, type ProbeResult } f
 import { parseConnection, sessionConnectionError } from "./connection.js";
 import type { Transport } from "./transport.js";
 import { decodeVin } from "./vin.js";
-import { decodeFuelSystemStatus, decodeFuelType, decodeObdStandard, decodeOxygenSensors, type FuelSystemStatus, type OxygenSensors } from "./vehicle-info.js";
+import { decodeFuelSystemStatus, decodeFuelType, decodeObdStandard, decodeOxygenSensors, engineFor, REFRIGERANT_NOTE, type EngineType, type FuelSystemStatus, type OxygenSensors } from "./vehicle-info.js";
 
 const MONITORS_B = ["misfire", "fuel_system", "components"] as const;
 const MONITORS_CD = [
@@ -46,7 +47,7 @@ const MONITORS_CD = [
   "oxygen_sensor_heater",
   "egr_system",
 ] as const;
-/** Byte C/D bits for compression-ignition (diesel) engines; bits 2 and 4 are reserved. */
+/** Byte C/D bits for diesels that set bit 3 of byte B; bits 2 and 4 are reserved. Older diesels use the meanings above. */
 const MONITORS_CD_DIESEL: Array<[number, string]> = [
   [0, "nmhc_catalyst"],
   [1, "nox_scr"],
@@ -293,11 +294,12 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
   /** The warning light, the number of stored codes and whether there are monitors, by module (0101). */
   const decodeStatus = (b: number[]) => {
     requireBytes(b, 4, "0101");
-    return { mil_on: (b[0] & 0x80) !== 0, dtc_count: b[0] & 0x7f, reports_monitors: (b[1] & 0x07) !== 0 || b[2] !== 0 };
+    // Misfire, fuel system and the monitors in the third byte are those of an engine. A gearbox has at most "components".
+    const engine_monitors = (b[1] & 0x03) !== 0 || b[2] !== 0;
+    return { mil_on: (b[0] & 0x80) !== 0, dtc_count: b[0] & 0x7f, reports_monitors: engine_monitors || (b[1] & 0x04) !== 0, engine_monitors };
   };
 
-  /** One value: the engine module's, or that of another module which is then named, if only that one answers. */
-  const readValue = async (cmd: string, prefix: string) => session.elm.engineAnswer(cmd, await session.elm.answers(cmd, prefix), true);
+  const sensors = sensorReader(() => session.elm);
 
   server.registerTool(
     "connection_status",
@@ -340,6 +342,7 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
       const { elm } = session;
       try {
         const identity = await elm.reconnect();
+        sensors.forget(); // it can be another car
         return wrap({
           reconnected: true,
           connection: session.elm.describe(),
@@ -498,9 +501,11 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
   const readDtcs = async () => {
     try {
       const readStatus = async () => decodeAnswers(await session.elm.answers("0101", "4101"), decodeStatus);
+      let refused = false;
       const readList = (mode: "03" | "07", answer: string) => readCodes(mode, answer).catch(e => {
-        if (e instanceof NoDataError) return [];
-        throw e;
+        if (!(e instanceof NoDataError)) throw e;
+        if (mode === "03") refused = e instanceof NotSupportedError;
+        return [];
       });
       let status = await readStatus();
       let stored = await readList("03", "43");
@@ -509,6 +514,13 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
       const unnamed = (values: ModuleValue<unknown>[]) => session.elm.modules.length > 0 && values.some(v => v.module === null);
       if (unnamed(stored)) stored = await readList("03", "43");
       if (unnamed(status)) status = await readStatus();
+      // On J1850 and ISO 9141-2 (protocols 1 to 3), a module without codes need not answer 03. Its own status can then say
+      // that there are none, if nothing in it speaks against that: a light that is on belongs to a code, and a status that
+      // names no monitor may not be filled in at all. To refuse 03 is not silence. And the engine has to be among the modules
+      // that were heard, because nobody else can speak for it.
+      const quiet = status.filter(({ module, value }) => value?.dtc_count === 0 && !value.mil_on && value.reports_monitors && !stored.some(v => v.module === module));
+      const possible = quiet.length > 0 && !refused && status.some(({ value }) => value?.engine_monitors);
+      const silent = possible && /^[123]$/.test(protocolNumber([await session.elm.at("ATDPN")]) ?? "") ? quiet.map(({ module }) => module) : [];
       const modules = modulesIn(status, stored, pending).map(module => {
         const of = <T>(values: ModuleValue<T>[]) => values.find(v => v.module === module);
         const [light, codes, early] = [of(status), of(stored), of(pending)];
@@ -520,7 +532,7 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
           ...moduleName(module),
           mil_on: light?.value?.mil_on ?? null,
           dtc_count: count,
-          stored_dtcs: codes?.value ?? null,
+          stored_dtcs: codes?.value ?? (silent.includes(module) ? [] : null),
           pending_dtcs: early?.value ?? null,
           ...errorsOf({ mil_on: light?.error, stored_dtcs: codes?.error ?? missing, pending_dtcs: early?.error }),
         };
@@ -531,6 +543,7 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
         mil_on: anyOn(modules.map(m => m.mil_on)),
         dtc_count: counts.includes(null) ? null : counts.reduce((sum: number, count) => sum + count!, 0),
         stored_dtcs: all,
+        ...(silent.length ? { stored_dtcs_note: `${silent.map(module => module ?? "The car").join(", ")} sent no list of stored codes (03), as older cars may do when there are none. The status (0101) of the same control module shows that there are none: its count is 0 and it does not turn the warning light on.` } : {}),
         pending_dtcs: allPending,
       }, modules, [...(all ?? []), ...(allPending ?? [])], modules.some(m => !m.errors && [m.mil_on, m.stored_dtcs, m.pending_dtcs].every(said => said === null)) ? SILENT_MODULE : "");
     } catch (err) {
@@ -592,7 +605,7 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
     "read_supported_pids",
     {
       title: "Discover supported live sensors",
-      description: "Discover advertised Mode 01 support for this server's live sensors (Mode 01 support queries 0100 onwards, only as far as the car advertises). Returns supported_sensor_names for a later read_live_data or read_diagnostic_report call, plus not_advertised_sensor_names and unknown_sensor_names (support unknown is not unsupported). Partial failures retain earlier results. Support does not guarantee a reading. If no names are supported, do not pass an empty pids array expecting no reads: it selects the defaults. No VIN request or code clearing.",
+      description: "Discover advertised Mode 01 support for this server's live sensors (Mode 01 support queries 0100 onwards, only as far as the car advertises). Returns supported_sensor_names for a later read_live_data or read_diagnostic_report call, plus not_advertised_sensor_names, unknown_sensor_names (support unknown is not unsupported) and, on some cars, other_module_sensor_names (offered by another control module than the engine's, for example of a hybrid battery; pass them, too). Partial failures retain earlier results. Support does not guarantee a reading. If no names are supported, do not pass an empty pids array expecting no reads: it selects the defaults. No VIN request or code clearing.",
       inputSchema: {},
       annotations: READ_ONLY,
     },
@@ -621,7 +634,7 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
   };
 
   const readLiveData = async ({ pids }: { pids?: string[] }) => {
-    const values: Record<string, { value: number; unit: string; module?: string } | { error: string }> = {};
+    const values: Record<string, Reading | { error: string }> = {};
     const renamed: Record<string, string> = {};
     // Asked at most once per call, and only when a requested sensor depends on it.
     let oxygenLayout: "13" | "1D" | null | undefined;
@@ -644,14 +657,15 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
             continue;
           }
         }
-        const { bytes, module } = await readValue(`01${def.pid}`, `41${def.pid}`);
-        requireBytes(bytes, def.bytes, `01${def.pid}`);
-        values[name] = { value: round(def.parse(bytes)), unit: def.unit, ...(module ? { module } : {}) };
+        values[name] = await sensors.read(def);
       } catch (err) {
         values[name] = { error: err instanceof NoDataError ? "No data: the PID may be unsupported, the ignition may be off, or the vehicle may not have responded." : String(err instanceof Error ? err.message : err) };
       }
     }
-    return wrap({ live_data: values, ...(Object.keys(renamed).length ? { names_used: renamed } : {}) });
+    // When no value could be read, the first error is the cause of all.
+    const errors = Object.values(values).map(v => ("error" in v ? v.error : undefined));
+    const hint = errors.every(error => error !== undefined) && errorHint(errors[0]!, session.elm.describe());
+    return wrap({ live_data: values, ...(hint ? { hint } : {}), ...(Object.keys(renamed).length ? { names_used: renamed } : {}) });
   };
 
   server.registerTool(
@@ -712,10 +726,9 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
         for (const name of names) {
           const def = PID_BY_NAME.get(name)!;
           try {
-            const { bytes, module } = await readValue(`01${def.pid}`, `41${def.pid}`);
-            requireBytes(bytes, def.bytes, `01${def.pid}`);
+            const { value, module } = await sensors.read(def);
             if (module) (sources[name] ??= new Set()).add(module);
-            values[name] = round(def.parse(bytes));
+            values[name] = value;
           } catch (err) {
             values[name] = null;
             errors[name]++;
@@ -723,7 +736,7 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
               const reason = String(err instanceof Error ? err.message : err);
               // An answer that cannot be used, for example because two control modules answer, costs only its own value.
               // A lost connection will not recover by asking again; stop and return what was read.
-              if (!/^(?:Incomplete|Ambiguous|Unexpected|Invalid)\b/.test(reason)) {
+              if (!(err instanceof NotShownError) && !/^(?:Incomplete|Ambiguous|Unexpected|Invalid)\b/.test(reason)) {
                 stopped = reason;
                 break;
               }
@@ -791,15 +804,14 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
       const from = module ? { module } : {};
       // With several modules the note names those that say so: a silent one may still have a frame.
       if (!dtc) return wrap({ freeze_frame: null, ...from, ...more(), note: `No freeze frame stored${none.length ? ` in control module ${none.join(", ")}` : ""}.${others.length ? " See other_modules." : ""}` });
-      const conditions: Record<string, { value: number; unit: string }> = {};
+      const conditions: Record<string, { value: number; unit: string } | { error: string }> = {};
       for (const name of FREEZE_PIDS) {
-        const def = PID_BY_NAME.get(name)!;
         try {
-          const bytes = await elm.obd(`02${def.pid}00`, `42${def.pid}00`);
-          requireBytes(bytes, def.bytes, `02${def.pid}00`);
-          conditions[name] = { value: round(def.parse(bytes)), unit: def.unit };
+          const { value, unit } = await sensors.read(PID_BY_NAME.get(name)!, "02");
+          conditions[name] = { value, unit };
         } catch (err) {
-          if (!(err instanceof NoDataError)) throw err;
+          if (err instanceof NotShownError) conditions[name] = { error: err.message };
+          else if (!(err instanceof NoDataError)) throw err;
         }
       }
       const codes = [dtc, ...others.flatMap(f => f.dtc ?? [])];
@@ -852,8 +864,8 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
         const own = status.find(s => s.module === address);
         return { ...moduleName(address), mil_on: own?.value?.mil_on ?? null, reports_monitors: own?.value?.reports_monitors ?? null, ...errorsOf({ mil_on: own?.error }) };
       });
-      const diesel = (b[1] & 0x08) !== 0;
-      const monitors = monitorBits(b, diesel, "not_supported");
+      const dieselMonitors = (b[1] & 0x08) !== 0;
+      const monitors = monitorBits(b, dieselMonitors, "not_supported");
       const states = Object.entries(monitors);
       const supported = states.filter(([, state]) => state !== "not_supported");
       // PID 41: the same monitors for the current drive cycle only. Optional: many cars do not answer it.
@@ -862,7 +874,7 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
       try {
         const cycle = await session.elm.obd("0141", "4141");
         requireBytes(cycle, 4, "0141");
-        const current = monitorBits(cycle, diesel, "not_enabled");
+        const current = monitorBits(cycle, dieselMonitors, "not_enabled");
         // Only monitors the vehicle supports at all; the rest stay in readiness_monitors as not_supported.
         for (const name of Object.keys(current)) if (monitors[name] === "not_supported") delete current[name];
         const enabled = Object.entries(current).filter(([, state]) => state !== "not_enabled");
@@ -889,6 +901,10 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
       };
       const obdStandard = await coded("1C", decodeObdStandard);
       const fuelType = await coded("51", decodeFuelType);
+      // Until about 2007 the bit for a diesel was reserved and always 0. So 0 alone does not mean petrol: the fuel has to
+      // say so, or an ignition timing (PID 0E), which a diesel normally does not report.
+      let engineType: EngineType | undefined = dieselMonitors ? "compression_ignition" : engineFor(fuelType?.code);
+      if (!engineType && (await sensors.modulesWith("0E").catch(() => [])).length > 0) engineType = "spark_ignition";
       // PID 03 (fuel system status): optional as well, two bytes, one per fuel system.
       let fuelSystemStatus: FuelSystemStatus | null = null;
       try {
@@ -902,12 +918,14 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
       const oxygenSensors = await readOxygenSensors();
       return wrap({
         mil_on: anyOn(modules.map(m => m.mil_on)),
-        engine_type: diesel ? "compression_ignition" : "spark_ignition",
+        engine_type: engineType ?? null,
+        ...(engineType ? {} : { engine_type_note: "Nothing in the answers of this car shows whether it has a petrol or a diesel engine. A diesel from before about 2007 looks like a petrol car here." }),
         obd_standard: obdStandard,
         fuel_type: fuelType,
         fuel_system_status: fuelSystemStatus,
         oxygen_sensors: oxygenSensors,
         readiness_monitors: monitors,
+        ...(["complete", "incomplete"].includes(monitors.ac_refrigerant) ? { ac_refrigerant_note: REFRIGERANT_NOTE } : {}),
         supported_count: supported.length,
         complete_count: supported.filter(([, state]) => state === "complete").length,
         incomplete_monitors: supported.filter(([, state]) => state === "incomplete").map(([name]) => name),
@@ -924,7 +942,7 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
     "read_readiness",
     {
       title: "Read readiness monitors",
-      description: "Read readiness monitors (emissions self-tests): which ones this vehicle supports and whether each has completed. Useful before an emissions inspection, after a repair or for a used car; it does not determine whether the vehicle will pass. Monitors reported as not_supported do not apply to the vehicle, and diesel engines have their own set. Clearing codes or disconnecting the battery resets monitors; they complete again after enough driving, and some vehicles normally leave one (often EVAP) incomplete. this_drive_cycle shows the same monitors for the current drive only (not_enabled: conditions not met yet). obd_standard and fuel_type are what the vehicle reports about itself, not a check of which rules apply to it. fuel_system_status is closed or open loop right now (system_2 is null on the many vehicles with one fuel system): open loop is normal on a cold engine, under heavy load and during deceleration, and fuel trims and oxygen sensor readings mean little until the system is in closed loop. oxygen_sensors lists the sensors that are fitted, not whether they work (sensor 1 is before the catalyst, sensor 2 after it; B2 is a second cylinder bank). Any other null means that the vehicle did not answer; a null name, that the reported code is not in the published table.",
+      description: "Read readiness monitors (emissions self-tests): which ones this vehicle supports and whether each has completed. Useful before an emissions inspection, after a repair or for a used car; it does not determine whether the vehicle will pass. Monitors reported as not_supported do not apply to the vehicle. Diesel engines have their own set, except those from before about 2007; engine_type is null when the vehicle does not show whether it has such an engine or a petrol one. Clearing codes or disconnecting the battery resets monitors; they complete again after enough driving, and some vehicles normally leave one (often EVAP) incomplete. this_drive_cycle shows the same monitors for the current drive only (not_enabled: conditions not met yet). obd_standard and fuel_type are what the vehicle reports about itself, not a check of which rules apply to it. fuel_system_status is closed or open loop right now (system_2 is null on the many vehicles with one fuel system): open loop is normal on a cold engine, under heavy load and during deceleration, and fuel trims and oxygen sensor readings mean little until the system is in closed loop. oxygen_sensors lists the sensors that are fitted, not whether they work (sensor 1 is before the catalyst, sensor 2 after it; B2 is a second cylinder bank). Any other null means that the vehicle did not answer; a null name, that the reported code is not in the published table.",
       inputSchema: {},
       annotations: READ_ONLY,
     },
@@ -1465,9 +1483,4 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
 
 function round(n: number): number {
   return Math.round(n * 100) / 100;
-}
-
-function requireBytes(bytes: number[], count: number, command: string): void {
-  if (bytes.length < count) throw new Error(`Incomplete response to "${command}": expected ${count} bytes, got ${bytes.length}`);
-  if (command !== "0902" && bytes.length !== count) throw new Error(`Ambiguous response to "${command}": expected ${count} bytes, got ${bytes.length}`);
 }

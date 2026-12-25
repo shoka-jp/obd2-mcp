@@ -48,12 +48,13 @@ Los registros pueden contener tu nombre de usuario y rutas de carpetas. Elimína
 
 - `connection_status` solo confirma el adaptador (`vehicle_communication: not_checked`).
 - `UNABLE TO CONNECT`, `BUS INIT` o `CAN ERROR` suelen significar que el adaptador no ha podido comunicarse con el vehículo: comprueba que el contacto está puesto y que el adaptador está bien encajado en el puerto OBD-II.
+- **Muchos coches eléctricos y algunos de los más nuevos** no responden a las peticiones OBD-II habituales, ni siquiera con el contacto puesto. Los más nuevos siguen una norma más reciente (SAE J1979-2) que obd2-mcp todavía no puede leer. Eso no dice nada sobre los códigos de avería: un taller puede leerlos.
 - `NO DATA` en una lectura significa que el vehículo no respondió a esa petición. Ejecuta `read_supported_pids` y pide solo los sensores compatibles. **Una lectura que falta no es un resultado correcto.**
 - Algunos adaptadores, incluidas las copias baratas, no admiten todos los comandos ELM327.
 
 ## 5. Después de un corte o un tiempo de espera
 
-Pídele a Claude: *«Vuelve a conectarte al adaptador.»* La herramienta `reconnect` cierra la conexión, la abre de nuevo e inicializa el adaptador sin reiniciar nada; no se envía nada al coche. Si desenchufaste el adaptador, vuelve a enchufarlo antes; con Bluetooth clásico, comprueba que sigue emparejado; con WiFi, que el ordenador sigue en la red del adaptador. Si no funciona, reinicia el servidor MCP (en Claude Desktop, desactiva y vuelve a activar la extensión obd2-mcp).
+Si se quitó el contacto, vuelve a ponerlo. Después pídele a Claude: *«Vuelve a conectarte al adaptador.»* La herramienta `reconnect` cierra la conexión, la abre de nuevo e inicializa el adaptador sin reiniciar nada; no se envía nada al coche. Si desenchufaste el adaptador, vuelve a enchufarlo antes; con Bluetooth clásico, comprueba que sigue emparejado; con WiFi, que el ordenador sigue en la red del adaptador. Si no funciona, desenchufa el adaptador unos segundos, vuelve a enchufarlo y reconecta otra vez. Si tampoco funciona, reinicia el servidor MCP (en Claude Desktop, desactiva y vuelve a activar la extensión obd2-mcp).
 
 ## Seguridad
 

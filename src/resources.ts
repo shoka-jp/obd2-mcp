@@ -70,6 +70,7 @@ function sensorInfo(name: string) {
   return {
     name: def.name,
     pid: `01 ${def.pid}`,
+    ...(def.newer ? { pid_on_newer_cars: `01 ${def.newer.pid}` } : {}),
     description: def.desc,
     unit: def.unit,
     in_default_set: DEFAULT_PIDS.includes(def.name),

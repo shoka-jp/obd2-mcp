@@ -4,16 +4,20 @@
  * "UNABLE TO CONNECT" should come with something they can do next. The
  * original error text is always kept; a hint is only added when it is known.
  */
-const RESTART =
-  "Unplug the adapter for a few seconds and plug it back in, then ask Claude to reconnect (the reconnect tool); no restart is needed. If that fails, restart the server (in Claude Desktop, turn the obd2-mcp extension off and on).";
+const RECONNECT =
+  "Then ask Claude to reconnect (the reconnect tool); no restart is needed. If that fails, unplug the adapter for a few seconds, plug it back in and reconnect again. After that, restart the server (in Claude Desktop, turn the obd2-mcp extension off and on).";
 
 const STOPPED_ANSWERING = /Timeout waiting for adapter response|Adapter connection is unusable|adapter connection closed|ECONNRESET|ECONNABORTED|EPIPE|Bluetooth LE adapter (?:is not connected|did not accept)/i;
-const BLE_STOPPED = `The Bluetooth LE adapter stopped answering. Check that the ignition is on, that the adapter is close to the computer, and that no phone app is connected to it. Do not pair it in the Bluetooth settings. ${RESTART}`;
+const BLE_STOPPED = `The Bluetooth LE adapter stopped answering. Check that the ignition is on, that the adapter is close to the computer, and that no phone app is connected to it. Do not pair it in the Bluetooth settings. ${RECONNECT}`;
 
 const HINTS: Array<[RegExp, string]> = [
   [
     /UNABLE TO CONNECT|BUS INIT/i,
-    "The adapter is working but could not talk to the car. Turn the ignition ON (the engine can stay off, or idle outdoors), push the adapter fully into the OBD-II port, wait a few seconds and try again. If that does not help, this adapter and car may not work together; some cars sold in Japan before about 2008 answer only the maker's own tester. Codes may still be stored: a workshop can read them.",
+    "The adapter is working but could not talk to the car. Turn the ignition ON (the engine can stay off, or idle outdoors), push the adapter fully into the OBD-II port, wait a few seconds and try again. If that does not help, this adapter and car may not work together. Or the car does not answer the usual requests, like many electric cars, some of the newest cars (their newer standard, SAE J1979-2, is not supported yet) and some sold in Japan before about 2008. Codes may still be stored: a workshop can read them.",
+  ],
+  [
+    /does not support "010[01]"/i,
+    "The car answered, but it refuses the request that every car with the usual OBD-II supports. It may be an electric car or one of the newest cars, whose newer standard (SAE J1979-2) is not supported yet. This says nothing about trouble codes: a workshop can read them.",
   ],
   [/STOPPED/i, "The adapter was interrupted before the car had answered. Just try again."],
   [
@@ -21,7 +25,7 @@ const HINTS: Array<[RegExp, string]> = [
     "The adapter and the car could not exchange clean data. Make sure the ignition is ON and try again. If it keeps happening, unplug the adapter, push it back in fully and ask Claude to reconnect; after that, try another adapter.",
   ],
   [/NO DATA/i, "The car did not answer this request. Make sure the ignition is ON. If it still has no data, this car may not support this reading; that does not mean the result is clean."],
-  [STOPPED_ANSWERING, `The adapter stopped answering. Check that it is plugged in and its light is on; for Bluetooth, that it is still paired and close to the computer. ${RESTART}`],
+  [STOPPED_ANSWERING, `The adapter stopped answering. If the ignition was switched off, turn it ON again. Check that the adapter is plugged in and its light is on; for Bluetooth, that it is still paired and close to the computer. ${RECONNECT}`],
   [
     /ECONNREFUSED|EHOSTUNREACH|ENETUNREACH|ETIMEDOUT|Timed out after \d+ ms connecting/i,
     "Could not reach the WiFi adapter. This computer must be on the adapter's own WiFi network (often named OBDII or WiFi_OBDII). That network usually has no internet, and Claude cannot answer without it (obd2-mcp --check can): before joining, set up a second internet connection, for example a phone connected by USB cable (this has not been tested). Then check the address, commonly tcp:192.168.0.10:35000.",

@@ -280,7 +280,7 @@ test(`a session keeps the last ${KEPT_REPORTS} reports`, async t => {
 });
 
 test('reports of two different cars are recognized by what a car always reports the same way', () => {
-  const facts = { engine_type: 'spark_ignition', obd_standard: { code: 1, name: 'x' }, oxygen_sensors: { pid: '13', present: ['B1S1', 'B1S2'] } };
+  const facts = { engine_type: 'spark_ignition', fuel_type: { code: 1, name: 'x' }, obd_standard: { code: 1, name: 'x' }, oxygen_sensors: { pid: '13', present: ['B1S1', 'B1S2'] } };
   const car = (changes = {}, options = {}) => {
     const r = report(options);
     Object.assign(r.sections.read_readiness.data, facts, changes);
@@ -297,10 +297,39 @@ test('reports of two different cars are recognized by what a car always reports 
   assert.match(first(car({}, { simulated: true }), car({ engine_type: 'compression_ignition' })), /simulated vehicle/);
 });
 
+test('an older diesel that earlier versions called a petrol car is still the same car', () => {
+  const car = (engine_type, fuel) => {
+    const r = report();
+    Object.assign(r.sections.read_readiness.data, { engine_type, ...(fuel === undefined ? {} : { fuel_type: fuel && { code: fuel, name: 'x' } }) });
+    return r;
+  };
+  const same = (a, b) => !compare(a, b).observations.some(text => /same car/.test(text));
+  const [v090, v0100, v0100Fuel] = [car('spark_ignition'), car('spark_ignition', null), car('spark_ignition', 4)]; // v0.9.0 did not read the fuel
+  for (const earlier of [v090, v0100, v0100Fuel]) {
+    for (const now of [car(null, null), car('compression_ignition', 4)]) assert.ok(same(earlier, now) && same(now, earlier), JSON.stringify([earlier, now].map(r => r.sections.read_readiness.data.engine_type)));
+  }
+  // A petrol car that reports its fuel is not a diesel.
+  assert.equal(same(car('spark_ignition', 1), car('compression_ignition', 4)), false);
+  assert.equal(same(v0100Fuel, car('spark_ignition', 1)), false);
+});
+
 test('parts that a report does not have are named, and nothing read is not "no change"', () => {
   const errors = Object.fromEntries(['read_dtcs', 'read_permanent_dtcs', 'read_freeze_frame', 'read_live_data', 'read_readiness'].map(name => [name, 'UNABLE TO CONNECT']));
   assert.deepEqual(compare(report({ errors }), report({ errors })).observations, ['Not compared, because at least one report does not have it: warning light, stored codes, pending codes, permanent codes, freeze frame, readiness monitors. This is unknown, not unchanged.']);
   const part = compare(report(), report({ errors: { read_freeze_frame: 'Timed out' } })).observations;
   assert.match(part[0], /^No change in/);
   assert.match(part[1], /does not have it: freeze frame\./);
+});
+
+test('the monitor ac_refrigerant keeps its key, and the texts say that it is the particulate filter of a petrol car', () => {
+  for (const [before, after, sentence] of [
+    ['incomplete', 'complete', /^Monitors completed since the earlier report: ac_refrigerant \[petrol particulate filter; on older cars A\/C refrigerant\]\.$/],
+    ['complete', 'incomplete', /^Monitors became incomplete: ac_refrigerant \[petrol particulate filter;/],
+    ['incomplete', 'incomplete', /^No change/],
+  ]) {
+    const result = compare(report({ monitors: { ac_refrigerant: before } }), report({ monitors: { ac_refrigerant: after } }));
+    assert.match(result.observations[0], sentence);
+    assert.match(result.notes.at(-1), /^ac_refrigerant is an old name: .* the particulate filter \(GPF\) of a petrol car,/);
+  }
+  assert.ok(!compare(report(), report()).notes.some(note => /refrigerant/.test(note)));
 });

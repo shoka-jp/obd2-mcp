@@ -1,4 +1,5 @@
 import { PID_BY_NAME } from "./pids.js";
+import { engineFor, REFRIGERANT_NOTE } from "./vehicle-info.js";
 
 /**
  * Compare two read_diagnostic_report results: before and after a test drive,
@@ -117,10 +118,13 @@ function carDifferences(earlier: Report, later: Report): string[] {
   const [a, b] = [section(earlier, "read_readiness", "earlier"), section(later, "read_readiness", "later")];
   if (!a.known || !b.known) return [];
   const code = (v: unknown) => (isObject(v) && typeof v.code === "number" ? v.code : null);
+  // Up to v0.10.0, a report says "spark_ignition" for every car that does not set the bit for a diesel, and older diesels
+  // never set it. So the word proves nothing without the fuel that the car reports.
+  const engine = (data: Record<string, unknown>) => (data.engine_type === "compression_ignition" ? data.engine_type : engineFor(code(data.fuel_type) ?? undefined) ?? null);
   const sensors = (v: unknown) => (isObject(v) && Array.isArray(v.present) ? `${v.pid} ${v.present.join()}` : null);
   const supported = (v: unknown) => (isObject(v) ? MONITORS.filter(name => v[name] === "complete" || v[name] === "incomplete").join() : null);
   const facts: Array<[string, (data: Record<string, unknown>) => unknown]> = [
-    ["engine type", data => data.engine_type ?? null],
+    ["engine type", engine],
     ["OBD standard", data => code(data.obd_standard)],
     ["oxygen sensors", data => sensors(data.oxygen_sensors)],
     ["supported monitors", data => supported(data.readiness_monitors)],
@@ -151,6 +155,8 @@ function describe(report: Report, number?: number) {
 
 const round = (n: number) => Math.round(n * 100) / 100;
 const list = (codes: string[]) => codes.join(", ");
+/** Readiness monitors in a sentence. The key of one of them is an old name (see REFRIGERANT_NOTE). */
+const monitorList = (names: string[]) => list(names.map(name => (name === "ac_refrigerant" ? `${name} [petrol particulate filter; on older cars A/C refrigerant]` : name)));
 
 function diffCodes(a: Known<string[]>, b: Known<string[]>) {
   if (!a.known) return { status: "unknown" as const, reason: a.reason };
@@ -259,9 +265,9 @@ export function compareReports(earlierInput: CompareInput, laterInput: CompareIn
   if (counterDrop.length > 0) {
     observations.push(`${counterDrop.map(n => `${n} went down (${liveData[n].earlier} to ${liveData[n].later})`).join(" and ")}: trouble codes were cleared between the reports, by a scan tool, a battery disconnect or a repair. Ask what was done.`);
   } else if (monitorsReset && (codesGone || lightWentOff)) {
-    observations.push(`Monitors were reset (${list(reset)}) while codes disappeared or the warning light went off: this is consistent with codes being cleared between the reports (scan tool, battery disconnect or repair). Ask what was done.`);
+    observations.push(`Monitors were reset (${monitorList(reset)}) while codes disappeared or the warning light went off: this is consistent with codes being cleared between the reports (scan tool, battery disconnect or repair). Ask what was done.`);
   } else if (monitorsReset) {
-    observations.push(`Monitors became incomplete: ${list(reset)}. Monitors reset when codes are cleared or the battery is disconnected.`);
+    observations.push(`Monitors became incomplete: ${monitorList(reset)}. Monitors reset when codes are cleared or the battery is disconnected.`);
   }
   if (stored.status === "compared" && stored.new.length > 0) {
     observations.push(`New stored code(s): ${list(stored.new)}. The car confirmed a fault since the earlier report.`);
@@ -290,13 +296,14 @@ export function compareReports(earlierInput: CompareInput, laterInput: CompareIn
     observations.push(warningLight.later ? "The warning light came on since the earlier report." : "The warning light went off since the earlier report.");
   }
   if (readiness.status === "compared" && readiness.became_complete.length > 0) {
-    observations.push(`Monitors completed since the earlier report: ${list(readiness.became_complete)}.`);
+    observations.push(`Monitors completed since the earlier report: ${monitorList(readiness.became_complete)}.`);
   }
   if (freezeFrame.status === "compared" && freezeFrame.changed) {
     observations.push(freezeFrame.later
       ? `The freeze frame now belongs to ${freezeFrame.later}${freezeFrame.earlier ? ` (was ${freezeFrame.earlier})` : ""}.`
       : "The freeze frame stored in the earlier report is gone.");
   }
+  const refrigerant = readiness.status === "compared" && [...readiness.became_complete, ...readiness.became_incomplete, ...readiness.still_incomplete, ...(readiness.support_changed ?? []).map(c => c.monitor)].includes("ac_refrigerant");
   const parts = { "warning light": warningLight, "stored codes": stored, "pending codes": pending, "permanent codes": permanent, "freeze frame": freezeFrame, "readiness monitors": readiness };
   const missing = Object.entries(parts).filter(([, part]) => part.status === "unknown").map(([name]) => name);
   if (observations.length === 0 && missing.length < Object.keys(parts).length) {
@@ -322,6 +329,7 @@ export function compareReports(earlierInput: CompareInput, laterInput: CompareIn
       "This compares observations from two reports; it is not a diagnosis. A section that failed or had no data is reported as unknown, never as a change.",
       "Live values depend on engine conditions. Compare them only when both reports were read in similar conditions, for example both at warm idle; null means that read failed or that report did not read the sensor (for example a sensor that is only added while a related code is present, see added_for_codes).",
       "Reports collected before permanent codes were part of the report (obd2-mcp 0.7.x) show permanent_dtcs as unknown.",
+      ...(refrigerant ? [REFRIGERANT_NOTE] : []),
     ],
   };
 }

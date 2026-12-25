@@ -199,14 +199,40 @@ test('does not report an empty code list when the vehicle reports a stored code'
   } finally { await client.close(); await server.close(); }
 });
 
-test('NO DATA is reported as unavailable rather than a confirmed empty list', async () => {
-  const { client, server } = await clientFor({ '0101': '41 01 00 07 E5 04', '03': 'NO DATA', '07': 'NO DATA' });
-  try {
-    const result = await client.callTool({ name: 'read_dtcs', arguments: {} });
-    const data = JSON.parse(result.content[0].text);
-    assert.equal(data.stored_dtcs, null);
-    assert.equal(data.pending_dtcs, null);
-  } finally { await client.close(); await server.close(); }
+test('NO DATA is reported as unavailable; only stored codes can be "none" then, when the protocol allows silence and the status of the car speaks for it', async () => {
+  const counted = '41 01 00 07 65 04';
+  for (const [label, answers, stored, explained] of [
+    ['silent on ISO 9141-2', {}, [], true],
+    ['silent on J1850', { ATDPN: 'A2' }, [], true],
+    ['an empty list needs no explanation', { '03': '43 00 00 00 00 00 00' }, [], false],
+    ['the light is on, so there should be a code', { '0101': '41 01 80 07 65 04' }, null, false],
+    ['a status that may not be filled in', { '0101': '41 01 00 00 00 00' }, null, false],
+    ['only a gearbox was heard, and it cannot speak for the engine', { '0101': '41 01 00 04 00 00' }, null, false],
+    ['an engine that names only one monitor', { '0101': '41 01 00 01 00 00' }, [], true],
+    ['the same with one of the third byte', { '0101': '41 01 00 00 01 00' }, [], true],
+    ['a refusal is not silence', { '03': '7F 03 11' }, null, false],
+    ['on KWP a car has to answer', { ATDPN: 'A5' }, null, false],
+    ['on CAN a car has to answer', { ATDPN: 'A6' }, null, false],
+    ['the adapter does not name the protocol', { ATDPN: '?' }, null, false],
+  ]) {
+    const { client, server } = await clientFor({ ATDPN: 'A3', '0101': counted, '03': 'NO DATA', '07': 'NO DATA', '0A': 'NO DATA', ...answers });
+    try {
+      const read = async name => JSON.parse((await client.callTool({ name, arguments: {} })).content[0].text);
+      const codes = await read('read_dtcs');
+      assert.deepEqual([codes.stored_dtcs, codes.pending_dtcs], [stored, null], label);
+      assert.equal(/^The car sent no list of stored codes \(03\).* shows that there are none: its count is 0 and it does not turn the warning light on\.$/.test(codes.stored_dtcs_note), explained, label);
+      assert.equal((await read('read_permanent_dtcs')).permanent_dtcs, null, label);
+    } finally { await client.close(); await server.close(); }
+  }
+  // Without the count, and with a damaged list, nothing is known.
+  for (const answers of [{ '0101': 'NO DATA', '03': 'NO DATA' }, { '0101': counted, '03': '43 01 7' }]) {
+    const { client, server } = await clientFor({ ...answers, '07': 'NO DATA' });
+    try {
+      const result = await client.callTool({ name: 'read_dtcs', arguments: {} });
+      assert.equal(result.isError, true);
+      assert.doesNotMatch(result.content[0].text, /stored_dtcs/);
+    } finally { await client.close(); await server.close(); }
+  }
 });
 
 test('invalid adapter identification is not reported as connected', async () => {
@@ -270,14 +296,43 @@ test('diesel readiness uses the diesel monitor meanings, never the petrol labels
   } finally { await client.close(); await server.close(); }
 });
 
-test('petrol readiness reports engine_type spark_ignition', async () => {
-  const { client, server } = await clientFor({ '0101': '41 01 00 07 E5 04' });
-  try {
-    const data = JSON.parse((await client.callTool({ name: 'read_readiness', arguments: {} })).content[0].text);
-    assert.equal(data.engine_type, 'spark_ignition');
-    assert.equal(data.readiness_monitors.evaporative_system, 'incomplete');
-    assert.equal('pm_filter' in data.readiness_monitors, false);
-  } finally { await client.close(); await server.close(); }
+test('without the diesel bit, the engine is a petrol one only if the fuel or an ignition timing says so', async () => {
+  // Diesels from before about 2007 do not set the bit: it was reserved. 0100 lists the ignition timing (PID 0E) in its second byte.
+  const [timing, noTiming] = ['41 00 BE 1F B8 11', '41 00 98 3B 80 11'];
+  for (const [label, answers, engine, asked] of [
+    ['petrol', { '0151': '41 51 01' }, 'spark_ignition', false],
+    ['hybrid with a petrol engine', { '0151': '41 51 11', '0100': noTiming }, 'spark_ignition', false],
+    ['no fuel, but an ignition timing', { '0151': 'NO DATA', '0100': timing }, 'spark_ignition', true],
+    ['a hybrid whose fuel is not named, with an ignition timing', { '0151': '41 51 14', '0100': timing }, 'spark_ignition', true],
+    ['older diesel that reports its fuel', { '0151': '41 51 04', '0100': timing }, 'compression_ignition', false],
+    ['older diesel', { '0151': 'NO DATA', '0100': noTiming }, null, true],
+    ['electric', { '0151': '41 51 08', '0100': noTiming }, null, true],
+    ['a fuel that is not in the table', { '0151': '41 51 FA', '0100': noTiming }, null, true],
+    ['the list of PIDs cannot be read', { '0151': 'NO DATA', '0100': '41 00 BE 1F' }, null, true],
+    ['no answer at all to it', { '0151': 'NO DATA', '0100': 'NO DATA' }, null, true],
+  ]) {
+    const car = adapter({ '0101': '41 01 00 07 E5 04', ...answers });
+    const { client, server } = await clientFor(car);
+    try {
+      const data = JSON.parse((await client.callTool({ name: 'read_readiness', arguments: {} })).content[0].text);
+      assert.equal(data.engine_type, engine, label);
+      assert.equal(/^Nothing in the answers of this car shows.*diesel from before about 2007/.test(data.engine_type_note), engine === null, label);
+      assert.equal(car.sent.includes('0100'), asked, `${label}: 0100 is sent only when the fuel does not settle it`);
+      // The bit decides how the car names its monitors, whatever the engine is.
+      assert.deepEqual([data.readiness_monitors.evaporative_system, data.supported_count, 'pm_filter' in data.readiness_monitors], ['incomplete', 8, false], label);
+    } finally { await client.close(); await server.close(); }
+  }
+});
+
+test('a petrol particulate filter: the monitor is explained, but only on a car that has it', async () => {
+  for (const [answer, state, explained] of [['41 01 00 07 31 10', 'incomplete', true], ['41 01 00 07 31 00', 'complete', true], ['41 01 00 07 E5 00', 'not_supported', false], ['41 01 00 0D EB 00', undefined, false]]) {
+    const { client, server } = await clientFor({ '0101': answer });
+    try {
+      const data = JSON.parse((await client.callTool({ name: 'read_readiness', arguments: {} })).content[0].text);
+      assert.equal(data.readiness_monitors.ac_refrigerant, state);
+      assert.equal(/is the particulate filter \(GPF\) of a petrol car/.test(data.ac_refrigerant_note), explained, answer);
+    } finally { await client.close(); await server.close(); }
+  }
 });
 
 test('invalid VIN is returned as an error', async () => {

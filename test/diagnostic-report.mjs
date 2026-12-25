@@ -155,12 +155,12 @@ test('one failed reader remains visible while subsequent report sections are col
 
 test('report preserves unknown code lists and per-sensor errors', async () => {
   const { client, server } = await session({
-    '0101': '41 01 00 07 E5 04', '03': 'NO DATA', '07': 'NO DATA', '010C': 'NO DATA', '020200': 'NO DATA',
+    ATDPN: 'A3', '0101': '41 01 00 07 E5 04', '03': 'NO DATA', '07': 'NO DATA', '010C': 'NO DATA', '020200': 'NO DATA',
   });
   try {
     const response = await client.callTool({ name: 'read_diagnostic_report', arguments: {} });
     const report = JSON.parse(response.content[0].text);
-    assert.equal(report.sections.read_dtcs.data.stored_dtcs, null);
+    assert.deepEqual(report.sections.read_dtcs.data.stored_dtcs, [], 'the car itself counts 0 codes');
     assert.equal(report.sections.read_dtcs.data.pending_dtcs, null);
     assert.equal(report.sections.read_freeze_frame.data.freeze_frame, null);
     assert.match(report.sections.read_freeze_frame.data.note, /unavailable/);

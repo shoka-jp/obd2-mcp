@@ -17,6 +17,13 @@ export interface Transport {
 /** Time limit of a normal request, in milliseconds. */
 export const DEFAULT_TIMEOUT = 8000;
 
+/**
+ * An adapter that loses the car, for example because the ignition is switched off, looks for it again with one protocol
+ * after another. It says so at once, so it has not stopped answering, and the request gets this much time, in milliseconds.
+ */
+const SEARCH_AGAIN = 20000;
+const IS_SEARCHING = /SEARCHING|BUS ?INIT/i;
+
 /** An adapter can still have something to say from an earlier session. What comes this soon after opening is thrown away. */
 const SETTLE_MS = 250;
 /** A reset takes about a second. An answer that may still be on its way is waited for this long. */
@@ -103,7 +110,7 @@ export abstract class StreamTransport implements Transport {
       }
       const answer = await (cmd === "ATZ" ? this.reset(timeoutMs) : this.ask(cmd, timeoutMs));
       if (answer !== undefined) return answer;
-      this.unusable = new Error(`Timeout waiting for adapter response to "${cmd}" (${timeoutMs} ms)`);
+      this.unusable = new Error(`Timeout waiting for adapter response to "${cmd}" (${this.limit(cmd, timeoutMs)} ms)`);
       throw this.unusable;
     };
     const next = this.queue.then(run, run);
@@ -115,16 +122,28 @@ export abstract class StreamTransport implements Transport {
   private ask(cmd: string, timeoutMs: number, accept?: (answer: string) => boolean): Promise<string | undefined> {
     this.buffer = "";
     try { this.write(cmd + "\r"); } catch (err) { this.fail(err instanceof Error ? err : new Error(String(err))); }
-    return this.nextAnswer(timeoutMs, accept);
+    return this.nextAnswer(timeoutMs, accept, () => this.limit(cmd, timeoutMs));
   }
 
-  /** The next answer that `accept` takes; others are dropped. Undefined when none comes in time. */
-  private nextAnswer(timeoutMs: number, accept: (answer: string) => boolean = () => true): Promise<string | undefined> {
+  /** The time limit of a command, once a part of its answer may be there. */
+  private limit(cmd: string, timeoutMs: number): number {
+    return !cmd.startsWith("AT") && IS_SEARCHING.test(this.buffer) ? Math.max(timeoutMs, SEARCH_AGAIN) : timeoutMs;
+  }
+
+  /**
+   * The next answer that `accept` takes; others are dropped. Undefined when none comes in time. `limit` is asked when the
+   * time is over, and can allow more.
+   */
+  private nextAnswer(timeoutMs: number, accept: (answer: string) => boolean = () => true, limit = () => timeoutMs): Promise<string | undefined> {
     return new Promise((resolve, reject) => {
       if (this.unusable) return reject(this.unusable);
-      const timer = setTimeout(() => {
+      const giveUp = () => {
         this.waiter = null;
         resolve(undefined);
+      };
+      const timer = setTimeout(() => {
+        if (limit() > timeoutMs) this.waiter!.timer = setTimeout(giveUp, limit() - timeoutMs);
+        else giveUp();
       }, timeoutMs);
       this.waiter = { accept, resolve, reject, timer };
       this.onData(""); // it may be here already

@@ -1,5 +1,5 @@
 import type { Elm327 } from "./elm327.js";
-import { NoDataError } from "./elm327.js";
+import { NoDataError, NotSupportedError } from "./elm327.js";
 import { PIDS } from "./pids.js";
 
 type Support = "supported" | "not_advertised" | "unknown";
@@ -11,6 +11,10 @@ type Block = {
 
 const hex = (value: number) => value.toString(16).toUpperCase().padStart(2, "0");
 
+/** The request (0100, 0120 ...) whose answer says whether a car has this PID: 32 PIDs per answer, one bit each. */
+export const supportRequest = (pid: number) => `01${hex((pid - 1) & 0xe0)}`;
+export const advertises = (bitmap: number[], pid: number) => (bitmap[((pid - 1) & 0x1f) >> 3] & (0x80 >> ((pid - 1) & 0x07))) !== 0;
+
 /** The support ranges (0100, 0120, …) up to the highest PID this server reads. */
 const BASES = Array.from({ length: Math.floor(Math.max(...PIDS.map(p => parseInt(p.pid, 16) - 1)) / 32) + 1 }, (_, i) => i * 32);
 export const PID_RANGE = `01-${hex(BASES.at(-1)! + 32)}`;
@@ -18,45 +22,58 @@ export const PID_RANGE = `01-${hex(BASES.at(-1)! + 32)}`;
 /** Read only the Mode 01 support ranges used by our live sensor definitions. */
 export async function discoverSupportedPids(elm: Pick<Elm327, "answers" | "engineAnswer">) {
   const support = new Map<number, Support>();
+  /** PIDs that another control module offers, for example that of a hybrid battery, by the first one that does. */
+  const others = new Map<number, string>();
   const blocks: Block[] = [];
   let module: string | null = null;
-  let advertised = true;
   let complete = true;
   for (const base of BASES) {
-    if (!advertised) {
-      for (let pid = base + 1; pid <= base + 32; pid++) support.set(pid, "not_advertised");
-      continue;
-    }
+    const range = Array.from({ length: 32 }, (_, i) => base + i + 1); // the last one is the next support query
+    const advertised = base === 0 || support.get(base) === "supported";
+    for (const pid of range) support.set(pid, "not_advertised");
+    if (!advertised && !others.has(base)) continue;
     const request = `01${hex(base)}`;
     try {
-      const answer = elm.engineAnswer(request, await elm.answers(request, `41${hex(base)}`));
-      const { bytes } = answer;
-      module = answer.module;
-      if (bytes.length !== 4) throw new Error(`Invalid support bitmap for ${request}: expected 4 bytes, received ${bytes.length}`);
+      const answers = await elm.answers(request, `41${hex(base)}`);
+      const lists = answers.filter(a => !a.error && a.bytes.length === 4);
       const supported: string[] = [];
-      // A7 represents base + 1; D0 represents base + 32 (the next support query).
-      for (let bit = 0; bit < 32; bit++) {
-        const present = (bytes[Math.floor(bit / 8)] & (0x80 >> (bit % 8))) !== 0;
-        support.set(base + bit + 1, present ? "supported" : "not_advertised");
-        if (present) supported.push(hex(base + bit + 1));
+      if (advertised) {
+        const answer = elm.engineAnswer(request, answers);
+        const { bytes } = answer;
+        module = answer.module;
+        if (bytes.length !== 4) throw new Error(`Invalid support bitmap for ${request}: expected 4 bytes, received ${bytes.length}`);
+        for (const pid of range.filter(pid => advertises(bytes, pid))) {
+          support.set(pid, "supported");
+          supported.push(hex(pid));
+        }
+      } else if (lists.length === 0) throw new Error(`Invalid support bitmap for ${request}`);
+      for (const { module: other, bytes } of lists) {
+        if (other === null || other === module) continue;
+        for (const pid of range) if (advertises(bytes, pid) && !others.has(pid)) others.set(pid, other);
       }
       blocks.push({ request, supported_pids: supported });
-      advertised = support.get(base + 32) === "supported";
     } catch (error) {
       blocks.push({
         request,
         supported_pids: null,
-        error: error instanceof NoDataError
+        error: error instanceof NoDataError && !(error instanceof NotSupportedError)
           ? "No data: support is unknown; the ignition may be off or the vehicle may not have responded."
           : String(error instanceof Error ? error.message : error),
       });
-      complete = false;
-      break; // Do not guess support for this or any later range.
+      if (advertised) complete = false; // the list of another module is an extra
+      // Do not guess support for this or any later range.
+      for (const pid of support.keys()) if (pid > base) support.delete(pid);
+      break;
     }
   }
-  const state = (pid: string) => support.get(parseInt(pid, 16)) ?? "unknown";
+  const stateOf = (pid: string) => support.get(parseInt(pid, 16)) ?? "unknown";
+  const states = new Map(PIDS.map(p => [p.pid, stateOf(p.pid)]));
+  // A value counts as supported also with the PID that newer cars use for it, and as unknown if that is not known.
+  for (const { pid, newer } of PIDS) if (newer && states.get(pid) === "not_advertised") states.set(pid, stateOf(newer.pid));
+  const state = (pid: string) => states.get(pid)!;
+  const elsewhere = PIDS.filter(p => state(p.pid) === "not_advertised" && !p.layout && others.has(parseInt(p.pid, 16)));
   // An advertised PID 16, 18, 26 or 28 does not say which oxygen sensor it is, so those names are listed apart.
-  const names = (wanted: string) => PIDS.filter(p => state(p.pid) === wanted && !(p.layout && wanted === "supported")).map(p => p.name);
+  const names = (wanted: string) => PIDS.filter(p => state(p.pid) === wanted && !(p.layout && wanted === "supported") && !elsewhere.includes(p)).map(p => p.name);
   const layoutDependent = PIDS.filter(p => p.layout && state(p.pid) === "supported").map(p => p.name);
   return {
     mode: "01",
@@ -67,6 +84,12 @@ export async function discoverSupportedPids(elm: Pick<Elm327, "answers" | "engin
     supported_sensor_names: names("supported"),
     not_advertised_sensor_names: names("not_advertised"),
     unknown_sensor_names: names("unknown"),
+    ...(elsewhere.length
+      ? {
+          other_module_sensor_names: Object.fromEntries(elsewhere.map(p => [p.name, others.get(parseInt(p.pid, 16))!])),
+          other_module_note: "The engine module does not offer these, but the control module named here does. read_live_data reads them, too, and names the module with the value.",
+        }
+      : {}),
     ...(layoutDependent.length
       ? {
           oxygen_layout_dependent_sensor_names: layoutDependent,

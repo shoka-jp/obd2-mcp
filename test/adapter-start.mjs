@@ -110,6 +110,14 @@ test('ATZ is sent again when it is lost, and answers stay with their command, ho
   }
 });
 
+test('an adapter that was still looking for the car gets its second ATZ on time: only requests to the car wait for a search', async t => {
+  const adapter = simulate(t, { resets: [null, 800], leftovers: [[260, 'SEARCHING...']], answers: CAR });
+  const { value, seconds } = await adapter.run(new Elm327(wifi()).init());
+  assert.equal(value, NAME);
+  assert.ok(seconds <= 8, `${seconds} s`); // as when the first is lost without a search
+  assert.deepEqual(adapter.sent(), start(2));
+});
+
 test('what an adapter still had to say from an earlier session is not taken for an answer', async t => {
   const data = '41 0C 1A F8\r\r>';
   for (const [label, name, leftovers, resets = [800], input, answers] of [
