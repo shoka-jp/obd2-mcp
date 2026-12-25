@@ -69,7 +69,7 @@ Available since v0.10.0, but not in the Claude Desktop extension, and not tested
 
 ### WiFi adapters
 
-- The computer must join the adapter's WiFi network. It often has no internet access while connected, and then Claude cannot answer. It needs a second connection to the internet at the same time, for example a phone connected by USB cable (tethering; not tested).
+- The computer must join the adapter's WiFi network. It often has no internet access while connected, and then Claude cannot answer. It needs a second connection to the internet at the same time, for example a phone connected by USB cable (tethering; not tested). Without one, [read now and ask later](./adapters.md#without-internet-at-the-car).
 - Then ask Claude to connect: `find_adapter` with `include_wifi` tries the usual factory addresses (`192.168.0.10:35000`, and `192.168.0.74:23` for OBDLink MX WiFi) with the identification command only. If yours uses another address, check the adapter's manual.
 - A connection that is not accepted within 10 seconds fails with a timeout. Check the network and the address, and check that a firewall does not block the connection.
 
@@ -169,7 +169,7 @@ v0.10.0からの機能ですが、Claude Desktopの拡張機能では使えず�
 
 ### WiFiアダプタ
 
-- パソコンをアダプタのWiFiに接続します。接続中はインターネットにつながらないことがよくあり、その間はClaudeが答えられません。スマートフォンをUSBケーブルでつなぐ（USBテザリング）など、別のインターネット接続が同時に必要です（未検証）。
+- パソコンをアダプタのWiFiに接続します。接続中はインターネットにつながらないことがよくあり、その間はClaudeが答えられません。スマートフォンをUSBケーブルでつなぐ（USBテザリング）など、別のインターネット接続が同時に必要です（未検証）。用意できないときは、[先に読んで、後で聞く](./adapters.md#車のそばでネットが使えないとき)方法があります。
 - そのうえでClaudeに接続を頼むと、`find_adapter`（`include_wifi`）がよく使われる初期アドレス（`192.168.0.10:35000`、OBDLink MX WiFiの `192.168.0.74:23`）に識別コマンドだけを送って確かめます。別のアドレスを使うアダプタは説明書で確認してください。
 - 10秒以内に接続できない場合はタイムアウトになります。ネットワークとアドレスに加え、ファイアウォールが接続を妨げていないか確認してください。
 

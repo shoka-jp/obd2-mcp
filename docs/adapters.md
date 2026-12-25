@@ -17,7 +17,7 @@ obd2-mcp talks to **ELM327-compatible** adapters, the common low-cost kind. Chec
 | **USB cable** | Yes | The simplest choice. The computer may need a driver for the adapter's USB chip (often CH340, FTDI, PL2303 or CP210x); Windows usually installs it automatically. |
 | **Bluetooth "Classic" (SPP)** | Yes | The box says "Bluetooth 2.0", "2.1" or "3.0", or that it is for Windows. Pair it in the computer's Bluetooth settings when it is plugged into the car. On Linux, pairing alone does not create a serial port; bind it with `rfcomm` as the [troubleshooting guide](./troubleshooting.md#bluetooth-adapters) describes (not tested with a real adapter). |
 | **Bluetooth LE only** (often labeled "BLE" or "Bluetooth 4.0" and sold for iPhone) | **Not with the Claude Desktop extension** | Outside the extension, v0.10.0 has an experimental way, not yet tested with a real adapter ([details](#bluetooth-le-only-adapters-experimental)). Some adapters support both kinds of Bluetooth: look for "Windows" in the description. "Android" is not enough, because Android phones can use both kinds. |
-| **WiFi** | **Only with a second internet connection** | Your computer joins the adapter's own WiFi network and then usually has no internet, which Claude needs to answer. It takes another connection at the same time, for example a phone connected by USB cable (tethering); this has not been tested. The address is often `192.168.0.10`, port `35000`; check the manual. |
+| **WiFi** | **Only with a second internet connection**, or [read now, ask later](#without-internet-at-the-car) | Your computer joins the adapter's own WiFi network and then usually has no internet, which Claude needs to answer. It takes another connection at the same time, for example a phone connected by USB cable (tethering); this has not been tested. The address is often `192.168.0.10`, port `35000`; check the manual. |
 
 Very cheap copies sometimes behave unreliably. If connecting keeps failing even with the ignition on, the adapter itself may be the cause.
 
@@ -41,6 +41,25 @@ The OBD-II port is a 16-pin socket, usually **under the dashboard on the driver'
 2. Connect the USB cable, pair the Bluetooth adapter in the computer's settings (a PIN is often `1234` or `0000`), or join the WiFi adapter's network.
 3. Ask Claude: *"Connect to my car's adapter."* It finds the adapter and connects after asking you. If something fails, Claude explains the next step, and the [troubleshooting guide](./troubleshooting.md) has more.
 4. **Unplug the adapter when you are done.** Many adapters draw power all the time and can drain the battery if left in for days. Do not drive with a cable or adapter in the way of the pedals.
+
+### Without internet at the car
+
+Claude cannot answer without internet, but obd2-mcp can read without it. So read the car first, and ask later. This needs [Node.js](https://nodejs.org/) 22 or 24 and a terminal. Run this once at home, so that nothing has to be downloaded at the car:
+
+```bash
+npx -y --package=https://github.com/shoka-jp/obd2-mcp/releases/download/v0.10.0/obd2-mcp-0.10.0.tgz obd2-mcp --version
+```
+
+At the car, plug the adapter in and turn the ignition on. For a WiFi adapter, join its network and add `--wifi`.
+
+```bash
+npx -y --package=https://github.com/shoka-jp/obd2-mcp/releases/download/v0.10.0/obd2-mcp-0.10.0.tgz obd2-mcp --report --save car-reports
+```
+
+It shows a report that you can read yourself, and keeps it in the folder `car-reports`: as text (`.md`) and as data (`.json`), without the VIN or chassis number. Back online, there are two ways to ask about it:
+
+- **Attach the text file to a chat** with Claude or another AI app, on the phone, too: *"What do these readings mean, and what should I check first?"*
+- **Claude Desktop extension:** choose this folder once as **Report history folder** in the settings and restart. Claude then finds the reports by itself, and can compare them with later ones.
 
 ### Bluetooth LE-only adapters (experimental)
 
@@ -68,7 +87,7 @@ obd2-mcpは、広く出回っている安価な **ELM327互換** アダプタに
 | **USBケーブル** | 使えます | いちばん簡単です。アダプタのUSBチップ（CH340、FTDI、PL2303、CP210xなど）のドライバーが必要な場合がありますが、Windowsでは多くが自動で入ります。 |
 | **Bluetooth（クラシック、SPP）** | 使えます | 箱や商品説明に「Bluetooth 2.0」「2.1」「3.0（BT3.0）」、または「Windows対応」とあるものです。車に挿した状態で、パソコンのBluetooth設定からペアリングします。Linuxではペアリングだけではシリアルポートが作られないため、[トラブルシューティング](./troubleshooting.md#bluetoothアダプタ)の手順で `rfcomm` を使って割り当てます（実機では未検証）。 |
 | **Bluetooth LEのみ**（「BLE」「Bluetooth 4.0」と書かれ、iPhone向けとして売られていることが多い） | **Claude Desktopの拡張機能では使えません** | 拡張機能を使わない場合は、v0.10.0に実験的な方法がありますが、実際のアダプタでは未検証です（[詳細](#bluetooth-le専用アダプタ実験的)）。両方のBluetoothに対応した製品もあるので、商品説明に「Windows」とあるか確認してください。Androidのスマートフォンはどちらの方式にも対応しているので、「Android対応」だけでは見分けられません。 |
-| **WiFi** | **別のインターネット接続が同時にあるときだけ** | パソコンをアダプタ自身のWiFiにつなぐと、多くの場合インターネットが使えなくなり、Claudeが答えられません。スマートフォンをUSBケーブルでつなぐ（USBテザリング）など、別の接続が同時に必要です（未検証）。アドレスは `192.168.0.10`、ポート `35000` が多いですが、説明書で確認してください。 |
+| **WiFi** | **別のインターネット接続が同時にあるときだけ**。または[先に読んで、後で聞く](#車のそばでネットが使えないとき) | パソコンをアダプタ自身のWiFiにつなぐと、多くの場合インターネットが使えなくなり、Claudeが答えられません。スマートフォンをUSBケーブルでつなぐ（USBテザリング）など、別の接続が同時に必要です（未検証）。アドレスは `192.168.0.10`、ポート `35000` が多いですが、説明書で確認してください。 |
 
 極端に安いコピー品は動作が不安定なことがあります。イグニッションをONにしても接続に失敗し続ける場合は、アダプタ自体が原因の可能性もあります。
 
@@ -92,6 +111,25 @@ OBD-IIポートは16ピンのコネクタで、多くは**運転席側のダッ�
 2. USBはケーブルをパソコンにつなぎます。Bluetoothはパソコンの設定でペアリングします（PINは `1234` か `0000` が多いです）。WiFiはアダプタのWiFiにつなぎます。
 3. Claudeに「車のアダプタにつないで」と頼みます。アダプタを探し、確認のうえ接続します。うまくいかないときはClaudeが次の手順を説明します。詳しくは[トラブルシューティング](./troubleshooting.md#日本語)を参照してください。
 4. **使い終わったらアダプタを抜きます。** 常に電気を使うアダプタが多く、何日も挿したままだとバッテリーが上がることがあります。ケーブルやアダプタがペダルの邪魔になる状態で運転しないでください。
+
+### 車のそばでネットが使えないとき
+
+Claudeはネットがないと答えられませんが、obd2-mcpはネットがなくても車を読めます。先に読んでおいて、後で聞きましょう。[Node.js](https://nodejs.org/) 22または24とターミナルが必要です。車のそばでダウンロードしなくて済むように、家で一度実行しておきます。
+
+```bash
+npx -y --package=https://github.com/shoka-jp/obd2-mcp/releases/download/v0.10.0/obd2-mcp-0.10.0.tgz obd2-mcp --version
+```
+
+車のそばでは、アダプタを挿してイグニッションをONにします。WiFiのアダプタでは、アダプタのWiFiにつなぎ、`--wifi` を加えます。
+
+```bash
+npx -y --package=https://github.com/shoka-jp/obd2-mcp/releases/download/v0.10.0/obd2-mcp-0.10.0.tgz obd2-mcp --report --lang ja --save car-reports
+```
+
+自分でも読めるレポートが表示され、`car-reports` フォルダに、文章（`.md`）とデータ（`.json`）で残ります。VINや車台番号は含みません。ネットにつながったら、次のどちらかで聞けます。
+
+- **文章のファイルを、チャットに添付する。** Claudeでも、ほかのAIアプリでも、スマートフォンからでも構いません。「この読み取り結果は何を意味しますか？最初に何を確認すればいいですか？」と聞きます。
+- **Claude Desktopの拡張機能を使う。** 設定の **Report history folder** に一度このフォルダを選んで再起動すると、Claudeが自分でレポートを見つけ、後のレポートと比べることもできます。
 
 ### Bluetooth LE専用アダプタ（実験的）
 

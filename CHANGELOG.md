@@ -8,6 +8,8 @@ Reads cars that v0.9.0 could not. On cars with CAN (most cars since about 2008),
 
 ### Added
 
+- `obd2-mcp --report`: reads a diagnostic report without an AI app, for example where there is no internet, and shows it as text in English or Japanese (`--lang ja`). With `--save <folder>` it keeps the text and the data in a folder. Later, attach the text to a chat, or choose the folder as **Report history folder**, and ask Claude about it. This is also a way to use a WiFi adapter, whose network usually has no internet ([how](./docs/adapters.md#without-internet-at-the-car)). It takes the same readings as `read_diagnostic_report`, without the VIN or chassis number. `--record` works here, too.
+
 - `obd2-mcp --check --record <file>` also writes down what was sent to the adapter and what came back, as readable text without the VIN or chassis number, port or address. With such a file a problem with a real car can be looked into, and tried again (`node test/replay.mjs <file>`), without that car. Nothing more is sent for it, and an old file is never overwritten.
 
 - `obd2-mcp --check` has a line for live values, too (the default sensors of `read_live_data`).

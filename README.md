@@ -20,7 +20,7 @@ Ask Claude *"why is my check-engine light on?"* and it reads the actual codes fr
 
 ### What you need
 
-- **A computer you can take to the car,** with [Claude Desktop](https://claude.ai/download) (the Claude app for computers) and a Claude account. obd2-mcp is free; what Claude costs depends on your Claude plan. A phone alone is not enough, but its hotspot can give the computer the internet connection that Claude needs there.
+- **A computer you can take to the car,** with [Claude Desktop](https://claude.ai/download) (the Claude app for computers) and a Claude account. obd2-mcp is free; what Claude costs depends on your Claude plan. A phone alone is not enough, but its hotspot can give the computer the internet connection that Claude needs there. No internet at the car? [Read now, ask later](./docs/adapters.md#without-internet-at-the-car).
 - **An ELM327 adapter,** USB or classic Bluetooth. One made for the iPhone (Bluetooth LE only) does not work with the Claude Desktop extension.
 - **A car that answers.** Many electric cars, some of the newest cars and some older ones do not. Only the standard data on engine and emissions can be read, not the codes behind an ABS or airbag light.
 

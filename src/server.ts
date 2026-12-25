@@ -29,7 +29,7 @@ import {
 } from "./mode09.js";
 import { SUPPORT_MIDS, supportedMids, isNegative06, describeMid, parseMonitorTests, MONITOR_GROUPS, type MonitorTest } from "./mode06.js";
 import { VERSION } from "./version.js";
-import { SERVER_INSTRUCTIONS, WIFI_FIRST } from "./instructions.js";
+import { SERVER_INSTRUCTIONS, WIFI_FIRST, WITHOUT_INTERNET } from "./instructions.js";
 import { IMPERIAL_INSTRUCTION, unitSystem, type UnitSystem } from "./units.js";
 import { clearingHint, errorHint } from "./hints.js";
 import { findAdapters, NOT_CHECKED, type FindAdapterResult, type ProbeResult } from "./discover.js";
@@ -452,7 +452,7 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
             ? `Found ${result.found.length} adapter(s). Ask the user, then ${connect(first)}`
             : result.checked.length > 0
               ? `${failed}${like ? `${like.connection} answers like an ELM327 adapter, but under a name that is not known (adapter in checked). Ask the user whether it is theirs; if so, ${connect(like)} Otherwise no` : "No"} adapter answered. Check that it is plugged into the car, the ignition is ON, and (for ${ble ? "classic " : ""}Bluetooth) that it is paired and nearby${wifi ? "; for WiFi, that this computer is on the adapter's network and the address is in its manual" : ""}; then try again.${lateStep}${bleStep}`
-              : `${failed}No port looks like an OBD-II adapter. Plug in the USB adapter, or pair the Bluetooth adapter in the operating system settings, then try again. ${WIFI_FIRST} Once they have joined it, call find_adapter with include_wifi true.${bleStep || " A Bluetooth LE-only adapter (often sold for iPhone) never appears as a port on a computer: call find_adapter with include_ble true (experimental; needs an extra package, which the Claude Desktop extension cannot use; see docs/adapters.md)."}`;
+              : `${failed}No port looks like an OBD-II adapter. Plug in the USB adapter, or pair the Bluetooth adapter in the operating system settings, then try again. ${WIFI_FIRST} ${WITHOUT_INTERNET} Once they have joined it, call find_adapter with include_wifi true.${bleStep || " A Bluetooth LE-only adapter (often sold for iPhone) never appears as a port on a computer: call find_adapter with include_ble true (experimental; needs an extra package, which the Claude Desktop extension cannot use; see docs/adapters.md)."}`;
         const payload = { ...result, current_connection: session.elm.describe(), next_step };
         return { content: [asText(payload)] };
       } catch (err) {

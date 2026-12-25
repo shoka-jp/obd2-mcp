@@ -1,7 +1,7 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { completable } from "@modelcontextprotocol/sdk/server/completable.js";
-import { CONNECT_FIRST, STOP_FIRST, WIFI_FIRST } from "./instructions.js";
+import { CONNECT_FIRST, STOP_FIRST, WIFI_FIRST, WITHOUT_INTERNET } from "./instructions.js";
 
 /**
  * Guided prompts for people who do not know which tool to call. Clients show
@@ -149,7 +149,7 @@ export function registerPrompts(server: McpServer): void {
               "Call connection_status to see the current connection. If it starts with mock, the simulated vehicle is in use.",
               "Assume the user is not technical: do not ask for a port name, and explain each step in plain words.",
               "For a USB or Bluetooth adapter, call find_adapter. A Bluetooth adapter must be paired in the operating system first, and the adapter must be plugged into the car with the ignition on. If it finds an adapter, ask the user, then call use_adapter with that connection value (and baud if reported). If it finds none, follow its next_step; list_serial_ports shows every port if needed.",
-              `For a WiFi adapter, first see whether the user also has a USB or classic Bluetooth one, which is the better choice. ${WIFI_FIRST} Once they have joined it (often named OBDII), call find_adapter with include_wifi true. If it finds the adapter, ask the user, then call use_adapter with that connection value; otherwise use the address in the adapter's manual with use_adapter (tcp:<host>:<port>).`,
+              `For a WiFi adapter, first see whether the user also has a USB or classic Bluetooth one, which is the better choice. ${WIFI_FIRST} ${WITHOUT_INTERNET} Once they have joined it (often named OBDII), call find_adapter with include_wifi true. If it finds the adapter, ask the user, then call use_adapter with that connection value; otherwise use the address in the adapter's manual with use_adapter (tcp:<host>:<port>).`,
               "For an adapter that is Bluetooth LE only (often sold for iPhone), call find_adapter with include_ble true. This is experimental and needs an extra package; if it is missing, explain the error's next step in plain words.",
               "After use_adapter succeeds, call read_supported_pids and explain the results. An adapter reply alone does not prove vehicle communication.",
               "Explain that this connection lasts until the extension or client restarts. To keep it, set Adapter connection in the Claude Desktop extension settings to the same value; in other clients, set OBD2MCP_CONNECTION (for example claude mcp add obd2 --env OBD2MCP_CONNECTION=serial:COM3 -- ...).",

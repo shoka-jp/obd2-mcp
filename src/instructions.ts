@@ -9,6 +9,8 @@ export const CONNECT_FIRST =
 /** Has to be said before the user joins the adapter's network: afterwards Claude may be out of reach. */
 export const WIFI_FIRST =
   "The network of a WiFi adapter usually has no internet, and Claude cannot answer without it. Before the user joins that network, say that a second internet connection is needed at the same time, for example a phone connected by USB cable (this has not been tested).";
+/** Behind it, where there is room: the server instructions have to stay short. */
+export const WITHOUT_INTERNET = "Without one, they can read the car with obd2-mcp --report in a terminal and bring you the text later.";
 
 /**
  * Server-level guidance sent to MCP clients at initialization. Clients that

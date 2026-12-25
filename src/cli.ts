@@ -1,8 +1,8 @@
 import { MOCK_SCENARIOS } from "./mock.js";
 import { VERSION } from "./version.js";
 
-const VALUE_OPTIONS = new Set(["--connection", "--lang", "--scenario", "--record"]);
-const FLAGS = new Set(["--demo", "--summary", "--list-ports", "--check", "--wifi", "--ble", "--help", "-h", "--version", "-v"]);
+const VALUE_OPTIONS = new Set(["--connection", "--lang", "--scenario", "--record", "--save"]);
+const FLAGS = new Set(["--demo", "--summary", "--list-ports", "--check", "--report", "--wifi", "--ble", "--help", "-h", "--version", "-v"]);
 
 /**
  * Arguments this CLI does not recognize. Previously a typo such as --list-port
@@ -45,6 +45,10 @@ Usage:
                                               --connection it finds the adapter (--wifi: WiFi too;
                                               --ble: Bluetooth LE too, experimental); --record
                                               also writes what was sent and received to a new file
+  obd2-mcp --report [--lang en|ja] [--save <folder>] [--connection <spec>] [--wifi] [--ble]
+                                              Read a diagnostic report without an AI app, for example
+                                              without internet at the car, and ask about it later;
+                                              --save keeps it in a folder as text and as data
   obd2-mcp --help | --version
 
 Connection <spec> (or OBD2MCP_CONNECTION):
