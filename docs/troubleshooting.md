@@ -65,7 +65,7 @@ Available since v0.10.0, but not in the Claude Desktop extension, and not tested
 - **Linux:** `Permission denied` on `/dev/ttyUSB0` or `/dev/ttyACM0` usually means your user is not in the serial group. On Debian and Ubuntu: `sudo usermod -aG dialout $USER`, then sign out and in again. Other distributions may use a different group, such as `uucp`.
 - **Windows:** `Access denied` or a busy port usually means another program, such as a scanner app, still has the COM port open. Close it and try again.
 - **Windows, and no COM port at all:** the driver for the adapter's USB chip is probably missing. Plug the adapter in while the computer is online, so that Windows can install it, or use the driver that the adapter's manual names.
-- **Garbage or no answer:** the speed may be wrong. `find_adapter` tries 38400, 115200 and 9600 baud by itself. If you set the connection yourself, try them with `OBD2MCP_BAUD` (in the extension **Serial baud rate**); the default is 38400.
+- **Garbage or no answer:** the speed may be wrong. `find_adapter` tries 38400, 115200 and 9600 baud by itself. If you set the connection yourself, try them with `OBD2MCP_BAUD` (in the extension and the plugin **Serial baud rate**); the default is 38400.
 
 ### WiFi adapters
 
@@ -165,7 +165,7 @@ v0.10.0からの機能ですが、Claude Desktopの拡張機能では使えず�
 - **Linux:** `/dev/ttyUSB0` や `/dev/ttyACM0` で `Permission denied` になる場合、多くはユーザーがシリアル用のグループに入っていません。Debian・Ubuntuでは `sudo usermod -aG dialout $USER` を実行し、ログインし直します。ディストリビューションによっては `uucp` など別のグループです。
 - **Windows:** `Access denied` やポート使用中のエラーは、多くの場合ほかのソフト（診断アプリなど）がCOMポートを開いたままです。閉じてから再度お試しください。
 - **WindowsにCOMポートが1つも出ない：** アダプタのUSBチップのドライバーが入っていないと考えられます。パソコンをネットにつないだ状態でアダプタを挿し、Windowsにドライバーを入れさせるか、アダプタの説明書にあるドライバーを使います。
-- **応答が文字化けする、または応答がない：** 通信速度が合っていない可能性があります。`find_adapter` は38400、115200、9600 bpsを自動で試します。接続先を自分で設定した場合は、`OBD2MCP_BAUD`（拡張機能では **Serial baud rate**）で順に試してください。既定は38400です。
+- **応答が文字化けする、または応答がない：** 通信速度が合っていない可能性があります。`find_adapter` は38400、115200、9600 bpsを自動で試します。接続先を自分で設定した場合は、`OBD2MCP_BAUD`（拡張機能とプラグインでは **Serial baud rate**）で順に試してください。既定は38400です。
 
 ### WiFiアダプタ
 
