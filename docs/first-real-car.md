@@ -8,6 +8,8 @@ obd2-mcp has been tested with simulated cars only, and nobody has reported a rea
 
 Everything here only reads. Codes are not cleared, and the VIN or chassis number is not asked for.
 
+**Only a few minutes, and nothing you want to install?** Open [the page that reads a car](https://shoka-jp.github.io/automotive-ai-skills/tools/obd2-reader.html) in Chrome on an Android phone, or in Chrome or Edge on a computer. It works with a USB adapter (on a computer) and with both kinds of Bluetooth, but not with WiFi and not on an iPhone. It reads with the code of obd2-mcp, so a report about it is just as useful. The steps below take longer and show more: they also write down what the adapter and the car have said.
+
 ### At home
 
 1. [Install obd2-mcp](../README.md#install) and try the simulated car once.
@@ -55,6 +57,8 @@ The file holds trouble codes, sensor values, and the names and software numbers 
 obd2-mcpは、模擬の車でしか試せていません。実車の報告は、まだ1件も届いていません。ELM327アダプタと車をお持ちなら、あなたの報告が最初の1件になるかもしれません。うまくいかなかった場合も、同じくらい役に立ちます。
 
 ここでするのは読み取りだけです。コードは消しません。VINや車台番号も読みません。
+
+**数分で、何もインストールせずに試すなら：** [車を読み取るページ](https://shoka-jp.github.io/automotive-ai-skills/tools/obd2-reader.ja.html)を、AndroidのスマートフォンのChromeか、パソコンのChromeかEdgeで開きます。USBのアダプタ（パソコンで）と、どちらの種類のBluetoothのアダプタでも使えます。WiFiのアダプタと、iPhoneでは使えません。読み取りにはobd2-mcpのコードを使っているので、そこで試した結果の報告も、同じように役に立ちます。下の手順は時間がかかりますが、より多くのことが分かります。アダプタと車が返した内容も、ファイルに残せます。
 
 ### 家ですること
 

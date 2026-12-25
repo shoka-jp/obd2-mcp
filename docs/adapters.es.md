@@ -21,7 +21,11 @@ Las copias muy baratas a veces se comportan de forma poco fiable. Si la conexió
 
 ### Adaptadores solo Bluetooth LE (experimental)
 
-Disponible desde la v0.10.0, pero no en la extensión de Claude Desktop ni en el plugin de Claude Code. **Se ha comprobado únicamente con dispositivos Bluetooth simulados, no con un adaptador real.**
+**Se ha comprobado únicamente con dispositivos Bluetooth simulados, no con un adaptador real.**
+
+**En el navegador, sin instalar nada:** abre [la página que lee un coche](https://shoka-jp.github.io/automotive-ai-skills/tools/obd2-reader.html) (en inglés) con Chrome en un móvil Android, o con Chrome o Edge en un ordenador. No emparejes el adaptador y elige «One that has never asked for pairing».
+
+**Con obd2-mcp,** desde la v0.10.0, pero no en la extensión de Claude Desktop ni en el plugin de Claude Code:
 
 1. Añade la biblioteca de Bluetooth, que no se instala con obd2-mcp. Ejecuta esto en tu clon del repositorio y reinicia después el servidor:
    - Windows y macOS: `npm install --no-save @stoprocent/noble`
