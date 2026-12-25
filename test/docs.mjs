@@ -21,7 +21,7 @@ const inline = text => text.replace(/^( *)```\w*\n([^]*?)\n\1```$/gm, (_, indent
 /** Each name once, without what differs by language: placeholders in <>, --lang ja, the heading of a link, the badges. */
 const names = text => [...new Set([...inline(text).matchAll(/`([^`\n]+)`|\]\(([^)\s#]+)/g)].map(([, code, link]) => (code ?? link)
   .replace(/<[^>]*>/g, '<>').replace(/ ?--lang ja/, '').replace('.ja.md', '.md').replace('-ja.svg', '-en.svg')))]
-  .filter(name => name && !name.includes('shields.io')).sort();
+  .filter(name => name && !name.startsWith('https://img.shields.io/')).sort();
 const sections = text => text.split(/^(?=###? )/m);
 const only = (some, others) => some.filter(name => !others.includes(name)).join(', ') || 'nothing';
 
