@@ -33,7 +33,7 @@ import { clearingHint, errorHint } from "./hints.js";
 import { findAdapters, NOT_CHECKED, type FindAdapterResult, type ProbeResult } from "./discover.js";
 import { parseConnection, sessionConnectionError } from "./connection.js";
 import type { Transport } from "./transport.js";
-import { decodeVin } from "./vin.js";
+import { readCarNumber, withoutLateNumber, withoutNumber } from "./vin.js";
 import { decodeFuelSystemStatus, decodeFuelType, decodeObdStandard, decodeOxygenSensors, engineFor, REFRIGERANT_NOTE, type EngineType, type FuelSystemStatus, type OxygenSensors } from "./vehicle-info.js";
 
 const MONITORS_B = ["misfire", "fuel_system", "components"] as const;
@@ -253,6 +253,9 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
       return session.elm === elm || name === "use_adapter" || name === "clear_dtcs" ? result : fail(new Error(SWITCHED));
     })) as unknown as McpServer["registerTool"];
 
+  /** Every result goes through here: what it quotes from the adapter must not hold the number of the car. */
+  const asText = (payload: unknown) => ({ type: "text" as const, text: JSON.stringify(payload, (_, value) => (typeof value === "string" ? withoutLateNumber(value) : value)) });
+
   const wrap = (data: Record<string, unknown>) => {
     const engine = session.elm.engineByMonitors();
     // Only beside something that this module said: the battery voltage, for example, is what the adapter measures.
@@ -263,14 +266,16 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
       source: session.elm.describe(),
       ...(session.mock ? { simulated: true, note: data.note ?? MOCK_NOTE } : {}),
     };
-    return { content: [{ type: "text" as const, text: JSON.stringify(payload) }] };
+    return { content: [asText(payload)] };
   };
 
   const fail = (err: unknown, data: Record<string, unknown> = {}) => {
-    const error = String(err instanceof Error ? err.message : err);
-    const hint = errorHint(error, session.elm.describe());
+    const message = String(err instanceof Error ? err.message : err);
+    const hint = errorHint(message, session.elm.describe());
+    // The hint goes by the whole text. What "no data" and a refusal quote is no part of a number.
+    const error = err instanceof NoDataError ? message : withoutNumber(message);
     return {
-      content: [{ type: "text" as const, text: JSON.stringify({ error, ...(hint ? { hint } : {}), ...data }) }],
+      content: [asText({ error, ...(hint ? { hint } : {}), ...data })],
       isError: true,
     };
   };
@@ -382,7 +387,7 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
               ? "No serial ports found. Plug in a USB adapter or pair a Bluetooth adapter in the operating system first. WiFi adapters use tcp:<host>:<port>."
               : "A listed port is not necessarily an OBD-II adapter. To identify it, unplug or unpair the adapter and list again. Then ask the user and call use_adapter with its connection value.",
         };
-        return { content: [{ type: "text" as const, text: JSON.stringify(payload) }] };
+        return { content: [asText(payload)] };
       } catch (err) {
         return fail(err);
       }
@@ -421,7 +426,7 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
               ? `${failed}${like ? `${like.connection} answers like an ELM327 adapter, but under a name that is not known (adapter in checked). Ask the user whether it is theirs; if so, ${connect(like)} Otherwise no` : "No"} adapter answered. Check that it is plugged into the car, the ignition is ON, and (for ${ble ? "classic " : ""}Bluetooth) that it is paired and nearby${wifi ? "; for WiFi, that this computer is on the adapter's network and the address is in its manual" : ""}; then try again.${lateStep}${bleStep}`
               : `${failed}No port looks like an OBD-II adapter. Plug in the USB adapter, or pair the Bluetooth adapter in the operating system settings, then try again. ${WIFI_FIRST} Once they have joined it, call find_adapter with include_wifi true.${bleStep || " A Bluetooth LE-only adapter (often sold for iPhone) never appears as a port on a computer: call find_adapter with include_ble true (experimental; needs an extra package, which the Claude Desktop extension cannot use; see docs/adapters.md)."}`;
         const payload = { ...result, current_connection: session.elm.describe(), next_step };
-        return { content: [{ type: "text" as const, text: JSON.stringify(payload) }] };
+        return { content: [asText(payload)] };
       } catch (err) {
         return fail(err);
       }
@@ -462,7 +467,7 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
         const error = String(err instanceof Error ? err.message : err);
         const hint = errorHint(error, candidate.describe());
         const payload = { error, ...(hint ? { hint } : {}), connected: false, current_connection: session.elm.describe(), note: "The previous connection is still in use." };
-        return { content: [{ type: "text" as const, text: JSON.stringify(payload) }], isError: true };
+        return { content: [asText(payload)], isError: true };
       }
       const previous = session.elm;
       session.elm = candidate;
@@ -638,7 +643,7 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
     "read_supported_pids",
     {
       title: "Discover supported live sensors",
-      description: "Discover advertised Mode 01 support for this server's live sensors (Mode 01 support queries 0100 onwards, only as far as the car advertises). Returns supported_sensor_names for a later read_live_data or read_diagnostic_report call, plus not_advertised_sensor_names, unknown_sensor_names (support unknown is not unsupported) and, on some cars, other_module_sensor_names (offered by another control module than the engine's, for example of a hybrid battery; pass them, too). Partial failures retain earlier results. Support does not guarantee a reading. If no names are supported, do not pass an empty pids array expecting no reads: it selects the defaults. No VIN request or code clearing.",
+      description: "Discover advertised Mode 01 support for this server's live sensors (Mode 01 support queries 0100 onwards, only as far as the car advertises). Returns supported_sensor_names for a later read_live_data or read_diagnostic_report call, plus not_advertised_sensor_names, unknown_sensor_names (support unknown is not unsupported) and, on some cars, other_module_sensor_names (offered by another control module than the engine's, for example of a hybrid battery; pass them, too). Partial failures retain earlier results. Support does not guarantee a reading. If no names are supported, do not pass an empty pids array expecting no reads: it selects the defaults. No request for the VIN or chassis number, and no code clearing.",
       inputSchema: {},
       annotations: READ_ONLY,
     },
@@ -991,7 +996,7 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
     "read_diagnostic_report",
     {
       title: "Collect diagnostic evidence report",
-      description: "Collect stored, pending and permanent codes, freeze frame, live data and readiness in one timestamped report, for a general check, a warning light or a workshop. pids selects other live sensors (the names of read_live_data). Without pids, the default sensors are read and, for certain codes, the few that belong to them: evaporative system, misfire, lean or rich mixture, catalyst efficiency, coolant warm-up or thermostat, mass air flow sensor, oxygen sensor, exhaust gas recirculation (EGR), fuel pressure, throttle or accelerator pedal position, and intake air temperature codes. added_for_codes then says which were added, which the car did not answer and what one reading cannot show; pass that on. The VIN is not read and codes are not cleared. The result contains observations, not a diagnosis. Do not state the meaning of a manufacturer-defined code (see code_info) from memory. Permanent codes, or several incomplete monitors, without stored codes can mean that codes were cleared recently: a question to ask, not proof. After a repair, a permanent code that is still there means that the fix is not confirmed yet, not that it failed. Each report gets a session_report_number, so that compare_diagnostic_reports can compare it with another one, for example after a test drive or a repair. If the user has set a report history folder, reports of a real vehicle are also saved there, and the latest come back after a restart (marked loaded_from).",
+      description: "Collect stored, pending and permanent codes, freeze frame, live data and readiness in one timestamped report, for a general check, a warning light or a workshop. pids selects other live sensors (the names of read_live_data). Without pids, the default sensors are read and, for certain codes, the few that belong to them: evaporative system, misfire, lean or rich mixture, catalyst efficiency, coolant warm-up or thermostat, mass air flow sensor, oxygen sensor, exhaust gas recirculation (EGR), fuel pressure, throttle or accelerator pedal position, and intake air temperature codes. added_for_codes then says which were added, which the car did not answer and what one reading cannot show; pass that on. The VIN or chassis number is not read and codes are not cleared. The result contains observations, not a diagnosis. Do not state the meaning of a manufacturer-defined code (see code_info) from memory. Permanent codes, or several incomplete monitors, without stored codes can mean that codes were cleared recently: a question to ask, not proof. After a repair, a permanent code that is still there means that the fix is not confirmed yet, not that it failed. Each report gets a session_report_number, so that compare_diagnostic_reports can compare it with another one, for example after a test drive or a repair. If the user has set a report history folder, reports of a real vehicle are also saved there, and the latest come back after a restart (marked loaded_from).",
       inputSchema: { pids: z.array(z.string()).optional().describe("Live PID names to read; omit or pass an empty list for the default set") },
       annotations: READ_ONLY,
     },
@@ -1097,7 +1102,7 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
       record.reports.push({ number, report });
       if (record.reports.length > KEPT_REPORTS) record.reports.shift();
       return {
-        content: [{ type: "text" as const, text: JSON.stringify(report) }],
+        content: [asText(report)],
         structuredContent: report,
       };
     }
@@ -1146,7 +1151,7 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
         earlierInput = earlierEntry;
       }
       const result = compareReports(earlierInput, laterEntry);
-      return { content: [{ type: "text" as const, text: JSON.stringify(result) }] };
+      return { content: [asText(result)] };
     }
   );
 
@@ -1154,7 +1159,7 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
     "format_diagnostic_report",
     {
       title: "Format a diagnostic report to share",
-      description: `Turn a read_diagnostic_report from this session into readable Markdown, in English or Japanese, for the user to save, print or send to a workshop: warning light, stored, pending and permanent codes, the freeze frame kept apart from live data, and readiness monitors, with unavailable values and errors shown as such. No VIN and no adapter port or address. Does not contact the vehicle. Show the text to the user as it is; add symptoms or questions outside it, not inside. Defaults to the latest report; report_number selects another (the last ${KEPT_REPORTS} are kept).`,
+      description: `Turn a read_diagnostic_report from this session into readable Markdown, in English or Japanese, for the user to save, print or send to a workshop: warning light, stored, pending and permanent codes, the freeze frame kept apart from live data, and readiness monitors, with unavailable values and errors shown as such. No VIN or chassis number and no adapter port or address. Does not contact the vehicle. Show the text to the user as it is; add symptoms or questions outside it, not inside. Defaults to the latest report; report_number selects another (the last ${KEPT_REPORTS} are kept).`,
       inputSchema: {
         report_number: z.number().int().min(1).optional().describe("session_report_number; default: the latest report"),
         language: z.enum(["en", "ja"]).optional().describe("en (default) or ja"),
@@ -1202,28 +1207,15 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
   server.registerTool(
     "read_vin",
     {
-      title: "Read VIN",
-      description: "Read the Vehicle Identification Number (VIN) from the ECU (mode 09 PID 02). A VIN identifies the vehicle: call this only when the user needs it, and remind them to remove it before sharing results. `decoded` adds what the VIN's own characters say, worked out offline with no lookup: region, country of the manufacturer identifier, manufacturer for common identifiers (else null), model-year candidates and the check digit. Outside North America and China a check-digit mismatch or a missing year is normal.",
+      title: "Read VIN or chassis number",
+      description: "Read the Vehicle Identification Number (VIN) from the ECU (mode 09 PID 02), or the shorter chassis number (車台番号) that cars sold in Japan usually have instead. Both identify the vehicle: call this only when the user needs it, and remind them to remove it before sharing results. `decoded` adds what the VIN's own characters say, worked out offline with no lookup: region, country of the manufacturer identifier, manufacturer for common identifiers (else null), model-year candidates and the check digit. Outside North America and China a check-digit mismatch or a missing year is normal. With a chassis number, vin is null, chassis_number holds it, and type_code the part before its hyphen, usually the type code (型式).",
       inputSchema: {},
       annotations: READ_ONLY,
     },
     async () => {
       try {
-        const { elm } = session;
-        await elm.findCar();
-        const answers = await elm.answers("0902", "4902");
-        const { module, bytes } = elm.engineAnswer("0902", answers, true);
-        requireBytes(bytes, 18, "0902");
-        // CAN: a data-item count of 1, then 17 characters. Older protocols: 17 characters filled up
-        // to 20 bytes with leading zeros. Accept exactly these two: dropping other bytes or just
-        // taking the last 17 characters can turn a mixed response into a false VIN.
-        const can = bytes.length === 18 && bytes[0] === 0x01;
-        const legacy = bytes.length === 20 && bytes.slice(0, 3).every(b => b === 0x00);
-        if (!can && !legacy) throw new Error("Invalid or ambiguous VIN response");
-        const vin = String.fromCharCode(...bytes.slice(-17));
-        if (!/^[A-HJ-NPR-Z0-9]{17}$/.test(vin)) throw new Error("Invalid or incomplete VIN response");
-        const different = answers.filter(a => a.module !== module && a.bytes.join() !== bytes.join()).map(a => a.module);
-        return wrap({ vin, decoded: decodeVin(vin), ...(module ? { module } : {}), ...(different.length ? { note: `The answer of ${different.join(", ")} to the same request is different or could not be read.` } : {}) });
+        await session.elm.findCar();
+        return wrap(await readCarNumber(session.elm));
       } catch (err) {
         return fail(err);
       }
@@ -1252,7 +1244,7 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
     "read_ecu_info",
     {
       title: "Read control module information",
-      description: "List the control modules (ECUs) that answer OBD-II requests, with each module's name, calibration IDs (the software version) and calibration verification numbers (a checksum of that software), from mode 09 PIDs 0A, 04 and 06. Read-only; does not read the VIN. Useful when a workshop asks for software versions, for example to check whether a software update or recall applies. Modules are told apart by their CAN address (7E8 is usually the engine), so this works on CAN vehicles (most cars from 2008 on); older protocols are reported as not supported. Do not conclude that a module was modified or tuned, or needs an update, from these numbers: only the manufacturer's reference values can show that.",
+      description: "List the control modules (ECUs) that answer OBD-II requests, with each module's name, calibration IDs (the software version) and calibration verification numbers (a checksum of that software), from mode 09 PIDs 0A, 04 and 06. Read-only; does not read the VIN or chassis number. Useful when a workshop asks for software versions, for example to check whether a software update or recall applies. Modules are told apart by their CAN address (7E8 is usually the engine), so this works on CAN vehicles (most cars from 2008 on); older protocols are reported as not supported. Do not conclude that a module was modified or tuned, or needs an update, from these numbers: only the manufacturer's reference values can show that.",
       inputSchema: {},
       annotations: READ_ONLY,
     },
@@ -1514,7 +1506,7 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
         const error = String(err instanceof Error ? err.message : err);
         const hint = clearingHint(error);
         if (!hint) return fail(err);
-        return { content: [{ type: "text" as const, text: JSON.stringify({ error, hint }) }], isError: true };
+        return { content: [asText({ error, hint })], isError: true };
       }
     }
   );

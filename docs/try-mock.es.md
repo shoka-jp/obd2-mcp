@@ -75,7 +75,7 @@ El vehículo simulado también sirve para ver cómo es una nota para el taller a
 
 «Prepara una nota para el taller con los datos del vehículo simulado. Muestra el informe con formato sin cambios y después una nota breve de presentación. Mantén el freeze frame separado de las lecturas en vivo y no añadas un diagnóstico.»
 
-El prompt le pide a Claude que recoja un informe de diagnóstico (`read_diagnostic_report`), muestre la versión legible (`format_diagnostic_report`) y añada una nota breve con preguntas para el taller. No pide el VIN ni borra códigos. El informe con formato solo existe en inglés o en japonés; la nota breve sí puede ir en español si lo pides. La redacción de la nota varía y aquí todo describe el vehículo simulado. Con un coche real, lee la nota antes de compartirla: el texto de error del adaptador puede contener datos del dispositivo. Este ejemplo no se ha ejecutado en un cliente MCP.
+El prompt le pide a Claude que recoja un informe de diagnóstico (`read_diagnostic_report`), muestre la versión legible (`format_diagnostic_report`) y añada una nota breve con preguntas para el taller. No pide el VIN ni el número de chasis, ni borra códigos. El informe con formato solo existe en inglés o en japonés; la nota breve sí puede ir en español si lo pides. La redacción de la nota varía y aquí todo describe el vehículo simulado. Con un coche real, lee la nota antes de compartirla: el texto de error del adaptador puede contener datos del dispositivo. Este ejemplo no se ha ejecutado en un cliente MCP.
 
 ## Seguridad
 
@@ -87,7 +87,7 @@ Los detalles están en la sección [Safety and scope](../README.md#safety-and-sc
 
 ## Si no funciona
 
-Comprueba que Node.js está disponible y que el cliente puede iniciar el servidor MCP. Para un adaptador real, consulta la [guía rápida si la conexión falla](./troubleshooting.es.md). En un [informe de error](https://github.com/shoka-jp/obd2-mcp/issues/new?template=bug_report.md) incluye la versión del paquete, el cliente, el sistema operativo, los pasos exactos para reproducirlo y la salida de error sin datos sensibles. Puedes escribir en español. Nunca publiques un VIN ni credenciales.
+Comprueba que Node.js está disponible y que el cliente puede iniciar el servidor MCP. Para un adaptador real, consulta la [guía rápida si la conexión falla](./troubleshooting.es.md). En un [informe de error](https://github.com/shoka-jp/obd2-mcp/issues/new?template=bug_report.md) incluye la versión del paquete, el cliente, el sistema operativo, los pasos exactos para reproducirlo y la salida de error sin datos sensibles. Puedes escribir en español. Nunca publiques un VIN, un número de chasis ni credenciales.
 
 ## Siguientes pasos
 

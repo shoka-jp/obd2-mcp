@@ -2,6 +2,16 @@
 
 ## [Unreleased]
 
+### Added
+
+- `read_vin` reads the chassis number (車台番号) of cars sold in Japan, for example `ABC12-1234567` (made up). Such cars usually have no 17-character VIN, and their answer was an error. `vin` is now `null`, `chassis_number` holds the number, and `type_code` is the part before the hyphen, usually the type code (型式) without a prefix such as `DAA-`. A note says that nothing is wrong with the reading, and which of the two a recall lookup in Japan asks for. Unlike a VIN, the number is not decoded.
+  - It has to have its usual form with a hyphen, filled up with zeros or spaces to the length of a VIN, and the car has to give the same answer twice. So a damaged VIN cannot pass for a chassis number. Everything else stays an error. The error now shows the form of the answer, for example `[01][00]x4AAA99-9999999`, but not the number: if your car answers in another way, a report with this text helps.
+  - Privacy is the same as for the VIN. Reports, comparisons and `obd2-mcp --check` do not contain the number.
+  - Errors of `read_vin` no longer quote the answer of the car. Up to v0.10.0 they could contain the VIN in hexadecimal digits. This could also happen to errors of other tools and to reports, if an adapter sent a prompt too many and every later answer came one request late. They no longer quote such an answer either.
+  - When the answer of another control module arrived damaged, a part of it can have got into the VIN. The VIN is then read a second time, too.
+
+  From SAE J1979 as remembered, not checked against its text. Tested with simulated cars only.
+
 ### Fixed
 
 - Characters lost between the adapter and the computer could still give wrong trouble codes without an error, because something else took their place. On cars with CAN that was the filler at the end of a list: with 5, 12 or 19 codes one lost byte was enough (`P0171` became `C3103`), and in `read_ecu_info` a calibration ID could lose a character. On cars from before about 2008 (K-line) two lines without the line end between them looked like one list, and a line that was cut could look like no codes. Whole lines have a known size, so an answer with a line of any other size is now read once more. The second answer is used if it is whole and holds what is left of the first one; otherwise it is an error. Whole answers need no further request. A car or an adapter that leaves the filler out, or a car that leaves places empty behind the codes of a short list, gets one request more per connection. The request to clear codes is never repeated. Rare cases remain. Examples: on an older car with one control module, the loss of exactly one whole line from its pending codes, or a line that loses two bytes or more in the very first list after connecting when the car has one stored code; on cars with CAN, a loss that leaves a line of a size that a whole one can have.
@@ -53,6 +63,14 @@
   - The line and the answer behind it can come from two modules. So the request is sent once more with headers, which name the sender. An adapter that cannot show headers still gives an error here. Cars that never ask for more time get the same requests as before.
 
   Many adapters stop listening about 0.2 seconds after such a line. An answer that comes later is still not read; reading again can help. Checked with simulated cars and adapters only, not with real ones.
+
+- On cars on which several control modules answer, a gap in the VIN's answer could give a wrong VIN without an error: when six characters were lost at the end of a line on the way from the adapter, two lines became one, and for example a G turned into a B. The same could happen to a list of exactly nine trouble codes, where P0304 could become P0204. Such a line is now an error. This also concerns v0.10.0. Tested with simulated cars only.
+
+- When a line of the VIN was lost on the way from the adapter on a car with an older protocol, the advice was about several control modules and a workshop. It now says to read again. If two modules of such a car really do send their number at the same time, it now says what helps: read the trouble codes once, then the number.
+
+- When an adapter's answers no longer fit the requests, because it sent a prompt too many, every reading failed without a next step until the adapter was connected again. The error now says to reconnect.
+
+- A control module that has no VIN and answers with zeros (`00000000000000000`) was shown as a car with this VIN, and a shorter number with zeros in front could be taken for a VIN, too. Both are now an error with a next step. As remembered, no VIN begins with 0. Tested with simulated cars only.
 
 ## [0.10.0] - 2026-12-23
 

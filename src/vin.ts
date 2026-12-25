@@ -8,7 +8,11 @@
  * the model year is given as candidates because the code repeats every 30
  * years and is not used by every manufacturer outside North America. Unknown
  * values are null, never guessed.
+ *
+ * Cars sold in Japan usually have a shorter chassis number instead. None of
+ * this applies to it, so it is only read (readCarNumber) and never decoded.
  */
+import type { Elm327 } from "./elm327.js";
 
 /** Order of the second WMI character within a country block. */
 const ORDER = "ABCDEFGHJKLMNPRSTUVWXYZ1234567890";
@@ -126,10 +130,12 @@ function countryOf(wmi: string): string | null {
 
 /**
  * Read what a valid 17-character VIN says by itself. Returns null for anything
- * that is not 17 characters of the VIN alphabet (no I, O or Q).
+ * that is not 17 characters of the VIN alphabet (no I, O or Q). None begins
+ * with 0, which stands for no region: zeros in front only fill up a shorter
+ * number, and a control module without a VIN can have nothing but zeros.
  */
 export function decodeVin(vin: string, now: Date = new Date()): VinDecoded | null {
-  if (!/^[A-HJ-NPR-Z0-9]{17}$/.test(vin)) return null;
+  if (!/^(?!0)[A-HJ-NPR-Z0-9]{17}$/.test(vin)) return null;
   const wmi = vin.slice(0, 3);
   const country = countryOf(wmi);
   const region = country !== null && NORTH_AMERICA.has(country)
@@ -165,3 +171,86 @@ export function decodeVin(vin: string, now: Date = new Date()): VinDecoded | nul
     note: notes.join(" "),
   };
 }
+
+/** A chassis number (車台番号): a type code of 3 to 6 letters and digits, a hyphen, 6 or 7 digits. No VIN has a hyphen. */
+export const CHASSIS_NUMBER = /([A-Z][A-Z0-9]{2,5})-\d{6,7}/;
+/** Such a number between nothing but zeros or spaces, which fill it up to the 17 characters of a VIN. */
+const FILLED_UP = new RegExp(`^[\\0 ]*(${CHASSIS_NUMBER.source})[\\0 ]*$`);
+
+export type CarNumber =
+  | { vin: string; decoded: VinDecoded; note?: undefined }
+  | { vin: null; chassis_number: string; type_code: string; note: string };
+
+/**
+ * The number of the car in the answer to 0902. On CAN that is a count of 1, then 17 characters; on the older protocols
+ * 17 characters filled up to 20 bytes with leading zeros. Accept exactly these two: dropping other bytes or just taking
+ * the last 17 characters can turn a mixed response into a false VIN.
+ *
+ * A chassis number is shorter, and zeros or spaces fill it up to 17 characters. So its answer has the same size, and one
+ * that has lost something is neither. Without a hyphen, it could be the rest of a VIN: that stays an error.
+ */
+export function carNumber(bytes: number[]): CarNumber {
+  const unusable = (what: string) => new Error(`${what} VIN response. Its form, without the characters: ${formOf(bytes)}`);
+  if (bytes.length < 18) throw unusable("Incomplete");
+  const can = bytes.length === 18 && bytes[0] === 0x01;
+  const older = bytes.length === 20 && bytes.slice(0, 3).every(b => b === 0x00);
+  if (!can && !older) throw unusable("Invalid or ambiguous");
+  const text = String.fromCharCode(...bytes.slice(-17));
+  const decoded = decodeVin(text);
+  if (decoded) return { vin: text, decoded };
+  const [, number, type] = FILLED_UP.exec(text) ?? [];
+  if (!number) throw unusable("Invalid or incomplete");
+  return {
+    vin: null,
+    chassis_number: number,
+    type_code: type,
+    note: "This is a chassis number (車台番号), not a 17-character VIN. Cars sold in Japan usually have such a number, so nothing is wrong with the reading. type_code is the part before the hyphen, usually the type code (型式) without a prefix such as DAA-. In Japan, the recall lookups of the makers ask for the whole number; the list of the transport ministry and automotive-ai-skills go by the type code. The number identifies the car like a VIN: remove it before sharing this result.",
+  };
+}
+
+/** Reads the number of the car from the engine module, or from another one that is then named. An error can quote the answer: see withoutNumber. */
+export async function readCarNumber(elm: Pick<Elm327, "answers" | "engineAnswer">) {
+  const read = async () => {
+    const answers = await elm.answers("0902", "4902");
+    return { answers, ...elm.engineAnswer("0902", answers, true) };
+  };
+  const { answers, module, bytes } = await read();
+  const number = carNumber(bytes);
+  // A chassis number has no check digit, so nothing in it shows a mistake. And if the answer of another module arrived
+  // damaged, a part of it can have got into this one. In both cases the same answer has to come twice.
+  const doubtful = number.vin === null || answers.some(a => a.error);
+  if (doubtful && (await read()).bytes.join() !== bytes.join()) throw new Error('Ambiguous response to "0902": a second read did not match');
+  const different = answers.filter(a => a.module !== module && a.bytes.join() !== bytes.join()).map(a => a.module);
+  const note = [number.note, different.length && `The answer of ${different.join(", ")} to the same request is different or could not be read. Compare the number with the registration document.`].filter(Boolean).join(" ");
+  return { ...number, ...(module ? { module } : {}), ...(note ? { note } : {}) };
+}
+
+/** What an answer looks like, for a report about a car that answers in another way: A or a is a letter, 9 a digit, ? something else. */
+function formOf(bytes: number[]): string {
+  const symbol = (b: number, i: number) => {
+    const char = String.fromCharCode(b);
+    if (/[A-Z]/.test(char)) return "A";
+    if (/[a-z]/.test(char)) return "a";
+    if (/[0-9]/.test(char)) return "9";
+    if (char === "-") return char;
+    // A count in front and usual fillers say nothing about the car.
+    return i === 0 || [0x00, 0x01, 0x20, 0xff].includes(b) ? `[${b.toString(16).toUpperCase().padStart(2, "0")}]` : "?";
+  };
+  return bytes.map(symbol).join("").replace(/(\[..\])\1+/g, (run, one: string) => `${one}x${run.length / one.length}`);
+}
+
+const NOT_SHOWN = "(the answer is not shown, because it can contain the number of the car)";
+
+/**
+ * Errors quote what the adapter printed. For 0902 that is the number of the car in hexadecimal digits, where each of its
+ * characters begins with a digit (31 is "1", 5A is "Z"). So everything from the first digit on is left out. A time limit,
+ * the number of control modules, and who asked for more time without an answer after it, are no part of an answer.
+ */
+export const withoutNumber = (error: string) =>
+  error.replace(/("0902"\D*?)(?: from)?(?:[\s:(|]+[A-F]*)?(?!\d+ (?:ms|control modules)\b|(?:[\dA-F]+ asked for more time \()?7F0978\),)\d.*$/s, `$1 ${NOT_SHOWN}`);
+
+/**
+ * When an adapter sends one prompt too many, every later answer comes one request late. Then the error of any other request
+ * can quote the answer to 0902, also in a report that is meant to be shared. It begins with 4902 and the number of a line.
+ */
+export const withoutLateNumber = (text: string) => text.replace(/49 ?02 ?0[1-5](?: ?[\dA-F]{2}){3}.*$/s, NOT_SHOWN);

@@ -10,7 +10,7 @@ Es la versión en español de la [página en inglés y japonés](./compatibility
 |---|---|---|---|---|---|---|---|
 | — | — | — | — | — | — | Todavía no hay informes | — |
 
-**Añade tu configuración:** abre un [informe de configuración real](https://github.com/shoka-jp/obd2-mcp/issues/new?template=hardware-report.yml). El formulario está en inglés y japonés, pero puedes responder en español. Un resultado parcial o un fallo es tan útil como un éxito. Haz la prueba con el vehículo aparcado en un lugar seguro, usa solo herramientas de lectura (no borres códigos para el informe) y elimina el VIN, la matrícula y los datos personales antes de publicarlo.
+**Añade tu configuración:** abre un [informe de configuración real](https://github.com/shoka-jp/obd2-mcp/issues/new?template=hardware-report.yml). El formulario está en inglés y japonés, pero puedes responder en español. Un resultado parcial o un fallo es tan útil como un éxito. Haz la prueba con el vehículo aparcado en un lugar seguro, usa solo herramientas de lectura (no borres códigos para el informe) y elimina el VIN o número de chasis, la matrícula y los datos personales antes de publicarlo.
 
 Cómo se mantiene esta página:
 

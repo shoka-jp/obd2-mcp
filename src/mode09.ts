@@ -59,7 +59,8 @@ export const needsTime = (who: string, cmd: string) => `${who} asked for more ti
  * Group headered CAN response lines by header and reassemble each module's
  * ISO-TP message (single frame, or first frame plus consecutive frames).
  * A frame has 8 bytes or ends exactly with the message; any other size has
- * lost data, which the filler bytes would otherwise hide.
+ * lost data, which the filler bytes would otherwise hide. A longer line is two
+ * frames that have lost something between them, perhaps also a digit of data.
  * A problem in one module's frames becomes that module's Error, so it does not
  * hide the other modules' answers; a line that cannot be read at all throws.
  */
@@ -94,7 +95,7 @@ export function reassembleByHeader(lines: string[], headerHexDigits: number): Ma
     } else if (kind === 2) {
       const partial = open.get(header);
       if (!partial || (bytes[0] & 0x0f) !== partial.nextSeq) fault("Frame out of sequence");
-      else if (bytes.length !== 8 && partial.data.length + bytes.length - 1 !== partial.length) fault("Incomplete frame");
+      else if (bytes.length > 8 || (bytes.length < 8 && partial.data.length + bytes.length - 1 !== partial.length)) fault("Incomplete frame");
       else {
         partial.data.push(...bytes.slice(1));
         partial.nextSeq = (partial.nextSeq + 1) & 0x0f;

@@ -49,6 +49,8 @@ test('reassembly refuses what it cannot be sure of, per module', () => {
   assert.match(error(['7E8 10 11 49 04 01 41 42 43', '7E8 21 44 45 46 47 48 49', '7E8 22 4B 4C 4D 4E 00 00 00']), /Incomplete frame from 7E8/);
   assert.match(error(['7E8 06 49 00 10 00 00']), /Invalid single frame from 7E8/);
   assert.match(error(['7E8 04 41 0C F8 00 00 00']), /Invalid single frame from 7E8/);
+  // Two lines that became one have the right length for this message, but between them a digit was lost: 4A is now 42.
+  assert.match(error(['7E8 10 14 49 02 01 41 42 43', '7E8 21 44 45 46 47 48 49 42 4B 4C 4D 4E 4F 50 51']), /Incomplete frame from 7E8/);
   // Without filler, the last line ends with the message.
   assert.deepEqual(reassembleByHeader(['7E8 10 0B 49 04 01 41 42 43', '7E8 21 44 45 46 47 48'], 3).get('7E8').length, 11);
   assert.match(error(['7E8 03 49 00 10', '7E8 03 49 00 20']), /More than one answer from 7E8/);

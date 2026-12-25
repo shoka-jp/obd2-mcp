@@ -18,7 +18,7 @@
 
 ## Risks and limits / 影響・未確認事項
 
-<!-- Distinguish mock and real-hardware results; remove VINs, credentials and private network details. / モック・実機を区別し、車台番号・認証情報・非公開ネットワーク情報を除いてください。 -->
+<!-- Distinguish mock and real-hardware results; remove VINs, chassis numbers, credentials and private network details. / モック・実機を区別し、車台番号・認証情報・非公開ネットワーク情報を除いてください。 -->
 <!-- Note material AI assistance or external sources/attribution, if applicable. / AI支援や外部資料を実質的に利用した場合は記載してください。 -->
 
 ## Checklist / 確認事項

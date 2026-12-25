@@ -64,4 +64,4 @@ Si se quitó el contacto, vuelve a ponerlo. Después pídele a Claude: *«Vuelve
 
 ## Cuéntanos qué pasó
 
-Abre un [informe de configuración real](https://github.com/shoka-jp/obd2-mcp/issues/new?template=hardware-report.yml) con el sistema operativo, el tipo y modelo de adaptador, el tipo de conexión, lo que ejecutaste y el texto del error. También ayuda cuando algo funciona. Puedes escribir en español. Elimina antes el VIN, la matrícula, nombres, datos de contacto, credenciales y direcciones de red privadas.
+Abre un [informe de configuración real](https://github.com/shoka-jp/obd2-mcp/issues/new?template=hardware-report.yml) con el sistema operativo, el tipo y modelo de adaptador, el tipo de conexión, lo que ejecutaste y el texto del error. También ayuda cuando algo funciona. Puedes escribir en español. Elimina antes el VIN o número de chasis, la matrícula, nombres, datos de contacto, credenciales y direcciones de red privadas.

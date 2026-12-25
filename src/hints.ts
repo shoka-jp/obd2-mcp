@@ -37,12 +37,21 @@ const HINTS: Array<[RegExp, string]> = [
   [/Adapter rejected AT/i, "The device on this port answered, but not like an ELM327 adapter. It may be the wrong port: ask to find the adapter (find_adapter), or check list_serial_ports. If find_adapter has already named this device, try once more; if that fails too, obd2-mcp cannot use it, and searching again does not help."],
   [/Invalid adapter identity/i, "The device on this port answered, but not like an ELM327 adapter. It may be the wrong port: ask to find the adapter again (find_adapter), or check list_serial_ports."],
   [
+    /VIN response/i,
+    "The car's answer is neither a complete VIN nor a chassis number in its usual form, so it is not shown. Read again. If that does not help, this car has no number stored or writes it in another way: take it from the registration document. A setup report with this error text would help; the text shows only the form of the answer, not the number.",
+  ],
+  [
+    // The older protocols number the lines of a VIN (490201... | 490202...). The same number twice: two modules.
+    /Ambiguous or invalid response to "0902": (?:.* \| )?(49 ?02 ?\d\d).* \| \1/i,
+    "More than one control module of the car sent the VIN or chassis number, and the answer does not show which line is whose. This is not a fault of the car. Read the trouble codes once (read_dtcs): obd2-mcp then knows that this car has several control modules. After that, read the number again. If that does not help, take it from the registration document.",
+  ],
+  [
     // Two lines that begin with the same answer code (4101... | 4101...).
-    /Ambiguous or invalid response to "[^"]*": (4[\dA-F]{1,3})[\dA-F ]* \| \1/i,
+    /Ambiguous or invalid response to "(?!0902)[^"]*": (4[\dA-F]{1,3})[\dA-F ]* \| \1/i,
     "More than one control module of the car answered this request, for example the engine and the automatic transmission, but the answer does not show which line is whose, and obd2-mcp does not mix them. This is not a fault of the car. Readings that only the engine answers still work, for example rpm (read_live_data). For the others, use another adapter or ask a workshop.",
   ],
   [
-    /^(?:Incomplete |Invalid frame sequence|Invalid response to "[^"]*": (?!Unexpected|More than one)|Ambiguous DTC response)|a line does not name its control module/i,
+    /^(?:Incomplete |Invalid frame sequence|Invalid response to "[^"]*": (?!Unexpected|More than one)|Ambiguous DTC response|Ambiguous or invalid response to "0902")|a line does not name its control module/i,
     "A part of the car's answer was lost on the way to this computer, so it is not shown. This says nothing about the car. Read again. If it keeps happening, push the adapter in fully and, with Bluetooth, move the computer closer to it.",
   ],
   [
@@ -50,7 +59,13 @@ const HINTS: Array<[RegExp, string]> = [
     "More than one control module of the car answered this request, and their addresses and answers do not show which one is the engine, so obd2-mcp does not choose. This is not a fault of the car or the adapter. If the adapter was in another car before, call reconnect and read again. read_dtcs still shows the codes of every module. For the other readings, use another scan tool or ask a workshop.",
   ],
   [/Not every control module could be read/i, "The answer of a control module cannot be used, so the codes of this car are not complete. Read them again. What the other modules said is listed under modules."],
-  [/a second read with headers did not match/i, "The car did not give the same answer twice, for example because one control module stayed silent. Read again."],
+  [/a second read (?:with headers )?did not match/i, "The car did not give the same answer twice, for example because one control module stayed silent. Read again."],
+  [
+    // For example 410C... as the answer to 0105. After one prompt too many, every answer is that to the request before.
+    // A refusal (7F...) is an answer to the request itself.
+    /Unexpected (?:response|answer) (?:to|from) [^:]*: (?!7F|\(empty)/i,
+    "The adapter's answer does not fit the request, so it is not used. Perhaps its answers have got out of step. Ask Claude to reconnect (the reconnect tool), then read again. If it keeps happening, try another adapter.",
+  ],
 ];
 
 /** `connection` is the one in use: a timeout alone does not tell how the adapter is connected. */

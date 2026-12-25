@@ -19,14 +19,14 @@ In scope:
 - **Vehicle commands without the documented safeguards** — any way to send mode 04 (clear codes) or any command other than the documented read-only requests without `OBD2MCP_ENABLE_CLEAR=1`, `confirm=true` and the user's form confirmation, including through tool arguments, connection settings or prompts.
 - **Misleading results** — a crafted adapter or vehicle response that makes the server report missing, failed or unknown data as a clean or complete result.
 - **Prompt injection through tool output** — adapter-controlled text (such as the `ATI` identity or error messages) that can instruct the AI client to take actions the user did not ask for.
-- **Identifying data exposure** — the VIN, serial numbers or other identifiers appearing where the documentation says they are omitted (for example `read_diagnostic_report` or `list_serial_ports`).
+- **Identifying data exposure** — the VIN or chassis number, serial numbers or other identifiers appearing where the documentation says they are omitted (for example `read_diagnostic_report` or `list_serial_ports`).
 - **Supply chain** — tampering with release assets (`.tgz`, `.mcpb`, `SHA256SUMS`), workflows or bundled dependencies.
 
 Out of scope (use a public issue): ordinary bugs, documentation errors, adapter or vehicle compatibility (use the [real setup report](https://github.com/shoka-jp/obd2-mcp/issues/new?template=hardware-report.yml)), and the inherent limits described in the README's safety section.
 
 ### Please keep testing safe
 
-Never test on a moving vehicle or on a vehicle you are not responsible for. Prefer the mock vehicle to demonstrate a problem. Leave the VIN, licence plate and personal details out of reports.
+Never test on a moving vehicle or on a vehicle you are not responsible for. Prefer the mock vehicle to demonstrate a problem. Leave the VIN or chassis number, licence plate and personal details out of reports.
 
 This project is maintained by one person on a best-effort basis. Reports are acknowledged and fixed as quickly as possible, with credit for the reporter if wanted.
 

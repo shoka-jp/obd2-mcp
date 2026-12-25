@@ -5,7 +5,7 @@ body:
     attributes:
       value: |
         Thanks for trying the project! A short question, suggestion or confusing step helps; no code or car is needed.
-        **This issue will be public.** Remove VINs, license plates, credentials, names, contact details and other private information, including from screenshots and logs.
+        **This issue will be public.** Remove VINs, chassis numbers, license plates, credentials, names, contact details and other private information, including from screenshots and logs.
         試して分かりにくかった点や質問を歓迎します。**Issueは公開されます。** 車台番号、ナンバープレート、認証情報、氏名・連絡先などは画像やログからも取り除いてください。
   - type: dropdown
     id: area

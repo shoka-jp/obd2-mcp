@@ -788,7 +788,7 @@ test('the numbered VIN lines of older protocols are joined only when complete, i
       const result = await client.callTool({ name: 'read_vin', arguments: {} });
       assert.equal(result.isError, true, wrong.join(' | '));
       assert.doesNotMatch(result.content[0].text, /1HGFC2F56GA000042/);
-      assert.deepEqual(requests(car), ['0100', '0902'], 'only trouble codes are ever read a second time');
+      assert.deepEqual(requests(car), ['0100', '0902'], 'a damaged answer is not read again');
     } finally { await client.close(); await server.close(); }
   }
 });

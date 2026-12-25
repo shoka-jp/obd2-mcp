@@ -100,7 +100,7 @@ async function check(): Promise<void> {
   if (given) {
     const { transport, mock } = parseConnection(process.argv, process.env);
     const kind = transport.describe().split(":")[0];
-    console.error("Checking the adapter (read-only; no VIN, no clearing)…");
+    console.error("Checking the adapter (read-only; no VIN or chassis number, no clearing)…");
     console.log(await runCheck({ transport, mock, kind, how: process.argv.includes("--connection") ? "--connection" : "OBD2MCP_CONNECTION" }));
     return;
   }
@@ -126,7 +126,7 @@ async function check(): Promise<void> {
   }
   const env = { ...process.env, ...(found.baud ? { OBD2MCP_BAUD: String(found.baud) } : {}) };
   const { transport, mock } = parseConnection(["--connection", found.connection], env);
-  console.error("Found an adapter. Checking it (read-only; no VIN, no clearing)…");
+  console.error("Found an adapter. Checking it (read-only; no VIN or chassis number, no clearing)…");
   console.log(await runCheck({ transport, mock, kind: found.connection.split(":")[0], how: "found automatically" }));
 }
 

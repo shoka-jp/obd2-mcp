@@ -12,7 +12,7 @@ The goal is to make a vehicle's recorded observations easier to understand and s
 
 Since v0.10.0, with the default sensors, `read_diagnostic_report` also reads a few related sensors once when certain codes are stored, pending or permanent (for example both banks' fuel trims for a misfire or mixture code, or the oxygen sensor voltages for a catalyst efficiency code), keeps the ones the car answers and lists them in `added_for_codes`. The [table in the README](../README.md#one-call-evidence-report) lists the codes and sensors. One reading does not confirm or rule out a fault, and this has been tested with the mock and fixed responses only.
 
-The report uses sequential reads and does not request VIN or clear codes; it is not a diagnosis. Mock tests do not establish compatibility with a real vehicle or adapter. See the [safety and scope notes](../README.md#safety-and-scope).
+The report uses sequential reads, does not read the VIN or chassis number and does not clear codes; it is not a diagnosis. Mock tests do not establish compatibility with a real vehicle or adapter. See the [safety and scope notes](../README.md#safety-and-scope).
 
 ## Priorities
 
@@ -39,4 +39,4 @@ These are proposals, not supported features. Vehicle, protocol and adapter capab
 
 ## Help shape the next step
 
-[Open an issue](https://github.com/shoka-jp/obd2-mcp/issues/new/choose) with the task you were trying to complete, expected and actual behavior, and whether you used the mock or a real adapter. For hardware reports, include the operating system, adapter and connection type. Remove VINs, names, contact details, credentials and other sensitive information from logs before sharing. Small reproducible examples and documentation improvements are welcome; see [contributing](../CONTRIBUTING.md).
+[Open an issue](https://github.com/shoka-jp/obd2-mcp/issues/new/choose) with the task you were trying to complete, expected and actual behavior, and whether you used the mock or a real adapter. For hardware reports, include the operating system, adapter and connection type. Remove VINs, chassis numbers, names, contact details, credentials and other sensitive information from logs before sharing. Small reproducible examples and documentation improvements are welcome; see [contributing](../CONTRIBUTING.md).
