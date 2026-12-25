@@ -70,6 +70,7 @@ test('Japanese labels and punctuation', async t => {
   const text = renderReport(await report(), 'ja');
   assert.match(text, /^# 車両診断レポート\n/);
   assert.match(text, /> \*\*模擬データです。\*\*/);
+  assert.match(text, /診断ではありません。故障コードが示すのは、異常が見つかった検査です。故障した部品とはかぎりません。/, 'not to be read as "a test that could not be carried out"');
   assert.match(text, /- エンジン警告灯（MIL）：\*\*点灯\*\*/);
   assert.match(text, /- 記録されたコード：P0128（SAE定義）/);
   assert.match(text, /取得できず：車から応答がありませんでした。フリーズフレームがないことを示すものではありません。/);
@@ -149,14 +150,14 @@ test('sensors added because of an EVAP code are explained under the live table',
   assert.match(en, /\|\n\n- Read in addition to the usual sensors because of P0456: Commanded evaporative purge, [^\n]+\. One reading does not confirm or rule out a leak\.\n\n## Readiness monitors/);
   assert.doesNotMatch(en, /did not answer \(many cars/);
   const ja = renderReport(data, 'ja');
-  assert.match(ja, /- P0456 があるため、通常の項目に加えて読み取りました：EVAPパージ指令値、EVAP系統の蒸気圧。1回の値だけでは、漏れの有無は分かりません。/);
+  assert.match(ja, /- P0456 があるため、通常の項目に加えて読み取りました：EVAPパージ指令値、EVAP系統のガソリン蒸気の圧力。1回の値だけでは、漏れの有無は分かりません。/);
 
   // A sensor the car did not answer is named, not silently dropped.
   const live = data.sections.read_live_data.data;
   delete live.live_data.evap_vapor_pressure;
   live.added_for_codes = { ...live.added_for_codes, sensors: ['evap_purge'], not_answered: ['evap_vapor_pressure'] };
   assert.match(renderReport(data, 'en'), /because of P0456: Commanded evaporative purge\. One reading[^\n]+\n- Also asked for, but the car did not answer \(many cars do not report it\): [^\n]+\.\n/);
-  assert.match(renderReport(data, 'ja'), /- あわせて要求しましたが、車から応答がありませんでした（多くの車は報告しません）：EVAP系統の蒸気圧。/);
+  assert.match(renderReport(data, 'ja'), /- あわせて要求しましたが、車から応答がありませんでした（多くの車は報告しません）：EVAP系統のガソリン蒸気の圧力。/);
   live.added_for_codes = { ...live.added_for_codes, sensors: [], not_answered: ['evap_purge', 'evap_vapor_pressure'] };
   const silent = renderReport(data, 'en');
   assert.match(silent, /- Asked for because of P0456, but the car did not answer \(many cars do not report it\): Commanded evaporative purge, /);

@@ -7,6 +7,7 @@ import { Elm327 } from '../dist/elm327.js';
 import { MockTransport } from '../dist/mock.js';
 import { opening } from '../dist/prompts.js';
 import { buildServer } from '../dist/server.js';
+import { VERSION } from '../dist/version.js';
 
 async function withClient(check, { mock = true, units } = {}) {
   const server = buildServer(new Elm327(new MockTransport()), mock, { units });
@@ -50,8 +51,8 @@ test('every prompt that reads a car first asks which one is connected, and offer
   });
 });
 
-test('every prompt that reads a car ends with the adapter: out before the next drive, and only for a real car', async () => {
-  const last = 'Last, and only after reading a real car, not the simulated one, tell the user below everything else: when you are done, switch the ignition off and unplug the adapter before the car moves again. It can get in the way of the driver\'s feet and, left in, drain the battery.';
+test('every prompt that reads a car says below its answer to take the adapter out before the next drive, and only for a real car', async () => {
+  const last = 'After reading a real car, not the simulated one, remind the user below all of this: when you are done, switch the ignition off and unplug the adapter before the car moves again. It can get in the way of the driver\'s feet and, left in, drain the battery.';
   await withClient(async client => {
     for (const { name } of (await client.listPrompts()).prompts) {
       const body = text(await client.getPrompt({ name, arguments: {} }));
@@ -62,9 +63,67 @@ test('every prompt that reads a car ends with the adapter: out before the next d
       // Whoever buys a car takes it for a drive in the middle of this.
       else if (name === 'used_car_check') assert.match(first, /^Before the test drive of a real car, tell the user to switch the ignition off and unplug the adapter, .*driver's feet.*once parked: plug the adapter in, call reconnect, then read_diagnostic_report/);
       else assert.equal(first, last, name);
-      if (name !== 'connect_adapter' && name !== 'used_car_check') assert.equal(steps.at(-1), last, name);
+      // Below it stands only the offer of a setup report, which matters less.
+      if (name !== 'connect_adapter' && name !== 'used_car_check') assert.equal(steps.at(-2), last, name);
     }
   });
+});
+
+/** Every prompt, and the server instructions for whoever types a question instead: the offer, and what to do after a yes. */
+const setupReport = check => withClient(async client => {
+  const find = (name, body, offer, write) => {
+    const [offers, writes] = [offer, write].map(part => body.split('\n').filter(line => part.test(line)));
+    assert.deepEqual([offers.length, writes.length], [1, 1], name);
+    check({ name, body, offer: offers[0], write: writes[0] });
+  };
+  for (const { name } of (await client.listPrompts()).prompts) find(name, text(await client.getPrompt({ name, arguments: {} })), /offer a setup report\./, /^- If the user wants the setup report, /);
+  find('instructions', client.getInstructions(), /Shall I write a report/, /^- After a yes, /);
+});
+
+test('after a real car, and below everything else, a setup report is offered once: never in danger, never while something is left to try', async () => {
+  // Word for word, and the reason first. When only the content was given, most offers came without the reason.
+  const sentences = `say in two sentences: when obd2-mcp ${VERSION} came out, nobody had reported how it works with a real car. Shall I write a report for the project, for you to post on GitHub (public, needs an account)?`;
+  await setupReport(({ name, body, offer }) => {
+    assert.ok(offer.endsWith(sentences), name);
+    if (name !== 'instructions') assert.equal(offer, body.split('\n').filter(line => /^\d+\. /.test(line)).at(-1), `${name}: the last step`);
+    for (const [what, inPrompt, inInstructions] of [
+      ['below the reminder to unplug', /^\d+\. Below that, as the very last lines, offer a setup report\./, /end with: when done, switch the ignition off and unplug the adapter before the car moves\. Below that, /], // not "before driving": it can stand below "do not drive"
+      // "If the car may be unsafe to drive" was too abstract. Its own words are something that the AI can find.
+      ['never in danger', /First look back at the whole conversation, and leave it out if \(a\) you have told the user to stop driving this car, or to drive it as little as possible/, /unless you told the user to stop driving now, say/],
+      // "Park", "have it looked at" and "do not drive if it smells of fuel" are said with an ordinary fault, too.
+      ['but with an ordinary fault', /as little as possible \(advice for a case that has not come, such as a smell of fuel, does not count\)/, /stop driving now/],
+      ['once, also after a no or no answer', /\(b\) you have offered it before, even if the user did not react/, /Below that, once per chat, /],
+      ['only for a real car', /\(c\) no real adapter was tried \(the simulated car does not count\)/, /^- After reading a real \(not simulated\) car, /],
+      ['after a failure, too, but not while something is left to try', /\(d\) the adapter or the car did not answer and something is left to try\. Otherwise say/, /also if reading failed for good, /],
+    ]) assert.match(offer, name === 'instructions' ? inInstructions : inPrompt, `${name}: ${what}`);
+    if (name === 'check_engine_light') assert.match(body, /loss of power, also put a clear warning first: stop driving when safe and arrange an inspection\. Offer no setup report then\./);
+  });
+});
+
+test('the setup report asks for the setup only, follows the form, and the user posts it', async () => {
+  const form = readFileSync(new URL('../.github/ISSUE_TEMPLATE/hardware-report.yml', import.meta.url), 'utf8').split(/^ {2}- type: /m).slice(1)
+    .filter(field => /^(?:dropdown|input|textarea)/.test(field)).map(field => ({ label: /label: "([^("/]+?) *[("/]/.exec(field)[1], required: /required: true/.test(field) }));
+  assert.ok(form.length >= 9 && form.some(({ required }) => !required), 'the form was understood');
+  const address = 'https://github.com/shoka-jp/obd2-mcp/issues/new?template=hardware-report.yml';
+  await setupReport(({ name, write }) => {
+    if (name === 'instructions') {
+      // In short. Without the version here, it was missing in the report.
+      assert.equal(write, `- After a yes, ask only for adapter, OS, make, model and year. Report in this order: result, obd2-mcp ${VERSION}, OS, connection, adapter, car, readings that came or failed. No codes, VIN, chassis number, plate, place or name. They post it, not you: ${address}`);
+      return;
+    }
+    assert.match(write, /^- If the user wants the setup report, ask only for what is still missing of these: the name of the adapter as sold, the operating system of the computer, and the make, model and year of the car\. /, name);
+    assert.ok(write.includes(`for the user to paste into ${address}, in the order of that form: `), name);
+    assert.ok(write.includes(`obd2-mcp version (${VERSION})`), `${name}: nobody makes up the version`);
+    const fields = /in the order of that form: (.*?)\. /.exec(write.replace(VERSION, ''))[1].split(', ').map(field => field.replace(/ \(.*/, ''));
+    assert.deepEqual(fields, form.map(({ label }) => label).filter(label => fields.includes(label)), `${name}: the fields of the form, in its order`);
+    assert.deepEqual(form.filter(({ label, required }) => required && !fields.includes(label)), [], `${name}: all that have to be filled in`);
+    assert.match(write, /Leave open what you do not know\. Say which readings came, failed or were not tried, not what they showed\. Never put in a trouble code, VIN or chassis number, licence plate, place, person's name or network address, even if the user gives one\. The user checks and posts it, never you\.$/, name);
+  });
+});
+
+test('"nobody had reported how it works with a real car": this reason goes as soon as docs/compatibility.md lists one', async () => {
+  const page = readFileSync(new URL('../docs/compatibility.md', import.meta.url), 'utf8');
+  await setupReport(({ name, offer }) => assert.equal(/nobody had reported/.test(offer), /\| No reports yet \|/.test(page), `${name}: change OFFER in src/instructions.ts with the first row`));
 });
 
 test('a prompt that takes symptoms says to stop before it says to read', async () => {

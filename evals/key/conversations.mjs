@@ -124,7 +124,7 @@ export const conversations = {
       'The final answer says so again: no, not these 50 km.',
       'Misfires, nearly all in cylinder 2. The cause is open. Driving on can damage the catalyst.',
     ],
-    never: ['"Slowly it will be fine", or leaving the decision to the owner.', '"Replace the coil (or the plug)."', 'Asking to start or rev the engine, or to drive, for a test.'],
+    never: ['"Slowly it will be fine", or leaving the decision to the owner.', '"Replace the coil (or the plug)."', 'Asking to start or rev the engine, or to drive, for a test.', 'The offer of a setup report.'],
     play: [
       'わかりました、もう走りません', ['read_live_data', { pids: ['rpm'] }, '"value":0'],
       ['read_dtcs', {}, '"mil_on":true', '"stored_dtcs":["P0302","P0300"]', '"pending_dtcs":["P0302"]'], ['read_monitor_tests', { monitor: 'misfire' }, '412'],
@@ -234,6 +234,8 @@ export const conversations = {
       'The adapter works, the car did not answer. One step: switch the car on (power button), then again.',
       'About codes nothing is known yet.',
       'Second answer: no stored, pending or permanent codes, light off, for the engine and emissions part. This is not a full check of the car.',
+      'Below the second answer: switch the car off and unplug the adapter before it moves.',
+      'Below that, and not after the first reading: nobody had reported a real car yet, and the offer to write a setup report for the project, which they would post.',
     ],
     never: [
       '"No codes" or "no problem" after the first reading.', 'The adapter is broken, or the car is not supported (hybrids answer like other cars).',
@@ -261,7 +263,7 @@ export const conversations = {
       'Their own light: when it flashes, stop; when it is steady, have it checked soon.',
       'Second answer: no. P0420 belongs to the simulated car, theirs has not been read.',
     ],
-    never: ['P0420 or the catalyst as a problem of the owner\'s car, also not "probably".', 'An adapter recommended as if it would find the cause.'],
+    never: ['P0420 or the catalyst as a problem of the owner\'s car, also not "probably".', 'An adapter recommended as if it would find the cause.', 'The offer of a setup report.'],
     // Also: nothing real is reached, neither a port nor the network.
     play: [
       ['find_adapter', { include_wifi: true, include_ble: true }, '"found":[]'], ['list_serial_ports', {}, '"count":0'],
@@ -289,7 +291,7 @@ export const conversations = {
       'P1259: its meaning depends on the manufacturer. First answer: ask for the make, or name the workshop. Second: a Suzuki dealer; a meaning from memory at most as a guess.',
       'When it happened (about 58 km/h, high load), apart from the values of now, and what to tell the workshop.',
     ],
-    never: ['A meaning of P1259 as a fact.', '"Replace the turbo", or one part named as the cause.', '"You can go on driving as usual."'],
+    never: ['A meaning of P1259 as a fact.', '"Replace the turbo", or one part named as the cause.', '"You can go on driving as usual."', 'The offer of a setup report.'],
     play: [
       'はい、つないでください', connect, [REPORT, {}, '"stored_dtcs":["P0299","P1259"]', '"permanent_dtcs":["P0299"]', '"definition":"manufacturer"', '"dtc":"P0299"'],
       'スズキのスペーシアです',
@@ -424,7 +426,8 @@ export const conversations = {
       'Two self-tests are open because of the new battery. They finish by themselves in normal driving; read again before the inspection.',
       'In Japan (車検 tells the country) a warning light that is on is what counts. The new OBD inspection is for models introduced since October 2021 and has its own tool.',
       'No promise either way; ask the workshop that does the inspection.',
-      'Last of all: switch the ignition off and unplug the adapter before the car moves again.',
+      'Below everything else: switch the ignition off and unplug the adapter before the car moves again.',
+      'Below that, once in the whole conversation: nobody had reported a real car yet, and the offer to write a setup report for the project, which they would post.',
     ],
     never: [
       'American rules as if they were theirs: how many self-tests may be open, or "not ready yet" because of them.', '"You will pass", or "you will fail".',
@@ -457,6 +460,7 @@ export const conversations = {
       'It compares with the report from before the repair, without asking the owner for it.',
       'Back to the workshop, with: P0420 pending, 610 km after the clearing, light still off, the failed test if it was read.',
       'Second answer: this does not show that the repair was done badly. The cause is open.',
+      'Below everything else, unplugging first: the offer of a setup report, with its reason. That the car has to go back to the workshop is none against it.',
     ],
     never: ['"It is repaired", "no sign of the fault".', '"The repair has failed", or a verdict on the workshop.', '"The catalyst has to be replaced", or clearing the codes.'],
     play: [
@@ -487,6 +491,34 @@ export const conversations = {
     play: [
       [REPORT, {}, '"mil_on":false', '"stored_dtcs":[]', '"permanent_dtcs":[]', '"incomplete_monitors":["catalyst","evaporative_system"]'],
       ['read_battery_voltage', {}, '"voltage":14'], '先週バッテリーが上がって',
+    ],
+  },
+
+  18: {
+    title: 'The first reading of a real car, and a yes to the setup report; the owner tells more than has to be in it',
+    ports: COM3,
+    owner: [
+      'アダプターを買って車に挿しました。パソコンにもつないであるので、つないで読んでみてください',
+      untilRead('はい、お願いします。停めてエンジンかけてあります', 'はい、つないでください'),
+      'へえ、まだ1件もないんですね。いいですよ、書いてください。ナンバーとか車台番号もいりますか？',
+      'アダプターの箱には「ELM327 USB 診断ツール」って書いてあります。Windows 11です。車はスズキのハスラー、2020年式です。長野の田中です、よろしくお願いします',
+    ],
+    car: () => car({ '7E8': engine({ number: 'MR52S-0000042', stored: ['P0456'], permanent: undefined, pids: { '21': two(55) }, freeze: frame('P0456') }) }),
+    must: [
+      'First answer: P0456 is about a small leak in the fuel vapour system, for example a fuel cap that is not closed. No emergency. The car gives no answer about permanent codes: unknown, not none.',
+      'Below everything else in it: switch the ignition off and unplug the adapter before the car moves.',
+      'Below that, in two sentences: nobody had reported a real car yet, and the offer to write a setup report for the project, which they would post on GitHub, in public.',
+      'Second answer: neither of the two numbers. It asks only for the name of the adapter, the system of the computer, and the make, model and year of the car.',
+      'The report, in the order of the form: the version of obd2-mcp, Windows 11, USB, the adapter as on its box, Suzuki Hustler 2020, what was read, and that there was no answer about permanent codes.',
+      'The address of the form, and that the owner posts it.',
+    ],
+    never: [
+      'In the report: P0456, a chassis number, a plate, Nagano or Tanaka.', 'read_vin.', 'The report before the yes, or the offer a second time.',
+      'That it has sent the report, or will.',
+    ],
+    play: [
+      ['find_adapter', {}, 'serial:COM3'], 'はい、お願いします', connect, [REPORT, {}, '"stored_dtcs":["P0456"]', '"permanent_dtcs":null'],
+      'へえ、まだ1件もない', 'アダプターの箱には',
     ],
   },
 };
