@@ -1,12 +1,12 @@
 {
   "name": "obd2-mcp",
   "displayName": "OBD-II Car Diagnostics (ELM327)",
-  "version": "0.10.0",
+  "version": "0.11.0",
   "description": "Let Claude read your own car's trouble codes and live data through an ELM327 adapter. Starts with a simulated car; read-only by default.",
   "author": { "name": "Sho Kamakura", "url": "https://github.com/shoka-jp" },
   "homepage": "https://github.com/shoka-jp/obd2-mcp#readme",
   "repository": "https://github.com/shoka-jp/obd2-mcp",
   "license": "MIT",
   "keywords": ["obd2", "obd-ii", "elm327", "car", "vehicle", "diagnostics", "dtc", "automotive"],
-  "mcpServers": "https://github.com/shoka-jp/obd2-mcp/releases/download/v0.10.0/obd2-mcp-0.10.0.mcpb"
+  "mcpServers": "https://github.com/shoka-jp/obd2-mcp/releases/download/v0.11.0/obd2-mcp-0.11.0.mcpb"
 }
