@@ -65,6 +65,8 @@ npm exec --yes --package=https://github.com/shoka-jp/obd2-mcp/releases/download/
 
 **OBD-IIのMCPサーバーを比べている方へ：** [OBD-IIのMCPサーバーの選び方](./docs/alternatives.md#日本語)に、obd2-mcpが向いている場合と、ほかのプロジェクトのほうが合う場合を率直にまとめています。
 
+**スマホアプリの試作：** [Android・iPhone向けのソースと開発状況](./mobile/README.md#日本語)。ソースコードのみで、ストア配布も、実際のスマホ・アダプター・車両での検証もまだです。
+
 ## Claude Desktop：拡張機能としてインストール
 
 各[GitHubリリース](https://github.com/shoka-jp/obd2-mcp/releases/latest)には、Claude Desktop用の拡張機能 `obd2-mcp-<バージョン>.mcpb` を添付します。Git・ビルド・JSONの編集は不要です。
