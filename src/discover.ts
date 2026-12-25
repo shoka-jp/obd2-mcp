@@ -1,6 +1,7 @@
 import { BLE_IN_USE, BleTransport, scanBleDevices, type BleDeviceSummary } from "./ble.js";
 import { listSerialPorts, type SerialPortSummary } from "./ports.js";
-import { isName, SerialTransport, TcpTransport } from "./transport.js";
+import { identify } from "./identify.js";
+import { SerialTransport, TcpTransport } from "./transport.js";
 import type { Transport } from "./transport.js";
 
 /**
@@ -79,12 +80,6 @@ const SERIAL_LAST_START_MS = 30000;
 const BLE_LAST_START_MS = 33000;
 export const NOT_CHECKED = "(not checked, the search took too long)";
 
-const IDENTITY = /ELM\s?327[^\r\n>]*|OBDLink[^\r\n>]*|STN\d{4}[^\r\n>]*|v-?Link[^\r\n>]*/i;
-/**
- * A copy can have any name, but it answers ATZ in the same form: the echo, if that is on, an empty line, the name, another
- * empty line and ">" right behind it. A console has a prompt as well, but does not print one line between empty ones.
- */
-const OTHER_NAME = /^(?:ATZ)?(?:\r\n|\r(?!\n)|\n){2,}([ -~]{2,40})(?:\r\n|\r(?!\n)|\n){2,}$/;
 const NOT_AN_ADAPTER = /incoming|debug-console|wlan-debug|modem|^\/dev\/ttyS\d+$/i;
 const BLUETOOTH = /bluetooth|rfcomm|obd|elm|v-?link|vgate|icar|spp/i;
 /** USB adapters are usually set to 38400 baud; some low-cost ones use 115200 or 9600. */
@@ -137,12 +132,7 @@ function withTimeout<T>(promise: Promise<T>, ms: number, message: string): Promi
 async function probe(name: string, transport: Transport, timeoutMs: number, openTimeoutMs = timeoutMs + 4000) {
   try {
     await withTimeout(transport.open(), openTimeoutMs, `Opening ${name} took too long`);
-    const reply = await transport.sendRaw("ATZ", timeoutMs);
-    const identity = IDENTITY.exec(reply)?.[0].trim();
-    if (identity) return { status: "elm327_found" as const, adapter: identity };
-    const other = OTHER_NAME.exec(reply)?.[1].trim();
-    if (other && isName(other)) return { status: "elm327_like" as const, adapter: other };
-    return { status: "not_elm327" as const, detail: reply.trim().slice(0, 80) };
+    return await identify(transport, timeoutMs);
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     if (message === BLE_IN_USE) return { status: "in_use" as const }; // the session began to connect to it during the search
