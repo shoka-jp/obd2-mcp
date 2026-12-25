@@ -11,7 +11,7 @@ const [ENGLISH, JAPANESE] = ['\n## English\n', '\n## 日本語\n'];
 const PAGES = [
   ['README.ja.md', read('README.md'), read('README.ja.md')],
   ['docs/roadmap.ja.md', read('docs/roadmap.md'), read('docs/roadmap.ja.md')],
-  ...['adapters', 'alternatives', 'compatibility', 'troubleshooting', 'used-car-check'].map(name => {
+  ...['adapters', 'alternatives', 'compatibility', 'shaken-check', 'troubleshooting', 'used-car-check'].map(name => {
     const [english, japanese] = read(`docs/${name}.md`).split(JAPANESE);
     return [`docs/${name}.md`, english.split(ENGLISH)[1], japanese];
   }),
