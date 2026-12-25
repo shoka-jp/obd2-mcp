@@ -8,6 +8,9 @@ import { Elm327 } from '../dist/elm327.js';
 import { MockTransport } from '../dist/mock.js';
 import { buildServer } from '../dist/server.js';
 
+// A busy Mac has needed more than 5 s to start a process. The limit is only for one that hangs.
+const timeout = 60000;
+
 async function createClient(scenario) {
   const server = buildServer(new Elm327(new MockTransport(scenario)), true);
   const client = new Client({ name: 'scenario-test', version: '1' });
@@ -156,8 +159,9 @@ test('clearing mock codes resets distance_with_mil to 0 only when supported', as
 
 test('unknown scenario is rejected before the mock server starts', () => {
   const result = spawnSync(process.execPath, ['dist/index.js'], {
-    env: { ...process.env, OBD2MCP_CONNECTION: 'mock', OBD2MCP_MOCK_SCENARIO: 'unknown' }, encoding: 'utf8', timeout: 5000,
+    env: { ...process.env, OBD2MCP_CONNECTION: 'mock', OBD2MCP_MOCK_SCENARIO: 'unknown' }, encoding: 'utf8', timeout,
   });
+  assert.ifError(result.error);
   assert.equal(result.status, 1);
   assert.match(result.stderr, /Unknown mock scenario/);
   assert.doesNotMatch(result.stderr, /obd2-mcp ready/);
@@ -206,8 +210,9 @@ test('environment scenario is honored over a real stdio client', async () => {
 
 test('scenario setting does not affect real connection selection', () => {
   const result = spawnSync(process.execPath, ['dist/index.js'], {
-    env: { ...process.env, OBD2MCP_CONNECTION: 'serial:/nonexistent', OBD2MCP_MOCK_SCENARIO: 'unknown' }, encoding: 'utf8', timeout: 5000,
+    env: { ...process.env, OBD2MCP_CONNECTION: 'serial:/nonexistent', OBD2MCP_MOCK_SCENARIO: 'unknown' }, encoding: 'utf8', timeout,
   });
+  assert.ifError(result.error);
   assert.equal(result.status, 0);
   assert.match(result.stderr, /serial:\/nonexistent/);
 });

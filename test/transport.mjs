@@ -43,14 +43,15 @@ test("a refused tcp connection still fails immediately with the socket error", a
   await transport.close();
 });
 
-test("a connected tcp adapter is not affected by the connect timeout", async () => {
+test("a connected tcp adapter is not affected by the connect timeout", async t => {
   const listener = net.createServer(socket => socket.on("data", () => socket.write("ELM327 v1.5\r\r>")));
   await new Promise(resolve => listener.listen(0, "127.0.0.1", resolve));
-  // A busy machine can need more than a few milliseconds to connect to itself.
+  // The clock stands still until the machine has connected to itself: a busy one can need any time for that.
+  t.mock.timers.enable({ apis: ["setTimeout"] });
   const transport = new TcpTransport("127.0.0.1", listener.address().port, 1000);
   try {
     await transport.open();
-    await new Promise(resolve => setTimeout(resolve, 1100));
+    t.mock.timers.tick(1100);
     assert.match(await transport.sendRaw("ATI"), /ELM327/);
   } finally {
     await transport.close();

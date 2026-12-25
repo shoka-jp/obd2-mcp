@@ -2,11 +2,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 
+// A busy Mac has needed more than 5 s to start a process. The limit is only for one that hangs.
+const timeout = 60000;
+
 test('demo uses mock data even if a real connection is configured', () => {
   const run = spawnSync(process.execPath, ['dist/index.js', '--demo'], {
     env: { ...process.env, OBD2MCP_CONNECTION: 'tcp:127.0.0.1:1' },
     encoding: 'utf8',
-    timeout: 15000,
+    timeout,
   });
   assert.ifError(run.error);
   assert.equal(run.status, 0, run.stderr);
@@ -17,15 +20,16 @@ test('demo uses mock data even if a real connection is configured', () => {
 
 test('demo rejects an explicit connection argument', () => {
   const run = spawnSync(process.execPath, ['dist/index.js', '--demo', '--connection', 'serial:/not-a-vehicle'], {
-    encoding: 'utf8', timeout: 15000,
+    encoding: 'utf8', timeout,
   });
+  assert.ifError(run.error);
   assert.equal(run.status, 1);
   assert.match(run.stderr, /do not combine/);
 });
 
 test('summary displays simulated observations, even with a real connection configured', () => {
   const run = spawnSync(process.execPath, ['dist/index.js', '--demo', '--summary'], {
-    env: { ...process.env, OBD2MCP_CONNECTION: 'tcp:127.0.0.1:1' }, encoding: 'utf8', timeout: 15000,
+    env: { ...process.env, OBD2MCP_CONNECTION: 'tcp:127.0.0.1:1' }, encoding: 'utf8', timeout,
   });
   assert.ifError(run.error);
   assert.equal(run.status, 0, run.stderr);
@@ -36,14 +40,15 @@ test('summary displays simulated observations, even with a real connection confi
 });
 
 test('summary flag without demo fails', () => {
-  const run = spawnSync(process.execPath, ['dist/index.js', '--summary'], { encoding: 'utf8', timeout: 5000 });
+  const run = spawnSync(process.execPath, ['dist/index.js', '--summary'], { encoding: 'utf8', timeout });
+  assert.ifError(run.error);
   assert.equal(run.status, 1);
   assert.match(run.stderr, /requires --demo/);
 });
 
 test('Japanese summary explains the mock code and preserves diagnostic evidence', () => {
   const run = spawnSync(process.execPath, ['dist/index.js', '--demo', '--summary', '--lang', 'ja'], {
-    env: { ...process.env, OBD2MCP_CONNECTION: 'tcp:127.0.0.1:1' }, encoding: 'utf8', timeout: 15000,
+    env: { ...process.env, OBD2MCP_CONNECTION: 'tcp:127.0.0.1:1' }, encoding: 'utf8', timeout,
   });
   assert.ifError(run.error);
   assert.equal(run.status, 0, run.stderr);
@@ -62,7 +67,8 @@ test('language option rejects missing, invalid, duplicate, and unsupported conte
     ['--demo', '--lang', 'ja'],
     ['--lang', 'ja'],
   ]) {
-    const run = spawnSync(process.execPath, ['dist/index.js', ...args], { encoding: 'utf8', timeout: 5000 });
+    const run = spawnSync(process.execPath, ['dist/index.js', ...args], { encoding: 'utf8', timeout });
+    assert.ifError(run.error);
     assert.equal(run.status, 1, `${args.join(' ')}: ${run.stderr}`);
     assert.match(run.stderr, /--lang/);
   }
@@ -74,8 +80,9 @@ test('demo --scenario shows the used-car signals for the cleared scenario', () =
     ['ja', [/模擬シナリオ: cleared/, /消去しても残るコード: P0420/, /未完了のレディネスモニター: catalyst/, /前回のコード消去から: 暖機1回・12 km/, /証拠ではなく/]],
   ]) {
     const run = spawnSync(process.execPath, ['dist/index.js', '--demo', '--summary', '--lang', lang, '--scenario', 'cleared'], {
-      env: { ...process.env, OBD2MCP_CONNECTION: 'tcp:127.0.0.1:1' }, encoding: 'utf8', timeout: 15000,
+      env: { ...process.env, OBD2MCP_CONNECTION: 'tcp:127.0.0.1:1' }, encoding: 'utf8', timeout,
     });
+    assert.ifError(run.error);
     assert.equal(run.status, 0, run.stderr);
     for (const pattern of patterns) assert.match(run.stdout, pattern, lang);
     assert.doesNotMatch(run.stdout, /clear_dtcs/);
@@ -83,7 +90,8 @@ test('demo --scenario shows the used-car signals for the cleared scenario', () =
 });
 
 test('the default demo still shows the catalyst scenario with its permanent code', () => {
-  const run = spawnSync(process.execPath, ['dist/index.js', '--demo', '--summary'], { encoding: 'utf8', timeout: 15000 });
+  const run = spawnSync(process.execPath, ['dist/index.js', '--demo', '--summary'], { encoding: 'utf8', timeout });
+  assert.ifError(run.error);
   assert.equal(run.status, 0, run.stderr);
   assert.match(run.stdout, /Scenario: catalyst/);
   assert.match(run.stdout, /Stored codes: P0420/);
@@ -99,7 +107,8 @@ test('--scenario rejects missing, unknown, duplicate and non-demo use', () => {
     ['--scenario', 'cleared'],
     ['--list-ports', '--scenario', 'cleared'],
   ]) {
-    const run = spawnSync(process.execPath, ['dist/index.js', ...args], { encoding: 'utf8', timeout: 5000 });
+    const run = spawnSync(process.execPath, ['dist/index.js', ...args], { encoding: 'utf8', timeout });
+    assert.ifError(run.error);
     assert.equal(run.status, 1, `${args.join(' ')}: ${run.stderr}`);
     assert.match(run.stderr, /--scenario/);
   }

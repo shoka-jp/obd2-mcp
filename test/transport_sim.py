@@ -44,7 +44,7 @@ def run(kind, switch=False):
         listener = socket.socket()
         listener.bind(('127.0.0.1', 0))
         listener.listen(1)
-        listener.settimeout(10)
+        listener.settimeout(60)
         connection = 'tcp:127.0.0.1:%s' % listener.getsockname()[1]
     else:
         master, slave = pty.openpty()
@@ -104,7 +104,7 @@ def run(kind, switch=False):
         message = {'jsonrpc': '2.0', 'id': sequence, 'method': method, 'params': params}
         child.stdin.write((json.dumps(message) + '\n').encode())
         child.stdin.flush()
-        deadline = time.monotonic() + 20
+        deadline = time.monotonic() + 60  # only for a server that hangs
         while time.monotonic() < deadline:
             if b'\n' in buffer:
                 line, buffer = buffer.split(b'\n', 1)
@@ -153,7 +153,7 @@ def run(kind, switch=False):
         stop.set()
         if child.poll() is None:
             child.terminate()
-        child.wait(timeout=5)
+        child.wait(timeout=60)
         if kind == 'tcp':
             listener.close()
         else:

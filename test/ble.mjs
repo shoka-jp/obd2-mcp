@@ -32,19 +32,24 @@ const search = (radio, options = {}) => findAdapters({
 });
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 async function until(condition) {
-  for (const end = Date.now() + 3000; !condition(); await wait(1)) assert.ok(Date.now() < end, `waited in vain for ${condition}`);
+  for (const end = Date.now() + 30000; !condition(); await wait(1)) assert.ok(Date.now() < end, `waited in vain for ${condition}`);
 }
 
 /** Real limits without waiting for them: the test moves the clock. */
 function clock(t) {
   t.mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'] });
-  t.after(() => t.mock.timers.reset());
-  return async (ms, step = 50) => {
+  t.mock.method(performance, 'now', () => Date.now());
+  const idle = () => new Promise(resolve => setImmediate(resolve));
+  const pass = async (ms, step = 50) => {
+    await idle(); // what was called just before has to begin first
     for (let passed = 0; passed < ms; passed += step) {
       t.mock.timers.tick(step);
-      await new Promise(resolve => setImmediate(resolve));
+      await idle();
     }
   };
+  // A test that fails can leave a scan behind, and the next tests would wait for its end.
+  t.after(async () => { await pass(60000, 1000); t.mock.timers.reset(); });
+  return pass;
 }
 
 test('BLE device IDs are normalized and names are refused', () => {
@@ -194,14 +199,16 @@ test('a connection attempt that hangs is given up and cancelled', async t => {
 
 for (const late of [false, true]) {
   test(`closing while the connection is still being made does not leave it open${late ? ', even when the system completes it' : ''}`, async t => {
+    const pass = clock(t);
     const adapter = device({ connectMs: 100, late });
     const ble = transport(t, central([adapter]));
     const opening = assert.rejects(ble.open(), /connection closed/);
-    await until(() => adapter.state === 'connecting');
+    await pass(50);
+    assert.equal(adapter.state, 'connecting');
     await ble.close();
     await opening;
     assert.equal(adapter.link, false);
-    await wait(200);
+    await pass(200);
     assert.deepEqual(adapter.calls, late ? ['connect', 'cancel', 'disconnect'] : ['connect', 'cancel']);
     assert.equal(adapter.link, false);
   });
@@ -354,44 +361,58 @@ test('an adapter can be used again even if the end of its link is never reported
 });
 
 test('a device scan and a connection at the same time do not end each other\'s scan', async t => {
+  const pass = clock(t);
   const scan = (radio, timeoutMs) => scanBleDevices({ load: async () => radio, timeoutMs });
   const other = device({ id: '000000000002', name: 'OBDII', advertiseMs: 80 });
   const radio = central([device({ advertiseMs: 40 }), other]);
   const live = session(t, radio);
   // The connection finds its adapter while the device scan still has to see the other one.
-  const [devices, identity] = await Promise.all([scan(radio, 300), live.init()]);
+  const both = Promise.all([scan(radio, 300), live.init()]);
+  await pass(1000, 5);
+  const [devices, identity] = await both;
   assert.deepEqual(devices.map(d => d.name), ['IOS-Vlink', 'OBDII']);
   assert.equal(identity, 'ELM327 v2.3');
   assert.deepEqual(radio.calls, ['start', 'stop', 'start', 'stop']);
-  await live.close();
+  const ended = live.close();
+  await pass(100);
+  await ended;
   // The device scan is over before the adapter advertises.
   const slow = central([device({ advertiseMs: 200 })]);
   const patient = session(t, slow);
-  const [again] = await Promise.all([patient.init(), scan(slow, 50)]);
-  assert.equal(again, 'ELM327 v2.3');
-  await patient.close();
+  const again = Promise.all([patient.init(), scan(slow, 50)]);
+  await pass(1000, 5);
+  assert.equal((await again)[0], 'ELM327 v2.3');
+  const over = patient.close();
+  await pass(100);
+  await over;
 });
 
 test('close() ends its own scan at once, and only that one', async t => {
+  const pass = clock(t);
   const radio = central([]); // nothing in range yet, so a scan would take its full time
   const [first, second, third] = [transport(t, radio), transport(t, radio), transport(t, radio)];
   const running = assert.rejects(first.open(), /connection closed/);
-  await wait(20);
+  await pass(50);
   await first.close(); // while it scans
   await running;
-  await wait(100);
+  await pass(100);
   assert.equal(radio.scanning, null);
   radio.devices.push(device({ advertiseMs: 200 }));
   const scan = scanBleDevices({ load: async () => radio, timeoutMs: 600 });
   const waiting = assert.rejects(second.open(), /connection closed/);
-  await wait(20);
+  await pass(50);
   await second.close(); // while it waits for its turn
   await waiting;
   assert.notEqual(radio.scanning, null, 'the other scan goes on');
+  await pass(600);
   assert.deepEqual((await scan).map(d => d.name), ['IOS-Vlink']);
-  await third.open();
+  const opened = third.open();
+  await pass(500);
+  await opened;
   assert.deepEqual(radio.calls, ['start', 'stop', 'start', 'stop', 'start', 'stop']);
-  await third.close();
+  const ended = third.close();
+  await pass(100);
+  await ended;
 });
 
 test('a scan that is closed while it is still starting does not go on', async t => {

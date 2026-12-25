@@ -351,7 +351,9 @@ test('find_adapter names the connection in use only while it is open', async t =
   assert.deepEqual(seen, [undefined, adapter.connection, adapter.connection, undefined]);
 });
 
-const until = async condition => { while (!condition()) await new Promise(resolve => setTimeout(resolve, 2)); };
+async function until(condition) {
+  for (const end = Date.now() + 30000; !condition(); await new Promise(resolve => setTimeout(resolve, 2))) assert.ok(Date.now() < end, `waited in vain for ${condition}`);
+}
 
 test('a report that the user stopped ends, is not kept, and does not go on with the next car', async t => {
   const [first, second] = [await fakeWifiAdapter(t, { delay: 15 }), await fakeWifiAdapter(t, { scenario: 'healthy' })];
