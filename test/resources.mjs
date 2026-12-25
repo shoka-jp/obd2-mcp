@@ -7,12 +7,12 @@ import { MockTransport } from '../dist/mock.js';
 import { buildServer } from '../dist/server.js';
 import { PIDS } from '../dist/pids.js';
 
-async function session(t, scenario = 'catalyst') {
+async function session(t, scenario = 'catalyst', before = () => {}) {
   const mock = new MockTransport(scenario);
   const commands = [];
   const transport = {
     describe: () => mock.describe(), open: () => mock.open(), close: () => mock.close(),
-    sendRaw: async command => { commands.push(command); return mock.sendRaw(command); },
+    sendRaw: async command => { commands.push(command); before(commands.length); return mock.sendRaw(command); },
   };
   const server = buildServer(new Elm327(transport), true);
   const client = new Client({ name: 'resources-test', version: '1' });
@@ -78,6 +78,18 @@ test('the latest report is empty until one is collected, then has no port or add
   assert.equal(report.simulated, true);
   assert.deepEqual(report.sections.read_dtcs.data.stored_dtcs, ['P0420']);
   assert.doesNotMatch(JSON.stringify(report), /"source"/);
+});
+
+test('an error in a report that can be attached names no port, address or path either', async t => {
+  const errors = ['connect EHOSTUNREACH 192.168.0.10:35000', 'Could not start Bluetooth LE: dlopen(/Users/jane doe/x/bindings.node, 0x1): no such file', 'Could not open serial:COM7: Access denied'];
+  const { client, read } = await session(t, 'catalyst', sent => { if (sent > 14) throw new Error(errors[sent % 3]); });
+  await client.callTool({ name: 'read_diagnostic_report', arguments: {} });
+  for (const uri of ['obd2://report/latest', 'obd2://reports/1', 'obd2://report/latest.md', 'obd2://report/latest.ja.md']) {
+    const { text } = await read(uri);
+    assert.match(text, /P0420/, uri);
+    assert.doesNotMatch(text, /192\.168|jane|bindings|COM7/i, uri);
+  }
+  assert.match((await read('obd2://report/latest')).text, /"error": "connect EHOSTUNREACH <address>"/);
 });
 
 test('code template explains who defines a code and completes codes read this session', async t => {

@@ -94,7 +94,7 @@ await check(serialAdapter);
 - Each of `result.steps` has its `name`, whether something was `read`, and an `error` if something went wrong. `nextStep` knows these errors, too.
 - `checkCar` throws an error only when your `signal` has stopped it. But without an adapter, `requestPort` or `probeSerial` can end the example before that, so it needs the `catch`. The check takes longer than a report.
 - Read one after the other, never two at the same time. A `Recording` and an `AbortController` are for one reading: after "Stop", make a new one.
-- Nothing in the result, the table or the recording holds a port, an address or the number of the car. The table says only how many trouble codes there are. The recording holds the codes, sensor values, and names and software numbers of the control modules. Show the owner what you send, and say that a report on GitHub is public.
+- Nothing in the result, the table or the recording holds a port, an address or the number of the car. The table says how many trouble codes there are, not which; but where a step failed, it can quote the answer of the car, and then a code can be read from that. The recording holds the codes, sensor values, and names and software numbers of the control modules. Show the owner what you send, and say that a report on GitHub is public.
 - A recording helps us most: we can play it back without the car (`node test/replay.mjs <file>`).
 
 ## 日本語
@@ -189,5 +189,5 @@ await check(serialAdapter);
 - `result.steps` の1つ1つに、`name`、何か読めたか（`read`）、問題があれば `error` が入っています。`nextStep` は、これらのエラーにも答えます。
 - `checkCar` がエラーを投げるのは、`signal` で中止したときだけです。ただし、アダプタがなければ、その前に `requestPort` や `probeSerial` のところで終わるので、`catch` が必要です。確認には、レポートより時間がかかります。
 - 読み取りは1つずつ行い、同時に2つ始めないでください。`Recording` と `AbortController` は1回の読み取りにだけ使えます。「中止」のあとは、新しく作ってください。
-- 結果にも、表にも、記録にも、ポート、アドレス、車の番号は入りません。表に入るのは、故障コードの件数だけです。記録には、故障コード、センサーの値、制御ユニットの名前とソフトウェアの番号が入ります。送る前に内容を持ち主に見せ、GitHubの報告は公開されることを伝えてください。
+- 結果にも、表にも、記録にも、ポート、アドレス、車の番号は入りません。表に入るのは故障コードの件数で、どのコードかは入りません。ただし、失敗した項目には車の答えがそのまま載ることがあり、そこからコードが分かる場合があります。記録には、故障コード、センサーの値、制御ユニットの名前とソフトウェアの番号が入ります。送る前に内容を持ち主に見せ、GitHubの報告は公開されることを伝えてください。
 - いちばん助かるのは記録です。車がなくても再生して調べられます（`node test/replay.mjs <file>`）。

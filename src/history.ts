@@ -2,7 +2,7 @@ import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "n
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { parseSavedReport, MAX_SAVED_REPORT_CHARS } from "./compare.js";
-import { hidePlaces } from "./hide.js";
+import { withoutPlaces } from "./hide.js";
 
 /**
  * Optional report history: when the user names a folder (OBD2MCP_REPORT_DIR,
@@ -31,14 +31,13 @@ export function reportFileName(startedAt: string): string {
 
 /**
  * Save one report, and beside it the same as text, if there is one. Returns the name of the file, or an error message the caller
- * reports instead of failing the read. An error in the report can name the port or the address of the adapter: that is left out.
+ * reports instead of failing the read. An error in the report can name the port or the address of the adapter, or a path: that is left out.
  */
 export function saveReport(dir: string, report: Record<string, unknown>, text?: string): { file: string; text?: string } | { error: string } {
   try {
     mkdirSync(dir, { recursive: true });
     const { session_report_number: _number, loaded_from: _from, saved_as: _saved, history_error: _error, ...stored } = report;
     const file = reportFileName(String(report.started_at ?? ""));
-    const withoutPlaces = (_: string, value: unknown) => (typeof value === "string" ? hidePlaces(value, place => `<${place}>`) : value);
     writeFileSync(join(dir, file), JSON.stringify(stored, withoutPlaces, 2) + "\n", { encoding: "utf8", flag: "wx" });
     if (text === undefined) return { file };
     const readable = file.replace(/json$/, "txt");

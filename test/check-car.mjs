@@ -199,6 +199,9 @@ test('the summary for the issue form is that of --check, without what only someb
   assert.equal(page, terminal.replace(advice, '').replace(PROGRAM, () => page.split('\n')[2].slice(2)));
   assert.match(page, /^### obd2-mcp check\n\n- obd2-mcp [\d.]+ in a browser\n- Connection: serial \(chosen in the browser\)\n/);
   assert.match(renderCheck(await checkCar({ transport: new MockTransport('healthy') })), /\*\*Simulated vehicle: this is not a real setup\.\*\*/);
+  // Two lines of an answer are quoted with "|" between them. In the table that would be one more column.
+  const twoLines = renderCheck(await checkCar({ transport: simulated(command => (command === '0101' ? '410181076504\r410100040000\r' : undefined)) }));
+  assert.match(twoLines, /^\| Readiness \(0101\) \| failed: [^|]*410181076504 \/ 410100040000 \| \d+\.\d s \|$/m);
 });
 
 test('nothing in the data identifies the computer, the network or the car', async () => {
@@ -212,7 +215,7 @@ test('nothing in the data identifies the computer, the network or the car', asyn
   assert.doesNotMatch(JSON.stringify(result), /10\.1\.2|jane|1B.?99|31 ?48 ?47|43 ?46 ?43|47 ?41 ?30|1HGFC/i);
   // What another program has asked for can arrive late: from a module itself (1A 90, 22 F1 90), in one line on the older protocols, or in small letters.
   const number = '4A484D5A46314336374D53303132333435'; // made up
-  for (const [command, answer] of [['0101', `5A90${number}\r`], ['0101', `62F190${number}\r`.replace(/..(?=.)/g, '$& ')], ['0101', `93F1105A90${number}AA\r`], ['0100', `014\r0:490201${number.slice(0, 6)}\r1:${number.slice(6, 20)}\r2:${number.slice(20)}\r`.toLowerCase()], ['090A', `7E8101462F190${number.slice(0, 6)}\r7E821${number.slice(6, 20)}\r7E822${number.slice(20)}\r`]]) {
+  for (const [command, answer] of [['0101', `5A90${number}\r`], ['0101', `62F190${number}\r`.toLowerCase()], ['0101', `62F190${number}\r`.replace(/..(?=.)/g, '$& ')], ['0101', `93F1105A90${number}AA\r`], ['0100', `014\r0:490201${number.slice(0, 6)}\r1:${number.slice(6, 20)}\r2:${number.slice(20)}\r`.toLowerCase()], ['090A', `7E8101462F190${number.slice(0, 6)}\r7E821${number.slice(6, 20)}\r7E822${number.slice(20)}\r`]]) {
     const recording = new Recording({ transport: simulated(asked => (asked === command ? answer : undefined)) });
     const data = await checkCar({ transport: recording });
     for (const text of [JSON.stringify(data), renderCheck(data), recording.lines.join('\n')]) assert.doesNotMatch(text, /46 ?31 ?43 ?36|53 ?30 ?31|33 ?34 ?35\b/i, `${command}: ${answer}`);

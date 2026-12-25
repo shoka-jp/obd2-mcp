@@ -171,7 +171,11 @@ export function registerPrompts(server: McpServer): void {
               "After use_adapter succeeds, call read_supported_pids and explain the results. An adapter reply alone does not prove vehicle communication.",
               "Explain that this connection lasts until the extension or client restarts. To keep it, set Adapter connection to the same value in the settings of the Claude Desktop extension or the Claude Code plugin (/plugin, Installed, OBD-II Car Diagnostics, Configure); without them, set OBD2MCP_CONNECTION (for example claude mcp add obd2 --env OBD2MCP_CONNECTION=serial:COM3 -- ...).",
             ],
-            ["Ask the user to work with the vehicle safely parked, ignition on, and the engine off or idling outdoors."]
+            [
+              "Ask the user to work with the vehicle safely parked, ignition on, and the engine off or idling outdoors.",
+              // Otherwise the one offer of this chat is used up before anybody knows what this adapter can read.
+              "If the car answers, offer no setup report yet: it belongs below the first reading of codes.",
+            ]
           ),
         ].join("\n")
       )

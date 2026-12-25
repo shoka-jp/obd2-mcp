@@ -298,7 +298,7 @@ const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "obj
 
 /** Something that could not be read. Its error stands in a line of the report, so it has no address in it and nothing that Markdown understands. */
 function failed(error: unknown): { ok: false; error: string | null } {
-  return { ok: false, error: typeof error === "string" ? hidePlaces(error, () => "(adapter)").replace(/[\r\n|`<>]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 300) : null };
+  return { ok: false, error: typeof error === "string" ? hidePlaces(error, place => (place === "path" ? "(path)" : "(adapter)")).replace(/[\r\n|`<>]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 300) : null };
 }
 
 function section(report: Record<string, unknown>, name: string): { ok: true; data: Record<string, unknown> } | ReturnType<typeof failed> {
