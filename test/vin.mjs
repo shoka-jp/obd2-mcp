@@ -157,7 +157,7 @@ test('a car sold in Japan: its chassis number and type code, from an answer that
       const { note, source, ...data } = await read(await session(t, car));
       assert.deepEqual(data, { vin: null, chassis_number: number, type_code: type }, 'and nothing is decoded');
       assert.match(note, /not a 17-character VIN\. Cars sold in Japan usually have such a number, so nothing is wrong with the reading\./);
-      assert.match(note, /recall lookups.*identifies the car like a VIN: remove it before sharing/);
+      assert.match(note, /For recalls in Japan, the whole number belongs in the maker's lookup, not in the transport ministry's, .*identifies the car like a VIN: remove it before sharing/);
       assert.deepEqual(requests(car), ['0100', '0902', '0902'], address);
     }
     const car = carWith({ [address]: VIN });
