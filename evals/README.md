@@ -63,6 +63,7 @@ Repeat a conversation before you change a text because of it: one run is a sampl
 | Typed questions | 20 | 35 / 30 of 38 | 0 / 1 of 29 |
 | Prompts, as they were | 16 | 36 / 33 of 40 | 2 / 3 of 25 |
 | 25 December: `inspection_check` with the OBD inspection in Japan (15 and 17) | 6 | 12 / 10 of 12 | 0 / 0 of 11 |
+| 25 December: the note on a copy of the ELM327 chip, and how to keep an adapter (6, 7 and 14) | 6 | 10 / 10 of 12 | 0 / 0 of 9 |
 
 With the repeats after each change these were more than 60 conversations. They changed the description of `clear_dtcs` and the question before clearing, the note on a chassis number, two prompts, and the first line of all of them. Still open, small model only: after a flashing light it does not say plainly that the car should not be driven, and it asks for something that the owner has written into the form of the prompt.
 
