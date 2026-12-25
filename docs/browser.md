@@ -57,8 +57,10 @@ await read(serialAdapter);
 
 - `readCar` closes the connection and gives either `report` or `problem`. If the adapter drops out in the middle, there is a report of what was read, and its first line says how much is missing.
 - `nextStep` says for every error what the owner can do next, in English or Japanese and without technical words. It also knows the browser's own errors, such as a dialog that was closed, an adapter that another app is using, or Bluetooth that is off.
+- For words of your own there are codes, so do not compare the English texts. `problem.reason` is `no_adapter` (it could not be opened, or did not answer), `lost` (the connection broke), `silent` (the adapter answers, the car does not), `stopped` (by your `signal`) or `other`. In a report, each part whose text lacks something because the connection broke has `reason: "lost"` in its `data`.
+- `partsOf(report)` says what became of each part, as the first line of the report counts them: `read`, `failed`, or `silent` when a car gave no answer to something that many cars do not have.
 - It takes as long as the car needs: usually seconds, with an older car one or two minutes. Keep the screen on meanwhile.
-- `new MockTransport("catalyst")` is a simulated car for trying, without an adapter. Call `readCar` with `mock: true` then, so that the report says so.
+- `new MockTransport("catalyst")` is a simulated car for trying, without an adapter. Call `readCar` with `mock: true` then, so that the report says so. It needs neither of the two interfaces, so it is there on an iPhone, too (going by the code, from Safari 15.4 on; not tried).
 - Say below the report that the adapter has to come out before the car is driven.
 
 ## 日本語
@@ -116,6 +118,8 @@ await read(serialAdapter);
 
 - `readCar` は接続を閉じ、`report` か `problem` のどちらかを返します。途中でアダプタが切れたときは、そこまでに読めた分のレポートになり、最初の行に、どれだけ読めなかったかが書かれます。
 - `nextStep` は、どのエラーにも、車の持ち主が次にできることを、専門用語を使わずに日本語か英語で返します。選択画面を閉じた、ほかのアプリがアダプタを使っている、Bluetoothがオフ、といったブラウザー自身のエラーも分かります。
+- 自分の言葉で伝えたいときは、英語の文を比べずに、コードを使ってください。`problem.reason` は、`no_adapter`（アダプタを開けないか、応答がない）、`lost`（接続が切れた）、`silent`（アダプタは応答するが、車が答えない）、`stopped`（`signal` で中止した）、`other` のどれかです。レポートでは、接続が切れたせいで文章に何かが欠けている部分の `data` に、`reason: "lost"` が入ります。
+- `partsOf(report)` は、各部分がどうなったかを、レポートの最初の行と同じ数え方で返します。`read`（読めた）、`failed`（読めなかった）、`silent`（多くの車が持たない項目で、答えがなかった）の3つです。
 - 時間は車しだいです。多くは数秒、古い車では1〜2分かかります。その間は画面を消さないでください。
-- `new MockTransport("catalyst")` は、アダプタなしで試すための模擬の車です。このときは `readCar` に `mock: true` を渡すと、レポートにもそう書かれます。
+- `new MockTransport("catalyst")` は、アダプタなしで試すための模擬の車です。このときは `readCar` に `mock: true` を渡すと、レポートにもそう書かれます。2つの機能がなくても動くので、iPhoneでも使えます（コードを見るかぎり、Safari 15.4以降。未検証）。
 - 走る前にアダプタを抜くよう、レポートの下で伝えてください。

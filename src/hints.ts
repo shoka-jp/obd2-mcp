@@ -26,6 +26,9 @@ const RECONNECT: Record<Lang, (chat: boolean) => string> = {
 };
 
 const STOPPED_ANSWERING = /Timeout waiting for adapter response|Adapter connection is unusable|adapter connection closed|ECONNRESET|ECONNABORTED|EPIPE|Bluetooth LE adapter (?:is not connected|did not accept)|device has been lost/i;
+/** Whether a text, or a result as JSON, says that the connection broke. A page gets this as a code: see Reason in read-car.ts. */
+export const connectionBroke = (text: string): boolean => STOPPED_ANSWERING.test(text);
+
 const BLE_STOPPED: Step = {
   when: STOPPED_ANSWERING,
   en: chat => `The Bluetooth LE adapter stopped answering. Check that the ignition is on, that the adapter is close to the computer, and that no phone app is connected to it. Do not pair it in the Bluetooth settings. ${RECONNECT.en(chat)}`,

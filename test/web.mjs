@@ -76,6 +76,33 @@ test('a first command that is lost, and an adapter that is unplugged in the midd
   }
 });
 
+test('why nothing could be read stands beside the error as a code, so that a page need not know our sentences', async () => {
+  const fake = (answers, more) => new WebSerialTransport(new FakeSerialPort({ answer: command => answers(command) ?? simulated('catalyst')(command), ...more }));
+  const car = text => fake(command => (command.startsWith('AT') ? undefined : text));
+  const timeout = { describe: () => 'serial:browser@38400', open: async () => {}, close: async () => {}, sendRaw: async command => { throw new Error(`Timeout waiting for adapter response to "${command}" (12000 ms)`); } };
+  const stopped = new AbortController();
+  stopped.abort();
+  for (const [why, reason, transport, options] of [
+    ['another page has the port', 'no_adapter', fake(() => undefined, { busy: true })],
+    ['headphones', 'no_adapter', new WebBluetoothTransport(new FakeBluetoothDevice({ answer: simulated('healthy'), layout: null }))],
+    ['nothing answers at all', 'no_adapter', timeout],
+    ['a router', 'no_adapter', fake(command => (command === 'ATE0' ? 'login:' : undefined))],
+    ['an adapter that lacks a command', 'other', fake(command => (command === 'ATSP0' ? '?' : undefined))],
+    ['unplugged while it is being started', 'lost', fake(() => undefined, { loseAfter: 3 })],
+    ['unplugged at the first question to the car', 'lost', fake(() => undefined, { loseAfter: 8 })],
+    ['Bluetooth LE out of reach at the first question to the car', 'lost', new WebBluetoothTransport(new FakeBluetoothDevice({ answer: simulated('healthy'), loseAfter: 8 }))],
+    ['the ignition is off', 'silent', car('NO DATA')],
+    ['no car on any protocol', 'silent', car('UNABLE TO CONNECT')],
+    ['an older car that does not wake up', 'silent', car('BUS INIT: ...ERROR')],
+    ['noise instead of an answer', 'other', car('CAN ERROR')],
+    ['the user has stopped it', 'stopped', fake(() => undefined), { signal: stopped.signal }],
+  ]) {
+    const { report, problem } = await readCar(transport, options);
+    assert.deepEqual([report, problem.reason], [undefined, reason], `${why}: ${problem.error}`);
+    assert.ok(problem.error.length > 10, 'the text is there as before');
+  }
+});
+
 test('a link that breaks while an answer is awaited is noticed at once, and a long command goes out in pieces', async () => {
   for (const [adapter, Transport, lose] of [[FakeSerialPort, WebSerialTransport, port => port.lose()], [FakeBluetoothDevice, WebBluetoothTransport, device => device.drop()]]) {
     const device = new adapter({ answer: command => (command === '0101' ? null : 'OK') });

@@ -18,8 +18,8 @@ function folder(t) {
 }
 
 /** A server whose vehicle answers like the mock but counts as a real car (mock = false), so reports are saved. */
-async function session(t, { dir, simulated = false, scenario = 'catalyst' }) {
-  const server = buildServer(new Elm327(new MockTransport(scenario)), simulated, { reportDir: dir });
+async function session(t, { dir, simulated = false, scenario = 'catalyst', car = new MockTransport(scenario), ...deps }) {
+  const server = buildServer(new Elm327(car), simulated, { reportDir: dir, ...deps });
   const client = new Client({ name: 'history-test', version: '1' });
   const [a, b] = InMemoryTransport.createLinkedPair();
   await Promise.all([server.connect(b), client.connect(a)]);
@@ -93,6 +93,26 @@ test('simulated reports are not saved, and history is off without a folder', asy
   assert.deepEqual(readdirSync(dir), []);
   const off = await session(t, { dir: null });
   assert.equal((await off.call('read_diagnostic_report', { pids: ['rpm'] })).saved_as, undefined);
+});
+
+test('the report of the simulated car does not get into the folder, at whatever moment the adapter is changed at its end', async t => {
+  const dir = folder(t);
+  /** The new adapter is ready so many turns after the last request of the report. */
+  const change = async (requests, turns) => {
+    const [mock, other] = [new MockTransport('catalyst'), new MockTransport('healthy')];
+    let sent = 0, end;
+    const over = new Promise(resolve => { end = resolve; });
+    const car = { describe: () => mock.describe(), open: () => mock.open(), close: () => mock.close(), sendRaw: command => { if (++sent === requests) end(); return mock.sendRaw(command); } };
+    const adapter = { describe: () => 'serial:COM5@38400', open: () => other.open(), close: () => other.close(), sendRaw: async command => { if (command === 'ATSP0') { await over; for (let i = 0; i < turns; i++) await undefined; } return other.sendRaw(command); } };
+    const { call } = await session(t, { dir, simulated: true, car, connect: () => ({ transport: adapter, mock: false }) });
+    const [report] = await Promise.all([call('read_diagnostic_report'), requests && call('use_adapter', { connection: 'serial:COM5' })]);
+    assert.deepEqual(readdirSync(dir), [], `${turns} turns after the last request`);
+    return { sent, dropped: 'error' in report };
+  };
+  const { sent } = await change();
+  const dropped = [];
+  for (let turns = 0; turns < 80; turns++) dropped.push((await change(sent, turns)).dropped);
+  assert.deepEqual([dropped[0], dropped.at(-1)], [true, false], 'from before the last look at the connection until after the end');
 });
 
 test('a folder that cannot be written does not stop the report', async t => {
