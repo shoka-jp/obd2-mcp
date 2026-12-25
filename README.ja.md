@@ -21,7 +21,7 @@ Claudeに「エンジン警告灯が点いたのはなぜ？」と聞くと、�
 ### 必要なもの
 
 - **車のそばに持って行けるパソコン。** [Claude Desktop](https://claude.ai/download)（Claudeのパソコン用アプリ）とClaudeのアカウントも必要です。obd2-mcpは無料ですが、Claudeの料金はプランによって異なります。スマートフォンだけでは使えません。Claudeはネットがないと動かないため、車のそばでは、スマートフォンのテザリングなどでパソコンをネットにつなぎます。車のそばでネットが使えないときは、[先に読んで、後で聞けます](./docs/adapters.md#車のそばでネットが使えないとき)。
-- **ELM327アダプタ。** USBかクラシックBluetoothのものを選びます。iPhone用のもの（Bluetooth LEのみの製品）は、Claude Desktopの拡張機能では使えません。
+- **ELM327アダプタ。** USBかクラシックBluetoothのものを選びます。iPhone用のもの（Bluetooth LEのみの製品）は、Claude Desktopの拡張機能でも、Claude Codeのプラグインでも使えません。
 - **応答する車。** 多くの電気自動車、一部の最新の車、一部の古い車は応答しません。読めるのはエンジンと排出ガスに関する標準のデータだけで、ABSやエアバッグの警告灯のコードは読めません。
 
 アダプタを買う前に、[使えるアダプタと車](./docs/adapters.md#日本語)を確認してください。
@@ -90,7 +90,7 @@ npm exec --yes --package=https://github.com/shoka-jp/obd2-mcp/releases/download/
 | USB / Bluetooth（シリアル） | `serial:COM3`（Windows）/ `serial:/dev/ttyUSB0`（Linux）/ `serial:/dev/tty.usbserial-XXXX`（macOS） |
 | LinuxでのBluetooth | `serial:/dev/rfcomm0`（アダプタをペアリングし、`rfcomm` で割り当てたあと。[手順](./docs/troubleshooting.md#bluetoothアダプタ)） |
 | WiFi | `tcp:192.168.0.10:35000`（IPv6アドレスは `tcp:[fe80::1]:35000` のように角括弧で囲みます） |
-| Bluetooth LE専用（実験的、v0.10.0以降、拡張機能では使えません） | `ble:<ID>`（追加パッケージが必要。[手順](./docs/adapters.md#bluetooth-le専用アダプタ実験的)） |
+| Bluetooth LE専用（実験的、v0.10.0以降、拡張機能とプラグインでは使えません） | `ble:<ID>`（追加パッケージが必要。[手順](./docs/adapters.md#bluetooth-le専用アダプタ実験的)） |
 | 模擬車両（既定） | `mock` |
 
 **ポート名：** Claudeに `list_serial_ports` を実行してもらうか、ターミナルで `obd2-mcp --list-ports` を実行します。どちらも、ポートを開かずに `serial:` の値を一覧で示します（[どれがアダプタか分からないとき](./docs/troubleshooting.md#正しい接続先を調べる)）。

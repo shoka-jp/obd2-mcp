@@ -11,7 +11,7 @@ This project has not yet verified a real vehicle or adapter combination. The ste
 ### First, at the car
 
 1. The **ignition is on** (the engine can stay off; with a start button, press it, without touching a pedal, until the warning lights come on), the adapter is pushed in fully, and its light, if it has one, is on.
-2. **Bluetooth:** the adapter is paired with this computer, and no phone app or other program is using it. An adapter with Bluetooth LE only, often sold for iPhone, [does not work with the Claude Desktop extension](./adapters.md#which-adapters-can-work).
+2. **Bluetooth:** the adapter is paired with this computer, and no phone app or other program is using it. An adapter with Bluetooth LE only, often sold for iPhone, [does not work with the Claude Desktop extension or the Claude Code plugin](./adapters.md#which-adapters-can-work).
 3. Ask Claude again: *"Connect to my car's adapter."* If it finds none, go on with [Bluetooth](#bluetooth-adapters), [USB](#usb-adapters) or [WiFi](#wifi-adapters). If [the adapter answers, but the car does not](#the-adapter-answers-but-the-vehicle-does-not), go on there.
 
 Commands on this page, such as `obd2-mcp --list-ports`, need Node.js and a terminal: take the [demo command](../README.md#or-try-it-in-a-terminal-without-claude) of the README and put their option in place of `--demo --summary`. With the Claude Desktop extension, ask Claude instead.
@@ -53,7 +53,7 @@ On Linux systems without `udevadm` (some containers, minimal installs and WSL se
 
 ### Bluetooth LE adapters (experimental)
 
-Available since v0.10.0, but not in the Claude Desktop extension, and not tested with a real adapter yet. [How to set it up](./adapters.md#bluetooth-le-only-adapters-experimental).
+Available since v0.10.0, but not in the Claude Desktop extension or the Claude Code plugin, and not tested with a real adapter yet. [How to set it up](./adapters.md#bluetooth-le-only-adapters-experimental).
 
 - **The package is missing:** install it as described there, again after every `npm install` or `npm ci` in your clone.
 - **Bluetooth is off or not allowed:** turn Bluetooth on. On **macOS**, the app that starts obd2-mcp (for example Terminal) needs permission under System Settings → Privacy & Security → Bluetooth; if the server stops as soon as Bluetooth LE is used, a missing permission is a likely cause. On **Linux**, set `NOBLE_BINDINGS=dbus` and install both packages as described there; without it, the library needs extra rights ([its README](https://github.com/stoprocent/noble#readme)). If you switch Bluetooth off on Linux while data is being read, the server can stop; start it again.
@@ -118,7 +118,7 @@ Open a [real setup report](https://github.com/shoka-jp/obd2-mcp/issues/new?templ
 ### まず、車のそばで確かめること
 
 1. **イグニッションがON**（エンジンは止めたままで大丈夫です。スタートボタンの車では、ペダルを踏まずに、警告灯が点くまでボタンを押します）で、アダプタが奥まで挿さり、ランプがあれば点いている。
-2. **Bluetooth：** アダプタがこのパソコンとペアリング済みで、スマートフォンのアプリやほかのソフトが使っていない。Bluetooth LEのみのアダプタ（iPhone用として売られていることが多い）は、[Claude Desktopの拡張機能では使えません](./adapters.md#使えるアダプタ)。
+2. **Bluetooth：** アダプタがこのパソコンとペアリング済みで、スマートフォンのアプリやほかのソフトが使っていない。Bluetooth LEのみのアダプタ（iPhone用として売られていることが多い）は、[Claude Desktopの拡張機能とClaude Codeのプラグインでは使えません](./adapters.md#使えるアダプタ)。
 3. もう一度、Claudeに「車のアダプタにつないで」と頼みます。アダプタが見つからないときは、[Bluetooth](#bluetoothアダプタ)、[USB](#usbアダプタ)、[WiFi](#wifiアダプタ)の項目へ、[アダプタは応答するのに車が応答しないとき](#アダプタは応答するが車両が応答しない)は、その項目へ進んでください。
 
 このページにある `obd2-mcp --list-ports` などのコマンドには、Node.jsとターミナルが必要です。READMEの[デモコマンド](../README.ja.md#claudeを使わずにターミナルで試す)の `--demo --summary --lang ja` を、そのオプションに置き換えて実行します。Claude Desktopの拡張機能を使っている場合は、代わりにClaudeに頼んでください。
@@ -160,7 +160,7 @@ Open a [real setup report](https://github.com/shoka-jp/obd2-mcp/issues/new?templ
 
 ### Bluetooth LEアダプタ（実験的）
 
-v0.10.0からの機能ですが、Claude Desktopの拡張機能では使えず、実際のアダプタでは未検証です。[準備の手順](./adapters.md#bluetooth-le専用アダプタ実験的)
+v0.10.0からの機能ですが、Claude Desktopの拡張機能とClaude Codeのプラグインでは使えず、実際のアダプタでは未検証です。[準備の手順](./adapters.md#bluetooth-le専用アダプタ実験的)
 
 - **パッケージがないと表示される:** 上の手順で入れます。クローン内で `npm install` や `npm ci` を実行したあとは、もう一度入れてください。
 - **Bluetoothがオフ、または許可されていない:** Bluetoothをオンにします。**macOS** では、obd2-mcpを起動するアプリ（ターミナルなど）に「システム設定 → プライバシーとセキュリティ → Bluetooth」の許可が必要です。Bluetooth LEを使った直後にサーバーが止まる場合は、許可がないことが原因と考えられます。**Linux** では、上の手順のとおり `NOBLE_BINDINGS=dbus` を設定し、2つのパッケージを入れます。設定しない場合、ライブラリに追加の権限が必要です（[ライブラリのREADME](https://github.com/stoprocent/noble#readme)）。Linuxでデータの読み取り中にBluetoothをオフにすると、サーバーが止まることがあります。その場合は起動し直してください。
