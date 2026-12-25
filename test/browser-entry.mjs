@@ -25,8 +25,8 @@ test('every file that it imports is one of this program, with no import from Nod
   }
   // Safari before 16.4 cannot read a lookbehind or a static block. It then loads nothing at all, not even the simulated cars.
   for (const name of found) assert.doesNotMatch(read(`dist/${name}`), /\(\?<[=!]|\bstatic\s*\{/, name);
-  for (const needed of ['readings.js', 'report-text.js', 'web.js', 'vin.js']) assert.ok(found.has(needed), needed);
-  for (const other of ['server.js', 'transport.js', 'ble.js', 'history.js']) assert.ok(!found.has(other), other);
+  for (const needed of ['readings.js', 'report-text.js', 'web.js', 'vin.js', 'check-car.js', 'recording.js']) assert.ok(found.has(needed), needed);
+  for (const other of ['server.js', 'transport.js', 'ble.js', 'history.js', 'check.js', 'record.js']) assert.ok(!found.has(other), other);
   // The test itself sees the others.
   assert.deepEqual(imports('import net from "node:net";\nimport {\n  a,\n} from "zod";\nexport * from "./x.js";\nconst { S } = await import("serialport");'), ['node:net', 'zod', './x.js', 'import("serialport")']);
 });
@@ -35,7 +35,7 @@ test('it reads every simulated car, and adapters on both interfaces, where the n
   const { stdout, stderr } = run(`
     const print = console.log;
     for (const name of ['process', 'Buffer', 'setImmediate', 'clearImmediate', 'global']) delete globalThis[name];
-    const [{ readCar, renderReport, MockTransport, MOCK_SCENARIOS, WebSerialTransport, WebBluetoothTransport }, { FakeSerialPort, FakeBluetoothDevice }] = await Promise.all([import('./dist/browser.js'), import('./test/web-fakes.mjs')]);
+    const [{ checkCar, readCar, Recording, renderReport, MockTransport, MOCK_SCENARIOS, verdict, WebSerialTransport, WebBluetoothTransport }, { FakeSerialPort, FakeBluetoothDevice }] = await Promise.all([import('./dist/browser.js'), import('./test/web-fakes.mjs')]);
     const codes = ({ report }) => renderReport(report, 'ja').split('\\n').filter(line => /^- 記録されたコード/.test(line)).join();
     for (const scenario of MOCK_SCENARIOS) {
       for (const command of ['0902', '0904', '090A']) await new MockTransport(scenario).sendRaw(command); // not in a report
@@ -43,14 +43,19 @@ test('it reads every simulated car, and adapters on both interfaces, where the n
     }
     const car = new MockTransport('catalyst'), answer = command => car.sendRaw(command);
     print('serial', codes(await readCar(new WebSerialTransport(new FakeSerialPort({ answer })))));
-    print('ble', codes(await readCar(new WebBluetoothTransport(new FakeBluetoothDevice({ answer })))));`);
+    print('ble', codes(await readCar(new WebBluetoothTransport(new FakeBluetoothDevice({ answer })))));
+    for (const transport of [new WebSerialTransport(new FakeSerialPort({ answer })), new WebBluetoothTransport(new FakeBluetoothDevice({ answer }))]) {
+      const recording = new Recording({ transport });
+      print('check', verdict(await checkCar({ transport: recording })), recording.lines[0]);
+    }`);
   assert.equal(stderr, '');
-  assert.deepEqual(stdout.trim().split('\n').map(line => line.split(' ')[0]), [...entry.MOCK_SCENARIOS, 'serial', 'ble']);
+  assert.deepEqual(stdout.trim().split('\n').map(line => line.split(' ')[0]), [...entry.MOCK_SCENARIOS, 'serial', 'ble', 'check', 'check']);
   for (const name of ['catalyst', 'serial', 'ble']) assert.match(stdout, new RegExp(`^${name} - 記録されたコード：P0420`, 'm'));
+  assert.match(stdout, /\ncheck works # .* · serial \(chosen in the browser\)\ncheck works # .* · ble \(chosen in the browser\)\n$/);
 });
 
 test('it asks the adapter and the car only: no clearing, no number of the car', async () => {
-  const { MOCK_SCENARIOS, MockTransport, readCar } = entry;
+  const { checkCar, MOCK_SCENARIOS, MockTransport, readCar, verdict } = entry;
   for (const scenario of MOCK_SCENARIOS) {
     const mock = new MockTransport(scenario);
     const sent = [];
@@ -58,15 +63,20 @@ test('it asks the adapter and the car only: no clearing, no number of the car', 
     const { report } = await readCar(adapter);
     assert.equal(Object.values(report.sections).filter(section => !section.is_error).length, 5, scenario);
     assert.deepEqual(sent.filter(command => !/^(?:AT\w+|01[\dA-F]{2}|02[\dA-F]{2}00|03|07|0A)$/.test(command)), [], scenario);
+    // The check asks for the names of the control modules and for the self-tests, too, but not for 0902.
+    sent.length = 0;
+    assert.equal(verdict(await checkCar({ transport: adapter })), 'works', scenario);
+    assert.deepEqual(sent.filter(command => !/^(?:AT\w+|01[\dA-F]{2}|02[\dA-F]{2}00|03|07|0A|06[\dA-F]{2}|09(?:00|04|06|0A))$/.test(command)), [], scenario);
+    assert.ok(sent.includes('090A') && sent.includes('0600'));
   }
   // A page gets no way to send a command of its own through what reads the car.
-  assert.deepEqual(Object.keys(entry).sort(), ['MOCK_SCENARIOS', 'MockTransport', 'StreamTransport', 'VERSION', 'WebBluetoothTransport', 'WebSerialTransport', 'bleRequest', 'nextStep', 'partsOf', 'probeSerial', 'readCar', 'renderReport']);
+  assert.deepEqual(Object.keys(entry).sort(), ['MOCK_SCENARIOS', 'MockTransport', 'Recording', 'StreamTransport', 'VERSION', 'WebBluetoothTransport', 'WebSerialTransport', 'bleRequest', 'checkCar', 'nextStep', 'partsOf', 'probeSerial', 'readCar', 'renderCheck', 'renderReport', 'verdict', 'verdictText']);
 });
 
-test('the example in docs/browser.md works, in both languages', () => {
-  const examples = [...read('docs/browser.md').replaceAll('\r\n', '\n').matchAll(/^```js\n([^]*?)^```$/gm)].map(([, code]) => code);
-  assert.equal(examples.length, 2);
-  for (const example of examples) {
+test('the examples in docs/browser.md work, in both languages', () => {
+  const codes = [...read('docs/browser.md').replaceAll('\r\n', '\n').matchAll(/^```js\n([^]*?)^```$/gm)].map(([, code]) => code);
+  assert.equal(codes.length, 4);
+  for (const [example, check] of [codes.slice(0, 2), codes.slice(2)]) {
     const { stdout, stderr } = run(`
       import { MockTransport as Car } from './dist/mock.js';
       import { FakeBluetoothDevice, FakeSerialPort } from './test/web-fakes.mjs';
@@ -75,10 +85,17 @@ test('the example in docs/browser.md works, in both languages', () => {
       const show = text => console.log(text);
       ${example}
       await read(bluetoothLeAdapter);
-      await read(async () => { throw new DOMException("Failed to execute 'requestPort' on 'Serial': No port selected by the user.", 'NotFoundError'); });`);
+      await read(async () => { throw new DOMException("Failed to execute 'requestPort' on 'Serial': No port selected by the user.", 'NotFoundError'); });
+      ${check}
+      // The page says something also when the check cannot begin, and when it is stopped.
+      for (const fake of [{ answer: () => null }, { answer, busy: true }]) await check(async () => { const port = new FakeSerialPort(fake), found = await probeSerial(port, { timeoutMs: 50 }); throw new Error(found.detail); });
+      stop.abort();
+      await check(serialAdapter);`);
     assert.equal(stderr, '');
     const once = 'Part 1 of 5\\n[^]*?Part 5 of 5\\n# Vehicle diagnostic report\\n[^]*?Stored codes: P0420[^]*?as normal\\.\\n+';
-    assert.match(stdout, new RegExp(`^${once}${once}No adapter was chosen\\. Connect again .*\\n$`));
+    const checked = 'Step 1 of 9\\n[^]*?Step 9 of 9\\nIt works: .*\\n### obd2-mcp check\\n[^]*?hardware-report\\.yml\\n# obd2-mcp .* recording of --check · serial [^]*?\\n# end\\n';
+    const not = 'The adapter does not answer\\. .*\\nCould not connect to the adapter\\. .*\\nYou stopped the reading, .*\\n';
+    assert.match(stdout, new RegExp(`^${once}${once}No adapter was chosen\\. Connect again .*\\n${checked}${not}$`));
   }
 });
 

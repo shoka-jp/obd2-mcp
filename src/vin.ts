@@ -254,7 +254,10 @@ export const withoutNumber = (error: string) =>
  * can quote the answer to 0902, also in a report that is meant to be shared. It begins with 4902 and the number of a line.
  * If that beginning is damaged, the lines behind it on CAN still show it: seven letters, digits or hyphens in a row. The names
  * and software numbers of control modules have such lines, too: `names` says that the text can hold them.
+ *
+ * Another program can also have asked a module itself for the number (22 F1 90, 1A 90). On the older protocols, such an answer stands
+ * in one line: no other has ten letters, digits or hyphens in a row.
  */
 export const withoutLateNumber = (text: string, names = false) =>
-  (names ? text : text.replace(/(?:[12]:|2[12]) ?(?:(?:2D|3\d|4[1-9A-F]|5[\dA]) ?){7}.*$/s, NOT_SHOWN))
-    .replace(/49 ?02 ?0[1-5](?: ?[\dA-F]{2}){3}.*$/s, NOT_SHOWN);
+  (names ? text : text.replace(/(?:[12]:|2[12]) ?(?:(?:2D|3\d|4[1-9A-F]|5[\dA]) ?){7}.*$/is, NOT_SHOWN))
+    .replace(/(?:(?:49 ?02 ?0[1-5]|62 ?F1 ?90)(?: ?[\dA-F]{2}){3}|5A ?90(?: ?(?:2D|3\d|4[1-9A-F]|5[\dA])){3}|(?:(?:2D|3\d|4[1-9A-F]|5[\dA]) ?){10}).*$/is, NOT_SHOWN);

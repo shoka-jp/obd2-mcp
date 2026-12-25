@@ -281,7 +281,7 @@ export const WITH_ADVICE: Step[] = [
 /** What only a page meets: the words of the browser (Chromium 159), and those of web.ts and read-car.ts. */
 export const ON_A_PAGE: Array<Pick<Step, "when" | "page">> = [
   {
-    when: /^The report was stopped/,
+    when: /^The (?:report|check) was stopped/,
     page: { en: "You stopped the reading, so there is no result. You can start again at any time.", ja: "読み取りを中止したため、結果はありません。いつでもやり直せます。" },
   },
   {
@@ -352,3 +352,40 @@ export function clearingHint(message: string): string | undefined {
   if (/UNABLE TO CONNECT|BUS INIT|not sent|unusable/i.test(message)) return undefined;
   return "It is not certain whether the codes were cleared. Read the codes again before you do anything else.";
 }
+
+/** What the check (check-car.ts) finds: is it the adapter or the car? */
+export type Verdict = "no_adapter" | "adapter_lacks_commands" | "car_silent" | "partly" | "works";
+
+/**
+ * The same for the owner, on a page: what it is, then what to do next. A good adapter should not be sent back because of it, and nobody
+ * should pay for something new. So none of these texts says "broken" or "buy", and a silent car means the ignition first.
+ */
+export const VERDICTS: Record<Verdict, Step["page"]> = {
+  no_adapter: {
+    en: "The adapter does not answer, so nothing can be said about the car yet. Check that the adapter is pushed in fully and its light is on, that the ignition is on, and that no other app is using it. Then connect again and stay close to it.",
+    ja: "アダプタが応答しないため、車のことはまだ分かりません。アダプタが奥まで挿さっていてランプがついているか、イグニッションがONか、ほかのアプリが使っていないかを確かめて、近くでもう一度つないでください。",
+  },
+  adapter_lacks_commands: {
+    en: "The reason seems to be the adapter, not the car: it lacks something that is needed here, like some low-cost copies. Check once more. If the result is the same, what is missing can only be read with another adapter, for example a borrowed one.",
+    ja: "原因は車ではなく、アダプタのようです。安い互換品の一部のように、ここで必要な機能が足りません。もう一度確かめてください。また同じなら、読めなかったものは、別のアダプタでないと読めません。借りたものでもかまいません。",
+  },
+  car_silent: {
+    en: "The adapter answers, but the car does not. First switch the ignition on (start button: press it, foot off the brake, until warning lights come on), push the adapter in fully and check again. Still silent? Try this adapter on another car, or a borrowed one on this car. Some cars never answer, such as many electric and old ones.",
+    ja: "アダプタは応答しますが、車が答えません。まずイグニッションをONにし（スタートボタンの車は、ブレーキを踏まずに、警告灯がつくまで1〜2回押します）、アダプタを奥まで挿して、もう一度確かめてください。それでも答えなければ、このアダプタを別の車で試すか、借りたアダプタをこの車で試してください。多くの電気自動車や古い車のように、もともと答えない車もあります。",
+  },
+  partly: {
+    en: "The adapter and the car understand each other, but not everything could be read. What was read can be used. Leave the ignition on, stay close to the adapter and check again. If the same part is missing again, another car or a borrowed adapter shows which of the two it is.",
+    ja: "アダプタと車のやり取りはできていますが、読めなかったものがあります。読めた分は使えます。イグニッションをONにしたまま、アダプタの近くでもう一度確かめてください。また同じ所が読めなければ、このアダプタを別の車で試すか、借りたアダプタをこの車で試すと、どちらが原因か分かります。",
+  },
+  works: {
+    en: "It works: this adapter and this car understand each other. That says nothing about the state of the car. For that, read its report.",
+    ja: "このアダプタは、この車で使えます。車の状態は、この結果からは分かりません。レポートを読んで確かめてください。",
+  },
+};
+/** Behind "it works", when the name of the adapter points to one. */
+export const COPY_OF_THE_CHIP: Step["page"] = {
+  en: " Going by its name, the adapter probably holds a copy of the chip; that alone is no fault.",
+  ja: "名前から見ると、アダプタの中のチップはおそらく互換品ですが、それだけなら問題ありません。",
+};
+/** Behind "it lacks something", when the car was read all the same: for its report, that can be enough. */
+export const WHAT_WAS_READ: Step["page"] = { en: " What was read can be used.", ja: "読めた分は使えます。" };

@@ -1,7 +1,7 @@
 // The next steps for people: in English and Japanese, for a chat, a terminal and a page in a browser.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { atTerminal, errorHint, nextStep, ON_A_PAGE, STEPS, WITH_ADVICE } from '../dist/hints.js';
+import { atTerminal, COPY_OF_THE_CHIP, errorHint, nextStep, ON_A_PAGE, STEPS, VERDICTS, WITH_ADVICE } from '../dist/hints.js';
 
 const LANGUAGES = ['en', 'ja'], PLACES = ['chat', 'terminal', 'page'];
 const TIMEOUT = 'Timeout waiting for adapter response to "0101" (8000 ms)';
@@ -69,8 +69,9 @@ test('the words of the browser have a next step, too, and on a page there is alw
 });
 
 test('on a page no next step speaks of what only we know, and each is short', () => {
-  for (const message of [...ERRORS, ...OF_THE_BROWSER.map(([error]) => error)]) for (const connection of ['serial:browser@38400', 'ble:browser']) {
-    const [en, ja] = LANGUAGES.map(lang => nextStep(message, connection, { lang, where: 'page' }));
+  const steps = [...ERRORS, ...OF_THE_BROWSER.map(([error]) => error)].flatMap(message => ['serial:browser@38400', 'ble:browser'].map(connection => [message, ...LANGUAGES.map(lang => nextStep(message, connection, { lang, where: 'page' }))]));
+  // Those of the check, too: is it the adapter or the car?
+  for (const [message, en, ja] of [...steps, ...Object.entries({ ...VERDICTS, COPY_OF_THE_CHIP }).map(([name, text]) => [name, text.en, text.ja])]) {
     assert.doesNotMatch(en, /\b(?:Claude|AI|MCP|obd2-mcp|tools?|servers?|terminals?|ports?|commands?|ELM327|modules?|docs)\b/i, message);
     assert.doesNotMatch(ja, /Claude|AI|MCP|obd2-mcp|ツール|サーバー|ターミナル|(?<![レサ])ポート|コマンド|ELM327|docs/, message);
     assert.ok(en.length <= 330 && ja.length <= 190, `${en.length}, ${ja.length}: ${message}`);
