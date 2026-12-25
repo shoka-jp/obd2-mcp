@@ -1,13 +1,9 @@
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
-import { PATIENCE, type CheckTarget } from "./check.js";
-import { Elm327 } from "./elm327.js";
+import type { CheckTarget } from "./check.js";
 import { atTerminal } from "./hints.js";
 import { saveReport } from "./history.js";
-import { partsOf, renderReport, type ReportLanguage } from "./report-text.js";
-import { buildServer } from "./server.js";
+import { readCar } from "./read-car.js";
+import { renderReport, type ReportLanguage } from "./report-text.js";
 import { unitSystem } from "./units.js";
-import { VERSION } from "./version.js";
 
 /**
  * `obd2-mcp --report`: read the car without an AI app, for example where there is no internet, and ask about it later. It takes
@@ -51,28 +47,10 @@ export const BELOW: Record<ReportLanguage, { nothing: string; check: string; kep
   },
 };
 
-type Data = Record<string, unknown> & { error?: string; hint?: string };
-type Section = { is_error?: boolean; data?: Data };
-
 export async function readReport(target: CheckTarget, language: ReportLanguage, folder: string | undefined, tell: (step: string) => void = () => {}): Promise<ReadReport> {
-  // The folder is not for the server: it would also keep a report in which nothing could be read.
-  const server = buildServer(new Elm327(target.transport), target.mock, { reportDir: null, reportSeconds: Infinity });
-  const client = new Client({ name: "obd2-mcp-report", version: VERSION });
-  const [a, b] = InMemoryTransport.createLinkedPair();
-  await Promise.all([server.connect(b), client.connect(a)]);
-  let report: Record<string, unknown>;
-  try {
-    const result = await client.callTool({ name: "read_diagnostic_report", arguments: {} }, undefined, { ...PATIENCE, onprogress: ({ message }) => message && tell(message) });
-    report = JSON.parse((result.content as Array<{ text: string }>)[0].text);
-  } finally {
-    await client.close();
-    await server.close();
-  }
-  if (!partsOf(report).includes("read")) {
-    const { error, hint } = Object.values((report.sections ?? {}) as Record<string, Section>).find(({ is_error }) => is_error)?.data ?? (report as Data);
-    return { saved: [], problem: [error ?? "The car did not answer.", ...(hint ? [atTerminal(hint)] : [])].join("\n") };
-  }
-  delete report.session_report_number; // it is the only one
+  const read = await readCar(target.transport, { mock: target.mock, progress: (_, __, ___, message) => tell(message) });
+  if ("problem" in read) return { saved: [], problem: [read.problem.error, ...(read.problem.hint ? [atTerminal(read.problem.hint)] : [])].join("\n") };
+  const { report } = read;
   const text = renderReport(report, language, unitSystem(process.env));
   if (!folder || target.mock) return { text, saved: [] };
   const kept = saveReport(folder, report, text);

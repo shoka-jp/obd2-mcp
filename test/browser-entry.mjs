@@ -1,58 +1,81 @@
-// What a page in a browser needs, too: the readings, the text of the report and the simulated cars work without Node.js and without
-// a package, and send nothing but questions to the car.
+// The entry for a page in a browser: it works without Node.js and without a package, and sends nothing but questions to the car.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { Elm327 } from '../dist/elm327.js';
-import { MOCK_SCENARIOS, MockTransport } from '../dist/mock.js';
-import { carReader } from '../dist/readings.js';
-import { VERSION } from '../dist/version.js';
+import { fileURLToPath } from 'node:url';
+import * as entry from '../dist/browser.js';
 
-const FILES = ['readings.js', 'elm327.js', 'mock.js', 'report-text.js'];
-const dist = name => new URL(`../dist/${name}`, import.meta.url);
+const ENTRY = 'browser.js';
+const root = new URL('../', import.meta.url);
+const read = file => readFileSync(new URL(file, root), 'utf8');
+/** Runs a module in the folder of the repository, as a page would load it. */
+const run = script => spawnSync(process.execPath, ['--input-type=module', '--eval', script], { cwd: fileURLToPath(root), encoding: 'utf8', timeout: 60000 });
 
 /** The names behind import and export in a compiled file, also behind import(). */
 const imports = source => [...source.matchAll(/^\s*(?:import|export)\s(?:[^"';]*?\sfrom\s+)?["']([^"']+)["']|\bimport\s*\(([^)]*)\)/gm)].map(([, name, called]) => name ?? `import(${called})`);
 
-test('every file that they import is one of this program, with no import from Node.js or a package', () => {
-  const found = new Set(FILES);
+test('every file that it imports is one of this program, with no import from Node.js or a package', () => {
+  const found = new Set([ENTRY]);
   for (const name of found) {
-    for (const other of imports(readFileSync(dist(name), 'utf8'))) {
+    for (const other of imports(read(`dist/${name}`))) {
       assert.match(other, /^\.\/[\w-]+\.js$/, `${name} imports ${other}`);
       found.add(other.slice(2));
     }
   }
-  assert.ok(found.has('vin.js') && found.size > 15, [...found].join());
+  for (const needed of ['readings.js', 'report-text.js', 'web.js', 'vin.js']) assert.ok(found.has(needed), needed);
+  for (const other of ['server.js', 'transport.js', 'ble.js', 'history.js']) assert.ok(!found.has(other), other);
   // The test itself sees the others.
   assert.deepEqual(imports('import net from "node:net";\nimport {\n  a,\n} from "zod";\nexport * from "./x.js";\nconst { S } = await import("serialport");'), ['node:net', 'zod', './x.js', 'import("serialport")']);
 });
 
-test('they read every simulated car where the names of Node.js do not exist', () => {
-  const script = `
+test('it reads every simulated car, and adapters on both interfaces, where the names of Node.js do not exist', () => {
+  const { stdout, stderr } = run(`
+    const print = console.log;
     for (const name of ['process', 'Buffer', 'setImmediate', 'clearImmediate', 'global']) delete globalThis[name];
-    const [{ carReader }, { Elm327 }, { MockTransport, MOCK_SCENARIOS }, { renderReport }] = await Promise.all(${JSON.stringify(FILES.map(name => dist(name).href))}.map(file => import(file)));
-    for (const scenario of MOCK_SCENARIOS) {
-      const { report } = await carReader({ elm: new Elm327(new MockTransport(scenario)), mock: true }).collectReport();
-      console.log(scenario, renderReport(report, 'ja').split('\\n').filter(line => /^- 記録されたコード/.test(line)).join());
-    }`;
-  const { stdout, stderr } = spawnSync(process.execPath, ['--input-type=module', '--eval', script], { encoding: 'utf8', timeout: 60000 });
+    const [{ readCar, renderReport, MockTransport, MOCK_SCENARIOS, WebSerialTransport, WebBluetoothTransport }, { FakeSerialPort, FakeBluetoothDevice }] = await Promise.all([import('./dist/browser.js'), import('./test/web-fakes.mjs')]);
+    const codes = ({ report }) => renderReport(report, 'ja').split('\\n').filter(line => /^- 記録されたコード/.test(line)).join();
+    for (const scenario of MOCK_SCENARIOS) print(scenario, codes(await readCar(new MockTransport(scenario), { mock: true })));
+    const car = new MockTransport('catalyst'), answer = command => car.sendRaw(command);
+    print('serial', codes(await readCar(new WebSerialTransport(new FakeSerialPort({ answer })))));
+    print('ble', codes(await readCar(new WebBluetoothTransport(new FakeBluetoothDevice({ answer })))));`);
   assert.equal(stderr, '');
-  assert.deepEqual(stdout.trim().split('\n').map(line => line.split(' ')[0]), [...MOCK_SCENARIOS]);
-  assert.match(stdout, /^catalyst - 記録されたコード：P0420/m);
+  assert.deepEqual(stdout.trim().split('\n').map(line => line.split(' ')[0]), [...entry.MOCK_SCENARIOS, 'serial', 'ble']);
+  for (const name of ['catalyst', 'serial', 'ble']) assert.match(stdout, new RegExp(`^${name} - 記録されたコード：P0420`, 'm'));
 });
 
-test('a report asks the adapter and the car only: no clearing, no number of the car', async () => {
+test('it asks the adapter and the car only: no clearing, no number of the car', async () => {
+  const { MOCK_SCENARIOS, MockTransport, readCar } = entry;
   for (const scenario of MOCK_SCENARIOS) {
     const mock = new MockTransport(scenario);
     const sent = [];
     const adapter = { describe: () => 'test', open: () => mock.open(), close: () => mock.close(), sendRaw: command => { sent.push(command); return mock.sendRaw(command); } };
-    const { report } = await carReader({ elm: new Elm327(adapter), mock: false }).collectReport();
+    const { report } = await readCar(adapter);
     assert.equal(Object.values(report.sections).filter(section => !section.is_error).length, 5, scenario);
     assert.deepEqual(sent.filter(command => !/^(?:AT\w+|01[\dA-F]{2}|02[\dA-F]{2}00|03|07|0A)$/.test(command)), [], scenario);
+  }
+  // A page gets no way to send a command of its own through what reads the car.
+  assert.deepEqual(Object.keys(entry).sort(), ['MOCK_SCENARIOS', 'MockTransport', 'StreamTransport', 'VERSION', 'WebBluetoothTransport', 'WebSerialTransport', 'bleRequest', 'probeSerial', 'readCar', 'renderReport']);
+});
+
+test('the example in docs/browser.md works, in both languages', () => {
+  const examples = [...read('docs/browser.md').replaceAll('\r\n', '\n').matchAll(/^```js\n([^]*?)^```$/gm)].map(([, code]) => code);
+  assert.equal(examples.length, 2);
+  for (const example of examples) {
+    const { stdout, stderr } = run(`
+      import { MockTransport as Car } from './dist/mock.js';
+      import { FakeBluetoothDevice, FakeSerialPort } from './test/web-fakes.mjs';
+      const car = new Car('catalyst'), answer = command => car.sendRaw(command);
+      const navigator = { serial: { requestPort: async () => new FakeSerialPort({ answer }) }, bluetooth: { requestDevice: async ({ filters }) => filters.length && new FakeBluetoothDevice({ answer }) } };
+      const show = text => console.log(text);
+      ${example}
+      const second = await readCar(await bluetoothLeAdapter());
+      show('LE ' + second.report.sections.read_dtcs.data.stored_dtcs);`);
+    assert.equal(stderr, '');
+    assert.match(stdout, /^Part 1 of 5\n[^]*Part 5 of 5\n# Vehicle diagnostic report\n[^]*Stored codes: P0420[^]*\nLE P0420\n$/);
   }
 });
 
 test('the version that the program names is that of the package', () => {
-  assert.equal(VERSION, JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version);
+  assert.equal(entry.VERSION, JSON.parse(read('package.json')).version);
 });

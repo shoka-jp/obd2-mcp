@@ -11,13 +11,13 @@ const [ENGLISH, JAPANESE] = ['\n## English\n', '\n## 日本語\n'];
 const PAGES = [
   ['README.ja.md', read('README.md'), read('README.ja.md')],
   ['docs/roadmap.ja.md', read('docs/roadmap.md'), read('docs/roadmap.ja.md')],
-  ...['PRIVACY.md', 'plugin/README.md', ...['adapters', 'alternatives', 'compatibility', 'first-real-car', 'shaken-check', 'troubleshooting', 'used-car-check'].map(guide => `docs/${guide}.md`)].map(name => {
+  ...['PRIVACY.md', 'plugin/README.md', ...['adapters', 'alternatives', 'browser', 'compatibility', 'first-real-car', 'shaken-check', 'troubleshooting', 'used-car-check'].map(guide => `docs/${guide}.md`)].map(name => {
     const [english, japanese] = read(name).split(JAPANESE);
     return [name, english.split(ENGLISH)[1], japanese];
   }),
 ];
 /** A line of a code block counts as a name, too, without its comment. */
-const inline = text => text.replace(/^( *)```\w*\n([^]*?)\n\1```$/gm, (_, indent, code) => code.split('\n').map(line => `\`${line.split(' #')[0].trim()}\``).join('\n'));
+const inline = text => text.replace(/^( *)```\w*\n([^]*?)\n\1```$/gm, (_, indent, code) => code.split('\n').map(line => `\`${line.split(/ (?:#|\/\/)/)[0].trim()}\``).join('\n'));
 /** Each name once, without what differs by language: placeholders in <>, --lang ja, the heading of a link, the badges. */
 const names = text => [...new Set([...inline(text).matchAll(/`([^`\n]+)`|\]\(([^)\s#]+)/g)].map(([, code, link]) => (code ?? link)
   .replace(/<[^>]*>/g, '<>').replace(/ ?--lang ja/, '').replace('.ja.md', '.md').replace('-ja.svg', '-en.svg')))]

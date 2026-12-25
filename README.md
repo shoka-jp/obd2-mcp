@@ -330,6 +330,8 @@ node dist/index.js --help  # command-line options and environment variables
 
 The mock vehicle answers at the ELM327 protocol level, so tests exercise the full parsing stack (including multi-frame ISO-TP VIN responses).
 
+A page in a browser can read a car with the same code, without a server or Node.js ([how](./docs/browser.md); experimental).
+
 ## Roadmap
 
 See the [product roadmap](./docs/roadmap.md) for current release status, proposed improvements, and ways to help. Priorities are open to feedback and are not a release schedule.

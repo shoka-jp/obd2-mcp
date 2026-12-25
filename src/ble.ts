@@ -1,4 +1,8 @@
-import { StreamTransport } from "./transport.js";
+import { PROFILES, selectBleLink, shortUuid, type Link } from "./ble-layouts.js";
+import { StreamTransport } from "./stream.js";
+
+export { selectBleLink };
+type BleLink = Link<BleCharacteristic>;
 
 /**
  * Bluetooth LE transport for ELM327 adapters that never appear as a serial
@@ -99,45 +103,6 @@ export function parseBleId(text: string): string | undefined {
   if (/^[0-9a-f]{12}$|^[0-9a-f]{32}$/.test(value)) return value;
   if (/^[0-9a-f]{2}([:-])[0-9a-f]{2}(\1[0-9a-f]{2}){4}$/.test(value)) return value.replace(/[:-]/g, "");
   if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(value)) return value.replace(/-/g, "");
-  return undefined;
-}
-
-/**
- * Serial-over-BLE layouts used by common ELM327-compatible adapters. Only these
- * are written to; an unknown device is disconnected without sending anything.
- */
-const PROFILES = [
-  { service: "18f0", notify: "2af0", write: "2af1" }, // for example Vgate adapters named IOS-Vlink
-  { service: "fff0", notify: "fff1", write: "fff2" },
-  { service: "ffe0", notify: "ffe1", write: "ffe1" },
-  { service: "6e400001b5a3f393e0a9e50e24dcca9e", notify: "6e400003b5a3f393e0a9e50e24dcca9e", write: "6e400002b5a3f393e0a9e50e24dcca9e" }, // Nordic UART
-] as const;
-
-function shortUuid(uuid: string): string {
-  const value = uuid.toLowerCase().replace(/-/g, "");
-  return /^0000([0-9a-f]{4})00001000800000805f9b34fb$/.exec(value)?.[1] ?? value;
-}
-
-export interface BleLink {
-  notify: BleCharacteristic;
-  write: BleCharacteristic;
-  withoutResponse: boolean;
-}
-
-export function selectBleLink(services: BleService[]): BleLink | undefined {
-  for (const profile of PROFILES) {
-    for (const service of services) {
-      if (shortUuid(service.uuid) !== profile.service) continue;
-      const find = (uuid: string) => service.characteristics?.find(c => shortUuid(c.uuid) === uuid);
-      const notify = find(profile.notify);
-      const write = find(profile.write);
-      if (!notify || !write) continue;
-      if (!notify.properties.includes("notify") && !notify.properties.includes("indicate")) continue;
-      const withResponse = write.properties.includes("write");
-      if (!withResponse && !write.properties.includes("writeWithoutResponse")) continue;
-      return { notify, write, withoutResponse: !withResponse };
-    }
-  }
   return undefined;
 }
 

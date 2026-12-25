@@ -1,0 +1,97 @@
+# Reading a car from a page in a browser / ブラウザーのページから車を読む
+
+[English](#english) · [日本語](#日本語)
+
+## English
+
+**For developers.** The code that reads a car also runs in a page, without a server, Node.js or an AI. The adapter is reached with [Web Serial](https://developer.mozilla.org/docs/Web/API/Web_Serial_API) or [Web Bluetooth](https://developer.mozilla.org/docs/Web/API/Web_Bluetooth_API), and the report is the same as that of `format_diagnostic_report`. **Tried with simulated cars and made-up adapters only, not with a real one.**
+
+### What a page can do with it
+
+- **Only read.** `dist/browser.js` offers the diagnostic report and nothing else. It does not ask for the VIN or chassis number and does not clear codes. A test watches every request.
+- **Send nothing.** The code asks no server. What becomes of the report is up to your page, so tell its readers.
+- **Where:** in browsers with these interfaces, for example Chrome and Edge on a computer. Chrome on Android has Web Bluetooth, and since version 138 it reaches paired Bluetooth adapters with Web Serial, too. Safari and all browsers on an iPhone have neither. The pages linked above list the others. In your page, look for `navigator.serial` and `navigator.bluetooth`, not for the name of a browser. It needs `https:` or `localhost`.
+
+### Example
+
+The files in `dist` are plain modules without dependencies. Serve the folder, or bundle `dist/browser.js`. The browser opens its dialog only after a tap or click.
+
+```js
+import { bleRequest, probeSerial, readCar, renderReport, WebBluetoothTransport, WebSerialTransport } from "./dist/browser.js";
+
+const slow = () => show("Still connecting"); // after 5 seconds; it gives up after 20
+const stop = new AbortController(); // for a "Stop" button
+
+async function serialAdapter() { // USB, or classic Bluetooth after pairing
+  const port = await navigator.serial.requestPort();
+  const found = await probeSerial(port, { stillConnecting: slow, signal: stop.signal });
+  if ("problem" in found) throw new Error(found.detail);
+  return new WebSerialTransport(port, found.baudRate, slow);
+}
+
+async function bluetoothLeAdapter() { // do not pair it before
+  return new WebBluetoothTransport(await navigator.bluetooth.requestDevice(bleRequest()), slow);
+}
+
+const { report, problem } = await readCar(await serialAdapter(), {
+  progress: (number, of, name) => show(`Part ${number} of ${of}`),
+  signal: stop.signal,
+});
+show(report ? renderReport(report, "en") : problem.error); // "ja" for Japanese
+```
+
+`show` is your function. Put what it gets into the page as text, never as HTML: a part of it comes from the adapter.
+
+### Good to know
+
+- `readCar` closes the connection and gives either `report` or `problem`. If the adapter drops out in the middle, there is a report of what was read, and its first line says how much is missing.
+- It takes as long as the car needs: usually seconds, with an older car one or two minutes. Keep the screen on meanwhile.
+- `new MockTransport("catalyst")` is a simulated car for trying, without an adapter. Call `readCar` with `mock: true` then, so that the report says so.
+- Say below the report that the adapter has to come out before the car is driven.
+
+## 日本語
+
+**開発者向けです。** 車を読むコードは、サーバーもNode.jsもAIも使わずに、Webページの中でも動きます。アダプタとは[Web Serial](https://developer.mozilla.org/docs/Web/API/Web_Serial_API)か[Web Bluetooth](https://developer.mozilla.org/docs/Web/API/Web_Bluetooth_API)でつながり、レポートは `format_diagnostic_report` と同じものです。**確かめたのは模擬の車と模擬のアダプタだけで、実物のアダプタでは未検証です。**
+
+### ページでできること
+
+- **読むだけです。** `dist/browser.js` にあるのは診断レポートだけです。VINや車台番号は尋ねず、コードも消去しません。送るコマンドはすべてテストで確かめています。
+- **どこにも送りません。** このコードはサーバーと通信しません。レポートをどう扱うかはページしだいなので、使う人に伝えてください。
+- **使えるブラウザー：** この2つの機能があるブラウザーです。たとえばパソコンのChromeとEdgeです。AndroidのChromeはWeb Bluetoothが使え、バージョン138からは、ペアリング済みのBluetoothアダプタにもWeb Serialでつながります。Safariと、iPhoneのすべてのブラウザーには、どちらもありません。ほかのブラウザーは、上のリンク先の表で確認できます。ページの中では、ブラウザーの名前ではなく、`navigator.serial` と `navigator.bluetooth` があるかで判断してください。ページは `https:` か `localhost` で開く必要があります。
+
+### 例
+
+`dist` のファイルは、ほかに何も要らないモジュールです。フォルダごと配信するか、`dist/browser.js` をバンドルしてください。ブラウザーは、タップやクリックのあとでしか選択画面を開きません。
+
+```js
+import { bleRequest, probeSerial, readCar, renderReport, WebBluetoothTransport, WebSerialTransport } from "./dist/browser.js";
+
+const slow = () => show("Still connecting"); // 5秒たったとき。20秒であきらめる
+const stop = new AbortController(); // 「中止」ボタン用
+
+async function serialAdapter() { // USB、またはペアリング済みのBluetooth（クラシック）
+  const port = await navigator.serial.requestPort();
+  const found = await probeSerial(port, { stillConnecting: slow, signal: stop.signal });
+  if ("problem" in found) throw new Error(found.detail);
+  return new WebSerialTransport(port, found.baudRate, slow);
+}
+
+async function bluetoothLeAdapter() { // 事前にペアリングしない
+  return new WebBluetoothTransport(await navigator.bluetooth.requestDevice(bleRequest()), slow);
+}
+
+const { report, problem } = await readCar(await serialAdapter(), {
+  progress: (number, of, name) => show(`Part ${number} of ${of}`),
+  signal: stop.signal,
+});
+show(report ? renderReport(report, "en") : problem.error); // 日本語は "ja"
+```
+
+`show` は自分で用意する関数です。受け取った文は、HTMLではなく必ず文字として表示してください。一部はアダプタから来た文だからです。
+
+### 知っておくこと
+
+- `readCar` は接続を閉じ、`report` か `problem` のどちらかを返します。途中でアダプタが切れたときは、そこまでに読めた分のレポートになり、最初の行に、どれだけ読めなかったかが書かれます。
+- 時間は車しだいです。多くは数秒、古い車では1〜2分かかります。その間は画面を消さないでください。
+- `new MockTransport("catalyst")` は、アダプタなしで試すための模擬の車です。このときは `readCar` に `mock: true` を渡すと、レポートにもそう書かれます。
+- 走る前にアダプタを抜くよう、レポートの下で伝えてください。
