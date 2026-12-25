@@ -1,8 +1,10 @@
 // obd2-mcp --report: the report without an AI app.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
+import { once } from 'node:events';
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -18,7 +20,8 @@ const folder = t => {
   return path;
 };
 const real = transport => ({ transport, mock: false, kind: 'test', how: 'test' });
-const run = (...args) => spawnSync(process.execPath, [entry, ...args], { encoding: 'utf8', timeout: 60000, env: { ...process.env, OBD2MCP_CONNECTION: '', OBD2MCP_REPORT_DIR: '' } });
+const env = { ...process.env, OBD2MCP_CONNECTION: '', OBD2MCP_REPORT_DIR: '' };
+const run = (...args) => spawnSync(process.execPath, [entry, ...args], { encoding: 'utf8', timeout: 60000, env });
 
 test('the report of a car is shown and kept as text and as data, without its number', async t => {
   const dir = join(folder(t), '車の レポート'); // made when it is needed
@@ -130,4 +133,36 @@ test('the command: the text on stdout, everything else on stderr, and clear word
     assert.doesNotMatch(wrong.stderr, /\n {4}at |Looking for/, args.join(' '));
   }
   assert.ok(!existsSync('a'));
+});
+
+test('after reading a real car, the last line is about the adapter: it comes out before the next drive', async t => {
+  const dir = folder(t);
+  const car = new MockTransport('healthy');
+  const adapter = createServer(socket => {
+    socket.on('error', () => {});
+    socket.on('data', async data => { for (const command of data.toString('latin1').split('\r').filter(Boolean)) socket.write(`${await car.sendRaw(command)}>`); });
+  }).listen(0, '127.0.0.1');
+  t.after(() => adapter.close());
+  await once(adapter, 'listening');
+  const read = async (...args) => {
+    const child = spawn(process.execPath, [entry, '--report', '--connection', `tcp:127.0.0.1:${adapter.address().port}`, ...args], { env, timeout: 60000 });
+    const out = { stdout: '', stderr: '' };
+    for (const name of ['stdout', 'stderr']) child[name].setEncoding('utf8').on('data', text => { out[name] += text; });
+    const [status] = await once(child, 'close');
+    assert.equal(status, 0, out.stderr);
+    return out;
+  };
+  const en = 'When you are done, switch off and unplug the adapter before you drive. It can get in the way of your feet and, left in, drain the battery.';
+  const ja = '終わったら電源を切り、走る前にアダプタを抜いてください。足もとのじゃまになり、挿したままだとバッテリーが上がることもあります。';
+  const plain = await read();
+  assert.ok(plain.stderr.endsWith(`With --save car-reports it is also kept as a file.\n${en}\n`), plain.stderr);
+  const kept = await read('--lang', 'ja', '--save', dir, '--record', join(dir, 'recording.txt'));
+  assert.match(kept.stderr, /\nフォルダ .* に保存しました：.*\n後で聞くときは、.txtのファイルを、.*\nRecorded in .*\n終わったら/);
+  assert.ok(kept.stderr.endsWith(`\n${ja}\n`), kept.stderr);
+  // A workshop gets the report, and it is read again weeks later: there the sentence would be wrong.
+  const files = readdirSync(dir).filter(name => name !== 'recording.txt').map(name => readFileSync(join(dir, name), 'utf8'));
+  assert.equal(files.length, 2);
+  for (const text of [plain.stdout, kept.stdout, ...files]) assert.doesNotMatch(text, /unplug|抜い/i);
+  assert.doesNotMatch(run('--report', '--connection', 'mock').stderr, /unplug/);
+  assert.doesNotMatch(run('--report', '--connection', 'tcp:127.0.0.1:1').stderr, /unplug/, 'nothing was read: this is not the end');
 });
