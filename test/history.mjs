@@ -9,6 +9,7 @@ import { Elm327 } from '../dist/elm327.js';
 import { MockTransport } from '../dist/mock.js';
 import { buildServer } from '../dist/server.js';
 import { loadReports, reportDir, reportFileName } from '../dist/history.js';
+import { readReport } from '../dist/read-report.js';
 
 function folder(t) {
   const dir = mkdtempSync(join(tmpdir(), 'obd2-history-'));
@@ -58,6 +59,25 @@ test('real-vehicle reports are saved and come back after a restart for compariso
   assert.equal(compared.earlier.report_number, 2);
   assert.equal(compared.later.report_number, 3);
   assert.equal(readdirSync(dir).length, 3);
+});
+
+test('a report that obd2-mcp --report saves while the server is running is found without a restart', async t => {
+  const dir = folder(t);
+  const { client, call } = await session(t, { dir, simulated: true });
+  assert.equal((await call('connection_status')).saved_reports, undefined);
+  const atTheCar = scenario => readReport({ transport: new MockTransport(scenario), mock: false, kind: 'test', how: 'test' }, 'en', dir);
+  await atTheCar('catalyst');
+  assert.match((await call('connection_status')).saved_reports, /^Reports of a real car from earlier: 1, the latest from \d{4}-.*call format_diagnostic_report\. That needs no connection\.$/);
+  const shown = async args => (await client.callTool({ name: 'format_diagnostic_report', arguments: args ?? {} })).content[0].text;
+  assert.match(await shown(), /^# Vehicle diagnostic report\n\nCollected [^]*Stored codes: P0420/);
+  await new Promise(r => setTimeout(r, 5));
+  await atTheCar('healthy');
+  const { earlier, later, stored_dtcs } = await call('compare_diagnostic_reports');
+  assert.deepEqual([earlier.report_number, later.report_number, stored_dtcs.gone], [1, 2, ['P0420']]);
+  // One of this session comes behind them, and none is there twice.
+  assert.equal((await call('read_diagnostic_report', { pids: ['rpm'] })).session_report_number, 3);
+  assert.match(await shown({ report_number: 2 }), /Stored codes: none/);
+  assert.match((await call('format_diagnostic_report', { report_number: 9 })).error, /kept in this session: 1, 2, 3\./);
 });
 
 test('simulated reports are not saved, and history is off without a folder', async t => {

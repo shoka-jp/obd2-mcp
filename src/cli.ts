@@ -46,9 +46,10 @@ Usage:
                                               --ble: Bluetooth LE too, experimental); --record
                                               also writes what was sent and received to a new file
   obd2-mcp --report [--lang en|ja] [--save <folder>] [--connection <spec>] [--wifi] [--ble]
-                                              Read a diagnostic report without an AI app, for example
+                    [--record <file>]         Read a diagnostic report without an AI app, for example
                                               without internet at the car, and ask about it later;
-                                              --save keeps it in a folder as text and as data
+                                              --save keeps it in a folder, as text and as data;
+                                              the other options are those of --check
   obd2-mcp --help | --version
 
 Connection <spec> (or OBD2MCP_CONNECTION):
@@ -63,7 +64,7 @@ Environment:
                          --scenario selects one for --demo
   OBD2MCP_BAUD           Serial baud rate (default 38400)
   OBD2MCP_UNITS          metric (default) or imperial
-  OBD2MCP_REPORT_DIR     Folder to keep real-vehicle reports for comparison (optional)
+  OBD2MCP_REPORT_DIR     Folder to keep real-vehicle reports, also those of --report (optional)
   OBD2MCP_ENABLE_CLEAR   1 allows clearing codes on a real vehicle; the app still asks you every time
 
 Results are observations, not a diagnosis. Clearing codes on a real vehicle is disabled by default.

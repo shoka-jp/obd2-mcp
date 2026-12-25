@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { Console } from "node:console";
-import { existsSync } from "node:fs";
+import { existsSync, statSync } from "node:fs";
 import { dirname } from "node:path";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { Elm327 } from "./elm327.js";
@@ -13,7 +13,7 @@ import { formatPortList, listSerialPorts } from "./ports.js";
 import { runCheck, type CheckTarget } from "./check.js";
 import { findAdapters } from "./discover.js";
 import { reportDir } from "./history.js";
-import { readReport } from "./read-report.js";
+import { BELOW, readReport } from "./read-report.js";
 import { RecordingTransport } from "./record.js";
 import { helpText, unknownArgumentError, unknownArguments } from "./cli.js";
 import { VERSION } from "./version.js";
@@ -121,39 +121,44 @@ function recordingFile(): string | undefined {
   return path;
 }
 
+/** Where --report keeps the report: --save <folder>, or the report folder of the settings. It is made when there is something to keep. */
+function reportFolder(): string | undefined {
+  const folder = named("--save", "a folder, for example --save car-reports") ?? reportDir(process.env);
+  if (folder !== undefined && existsSync(folder) && !statSync(folder).isDirectory()) throw new Error(`${folder} is a file, not a folder for reports.`);
+  return folder;
+}
+
 /** Run the check or read the report, with a recording if one is wanted. */
 async function readFrom(target: CheckTarget, command: "--check" | "--report"): Promise<void> {
   const path = recordingFile();
-  const recording = path === undefined ? undefined : new RecordingTransport(target, path);
+  const recording = path === undefined ? undefined : new RecordingTransport(target, path, command);
   const used = recording ? { ...target, transport: recording } : target;
   if (command === "--check") console.log(await runCheck(used));
   else await report(used);
   if (!recording) return;
   const problem = recording.end();
   if (problem) process.exitCode = 1;
-  console.error(problem ? `The recording in ${path} is not complete: ${problem}` : `Recorded in ${path}. Read it before you share it; you can attach it to your report.`);
+  console.error(problem ? `The recording in ${path} is not complete: ${problem}` : `Recorded in ${path}. Read it before you share it, for example with a setup report.`);
 }
 
 /** obd2-mcp --report: print the readable report, keep it if there is a folder, and say what to do with it. */
 async function report(target: CheckTarget): Promise<void> {
-  const folder = named("--save", "a folder, for example --save car-reports") ?? reportDir(process.env);
-  const { text, saved, problem, nothing } = await readReport(target, language(), folder, step => console.error(`${step}…`));
-  if (nothing) {
-    console.error(`Nothing could be read. ${problem}`);
-    process.exitCode = 1;
-    return;
-  }
+  const folder = reportFolder();
+  const say = BELOW[language()];
+  const { text, saved: [readable, data], problem } = await readReport(target, language(), folder, step => console.error(`${step}…`));
+  if (problem) process.exitCode = 1;
+  if (text === undefined) return console.error(`${say.nothing}\n${problem}`);
   console.log(text);
-  if (saved.length) console.error(`Kept in ${folder}: ${saved.join(" and ")}.`);
-  else if (folder && target.mock) console.error("The report of the simulated car is not kept.");
   if (problem) console.error(problem);
-  console.error("To ask about it later, give this text to Claude or another AI app.");
+  if (folder && readable) console.error(say.kept(folder, readable, data));
+  else if (folder && target.mock) console.error(say.simulated);
+  console.error(readable ? say.attach : folder ? say.copy : `${say.copy} ${say.save}`);
 }
 
 /** obd2-mcp --check or --report: use the given connection, or find the adapter, then read. */
 async function readWithout(command: "--check" | "--report"): Promise<void> {
   recordingFile(); // a mistake in a name shows before the search for the adapter
-  if (command === "--report") [language(), named("--save", "a folder, for example --save car-reports")];
+  if (command === "--report") [language(), reportFolder()];
   const doing = command === "--check" ? "Checking the adapter" : "Reading the car";
   const given = process.argv.includes("--connection") || (process.env.OBD2MCP_CONNECTION?.trim() ?? "") !== "";
   if (given) {

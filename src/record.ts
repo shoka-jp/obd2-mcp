@@ -4,8 +4,9 @@ import type { Transport } from "./transport.js";
 import { NOT_SHOWN, withoutLateNumber } from "./vin.js";
 
 /**
- * `obd2-mcp --check --record <file>`: writes down what was sent to the adapter and what came back, so that a problem with a real
- * car can be looked into, and tried again, without that car (test/replay.mjs plays such a file back). Nothing more is sent for it.
+ * `obd2-mcp --check --record <file>`, also with --report: writes down what was sent to the adapter and what came back, so that a
+ * problem with a real car can be looked into, and tried again, without that car (test/replay.mjs plays such a file back). Nothing
+ * more is sent for it.
  *
  * One line for each message: the seconds since the start, then ">" and what was sent, "<" and what came back, or "!" and why
  * nothing came back. A line end inside a message is written as \r, any other unusual character as \xNN. "# end" stands at the
@@ -17,11 +18,11 @@ export class RecordingTransport implements Transport {
   private readonly started: number;
   private problem?: string;
 
-  constructor(target: CheckTarget, path: string, private readonly now: () => number = () => performance.now()) {
+  constructor(target: CheckTarget, path: string, command: "--check" | "--report" = "--check", private readonly now: () => number = () => performance.now()) {
     this.inner = target.transport;
     this.file = openSync(path, "wx"); // never overwrites an earlier recording
     this.started = now();
-    this.write(`# ${PROGRAM} · recording of --check · ${target.mock ? "simulated car" : `${target.kind} (${target.how})`}`);
+    this.write(`# ${PROGRAM} · recording of ${command} · ${target.mock ? "simulated car" : `${target.kind} (${target.how})`}`);
     this.write("# Holds trouble codes, sensor values, and names and software numbers of the control modules. No VIN or chassis number was asked for, and no codes were cleared.");
     this.write("# seconds, then > sent, < received, ! no answer");
   }
@@ -49,7 +50,7 @@ export class RecordingTransport implements Transport {
     return this.inner.close();
   }
 
-  /** The check is over: nothing more is written. Returns why the recording is not complete, if something could not be written. */
+  /** The car has been read: nothing more is written. Returns why the recording is not complete, if something could not be written. */
   end(): string | undefined {
     this.write("# end");
     this.attempt(() => closeSync(this.file));
@@ -74,7 +75,7 @@ export class RecordingTransport implements Transport {
     if (this.problem === undefined) this.attempt(() => writeSync(this.file, `${line}\n`));
   }
 
-  /** A full disk ends the recording, but not the check. */
+  /** A full disk ends the recording, but not the reading. */
   private attempt(action: () => void): void {
     try {
       action();
@@ -87,7 +88,7 @@ export class RecordingTransport implements Transport {
 const messageOf = (err: unknown): string => (err instanceof Error ? err.message : String(err));
 
 /**
- * What the car says is needed as it is. The check does not ask for its number, but the answer to an earlier program can arrive
+ * What the car says is needed as it is. Neither command asks for its number, but the answer to an earlier program can arrive
  * late, in front of the adapter's name. That name is the adapter's own text, which can hold an address, too.
  */
 const forEverybody = (cmd: string, answer: string): string =>
