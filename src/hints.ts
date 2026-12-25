@@ -37,6 +37,7 @@ const HINTS: Array<[RegExp, string]> = [
     /ECONNREFUSED|EHOSTUNREACH|ENETUNREACH|ETIMEDOUT|Timed out after \d+ ms connecting/i,
     "Could not reach the WiFi adapter. This computer must be on the adapter's own WiFi network (often named OBDII or WiFi_OBDII). That network usually has no internet, and Claude cannot answer without it: before joining, set up a second internet connection, for example a phone connected by USB cable (this has not been tested), or read the car with obd2-mcp --report in a terminal and ask about it later (docs/adapters.md says how). Then check the address, commonly tcp:192.168.0.10:35000.",
   ],
+  [/Adapter rejected AT\w+: \?/i, "The adapter does not know a command that obd2-mcp needs for this, as some low-cost copies do not, or the command was damaged on the way. Try once more. If it happens again, the reason is the adapter and not the car: this does not work with it, and searching for the adapter again does not help."],
   [/Adapter rejected AT/i, "The device on this port answered, but not like an ELM327 adapter. It may be the wrong port: ask to find the adapter (find_adapter), or check list_serial_ports. If find_adapter has already named this device, try once more; if that fails too, obd2-mcp cannot use it, and searching again does not help."],
   [/Invalid adapter identity/i, "The device on this port answered, but not like an ELM327 adapter. It may be the wrong port: ask to find the adapter again (find_adapter), or check list_serial_ports."],
   [

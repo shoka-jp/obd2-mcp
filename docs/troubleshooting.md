@@ -75,7 +75,7 @@ Available since v0.10.0, but not in the Claude Desktop extension, and not tested
 
 ### The adapter answers, but the vehicle does not
 
-- `UNABLE TO CONNECT` or `BUS INIT: ...ERROR` usually means the adapter could not talk to the vehicle: check that the ignition is on and the adapter is fully seated in the OBD-II port. If that does not help on an older car, see the next section.
+- `UNABLE TO CONNECT` or `BUS INIT: ...ERROR` usually means the adapter could not talk to the vehicle: check that the ignition is on and the adapter is fully seated in the OBD-II port. If that does not help on an older car, see [cars from before about 2008](#cars-from-before-about-2008-older-protocols).
 - **Many electric cars and some of the newest cars** do not answer the usual OBD-II requests, even with the ignition on. The newest ones follow a newer standard (SAE J1979-2), which obd2-mcp cannot read yet. This says nothing about trouble codes; a workshop can read them.
 - `CAN ERROR`, `BUS ERROR` or `DATA ERROR` means the adapter and the car could not exchange clean data: make sure the ignition is on and try again. If it keeps happening, unplug the adapter, push it back in fully and reconnect; after that, try another adapter. `STOPPED` means the adapter was interrupted; just try again.
 - If clearing codes ends with an error, read the codes again before you do anything else: they may have been cleared already.
@@ -83,9 +83,10 @@ Available since v0.10.0, but not in the Claude Desktop extension, and not tested
 
 ### Is it the adapter or the car?
 
-- **Change one of the two.** The same adapter on another car, or another adapter on this car, tells more than any setting.
-- **Look at the version in the adapter's name.** Ask Claude to check the connection (`connection_status`), or run `obd2-mcp --check`. The maker of the ELM327 chip released [versions 1.0 to 1.4b and 2.0 to 2.3](https://en.wikipedia.org/wiki/ELM327), so an adapter that calls itself v1.5 holds a copy of the chip. That is no fault: many copies work.
-- **Some copies know only a part of the commands,** often those that call themselves v2.1 or v1.5 ([what users of FORScan have collected](https://forum.forscan.org/viewtopic.php?p=5601)). `obd2-mcp --check` lists the commands that your adapter did not know. obd2-mcp manages without some of them, but not without all.
+- **Change one of the two.** The same adapter on another car, or a borrowed one on this car, tells more than any setting, and costs nothing.
+- **Some cars never answer,** whatever the adapter ([which ones](./adapters.md#will-your-car-answer)).
+- **Look at the version in the adapter's name.** Ask Claude to check the connection (`connection_status`), or run `obd2-mcp --check`. The maker of the ELM327 chip released [versions 1.0 to 1.4b and 2.0 to 2.3](https://en.wikipedia.org/wiki/ELM327), so an adapter that calls itself v1.5 holds a copy of the chip. That is no fault, and no reason to buy another one: many copies work.
+- **Some copies know only a part of the commands,** often those that call themselves v2.1 or v1.5 ([what users of FORScan have collected](https://forum.forscan.org/viewtopic.php?p=5601)). `obd2-mcp --check` lists the commands that your adapter did not know. If `ATH0` or `ATSP0` is among them, also when you try again, obd2-mcp cannot use this adapter. Without `ATH1`, it cannot read every car. Most of the others do not matter.
 - **A phone app reads this car with this adapter, and obd2-mcp does not?** Then the reason is probably obd2-mcp. Please [report it](https://github.com/shoka-jp/obd2-mcp/issues/new?template=hardware-report.yml).
 
 ### Cars from before about 2008 (older protocols)
@@ -181,7 +182,7 @@ v0.10.0からの機能ですが、Claude Desktopの拡張機能では使えず�
 
 ### アダプタは応答するが車両が応答しない
 
-- `UNABLE TO CONNECT`・`BUS INIT: ...ERROR` は、多くの場合アダプタが車両と通信できていません。イグニッションがONか、アダプタがOBD-IIポートの奥まで差し込まれているか確認します。古い車でそれでも変わらないときは、次の項目を見てください。
+- `UNABLE TO CONNECT`・`BUS INIT: ...ERROR` は、多くの場合アダプタが車両と通信できていません。イグニッションがONか、アダプタがOBD-IIポートの奥まで差し込まれているか確認します。古い車でそれでも変わらないときは、[おおむね2008年より前の車](#おおむね2008年より前の車古い通信規格)の項目を見てください。
 - **多くの電気自動車と一部の最新の車** は、イグニッションがONでも、通常のOBD-IIの要求に応答しません。最新の車は新しい規格（SAE J1979-2）を使っており、obd2-mcpはまだ読み取れません。故障コードの有無を示すものではないので、整備工場で読み取ってもらってください。
 - `CAN ERROR`・`BUS ERROR`・`DATA ERROR` は、アダプタと車の間でデータを正しくやり取りできなかったことを示します。イグニッションがONになっていることを確認して、もう一度試してください。繰り返すときは、アダプタを抜いて奥まで挿し直し、再接続します。それでも変わらなければ、別のアダプタを試します。`STOPPED` はアダプタの動作が途中で中断されたという意味なので、もう一度試すだけで大丈夫です。
 - コードの消去がエラーで終わったときは、すでに消えている可能性があります。ほかの操作をする前に、もう一度コードを読み取ってください。
@@ -189,9 +190,10 @@ v0.10.0からの機能ですが、Claude Desktopの拡張機能では使えず�
 
 ### アダプタのせいか、車のせいか
 
-- **どちらか1つを替えてみます。** 同じアダプタを別の車で試すか、この車で別のアダプタを試すのが、どの設定を変えるよりも確実です。
-- **アダプタが名乗るバージョンを見ます。** Claudeに接続の確認（`connection_status`）を頼むか、`obd2-mcp --check` を実行します。ELM327チップのメーカーが出したのは[1.0〜1.4bと2.0〜2.3](https://en.wikipedia.org/wiki/ELM327)だけなので、v1.5と名乗るアダプタには互換チップが入っています。それだけで故障というわけではなく、問題なく使えるものも多くあります。
-- **コマンドの一部しか知らない互換品もあります。** v2.1やv1.5と名乗るものに多いとされています（[FORScanの利用者がまとめた情報](https://forum.forscan.org/viewtopic.php?p=5601)、英語）。`obd2-mcp --check` は、アダプタが知らなかったコマンドを表示します。obd2-mcpは一部がなくても動きますが、すべてなしでは動きません。
+- **どちらか1つを替えてみます。** 同じアダプタを別の車で試すか、借りたアダプタをこの車で試すのが、どの設定を変えるよりも確実で、お金もかかりません。
+- **どのアダプタでも応答しない車もあります**（[どんな車か](./adapters.md#車は応答するか)）。
+- **アダプタが名乗るバージョンを見ます。** Claudeに接続の確認（`connection_status`）を頼むか、`obd2-mcp --check` を実行します。ELM327チップのメーカーが出したのは[1.0〜1.4bと2.0〜2.3](https://en.wikipedia.org/wiki/ELM327)だけなので、v1.5と名乗るアダプタには互換チップが入っています。それだけで故障とはいえず、買い替える理由にもなりません。問題なく使えるものも多くあります。
+- **コマンドの一部しか知らない互換品もあります。** v2.1やv1.5と名乗るものに多いとされています（[FORScanの利用者がまとめた情報](https://forum.forscan.org/viewtopic.php?p=5601)、英語）。`obd2-mcp --check` は、アダプタが知らなかったコマンドを表示します。やり直しても `ATH0` か `ATSP0` が出るアダプタは、obd2-mcpでは使えません。`ATH1` が出る場合は、読めない車があります。ほかのコマンドは、なくてもほとんど困りません。
 - **スマートフォンのアプリなら同じ車と同じアダプタで読めるのに、obd2-mcpでは読めませんか？** それなら、obd2-mcpに原因がありそうです。[お知らせください](https://github.com/shoka-jp/obd2-mcp/issues/new?template=hardware-report.yml)。
 
 ### おおむね2008年より前の車（古い通信規格）

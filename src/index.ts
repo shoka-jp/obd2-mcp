@@ -151,7 +151,7 @@ async function report(target: CheckTarget): Promise<void> {
   const say = BELOW[language()];
   const { text, saved: [readable, data], problem } = await readReport(target, language(), folder, step => console.error(`${step}…`));
   if (problem) process.exitCode = 1;
-  if (text === undefined) return console.error(`${say.nothing}\n${problem}`);
+  if (text === undefined) return console.error(`${say.nothing}\n${problem}\n${say.check}`);
   stdout.log(text);
   if (problem) console.error(problem);
   if (folder && readable) console.error(say.kept(folder, readable, data));

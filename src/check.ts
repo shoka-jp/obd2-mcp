@@ -1,13 +1,14 @@
 import os from "node:os";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
+import { adapterNote } from "./adapter-note.js";
 import { Elm327 } from "./elm327.js";
 import { hidePlaces } from "./hide.js";
 import { atTerminal } from "./hints.js";
 import { buildServer } from "./server.js";
-import type { Transport } from "./transport.js";
+import { isName, type Transport } from "./transport.js";
 import { VERSION } from "./version.js";
-import { CHASSIS_NUMBER } from "./vin.js";
+import { CHASSIS_NUMBER, withoutLateNumber } from "./vin.js";
 
 /**
  * `obd2-mcp --check`: a short, read-only test of a real adapter and car that
@@ -57,7 +58,13 @@ export const anonymous = (text: string): string =>
     .replace(/\b[A-HJ-NPR-Z0-9]{17}\b/g, "<VIN>")
     .replace(new RegExp(`\\b${CHASSIS_NUMBER.source}\\b`, "g"), "<chassis number>");
 
-/** The same for the table of the summary: one line, and not too long. */
+/**
+ * The same for what the adapter says about itself, which can hold an address. And the answer of the car to an earlier program,
+ * with the number of the car, can arrive late, in front of the adapter's name.
+ */
+export const aboutItself = (answer: string): string => withoutLateNumber(anonymous(answer).replace(/(?:[\dA-F][: ]?){12,}/gi, "<data>"));
+
+/** A text for the table of the summary: one line, and not too long. */
 export function scrub(text: string): string {
   const clean = anonymous(text)
     .replace(/\s+/g, " ")
@@ -66,22 +73,26 @@ export function scrub(text: string): string {
   return shorten(clean, 160);
 }
 
-/** The same adapter; the commands that it answers with "?", because it does not know them, are noted. */
-function noteUnknown(inner: Transport, unknown: Set<string>): Transport {
+/** What the results do not tell: the name of an adapter that cannot be started, and the commands that it answers with "?", because it does not know them. */
+interface Heard { name?: string; unknown: Set<string> }
+
+/** The same adapter; what it says about itself is noted. */
+function listenTo(inner: Transport, heard: Heard): Transport {
   return {
     describe: () => inner.describe(), open: () => inner.open(), close: () => inner.close(),
     get hadNul() { return inner.hadNul; },
     async sendRaw(cmd, timeoutMs) {
       const answer = await inner.sendRaw(cmd, timeoutMs);
-      if (cmd.startsWith("AT") && /(?:^|[\r\n])\s*\?\s*$/.test(answer)) unknown.add(cmd);
+      if (cmd.startsWith("AT") && /(?:^|[\r\n])\s*\?\s*$/.test(answer)) heard.unknown.add(cmd);
+      if (cmd === "ATZ") heard.name = answer.split(/[\r\n]+/).filter(isName).at(-1) ?? heard.name;
       return answer;
     },
   };
 }
 
 export async function runCheck(target: CheckTarget, now: () => number = () => Date.now()): Promise<string> {
-  const unknownCommands = new Set<string>();
-  const server = buildServer(new Elm327(noteUnknown(target.transport, unknownCommands)), target.mock, { reportDir: null });
+  const heard: Heard = { unknown: new Set() };
+  const server = buildServer(new Elm327(listenTo(target.transport, heard)), target.mock, { reportDir: null });
   const client = new Client({ name: "obd2-mcp-check", version: VERSION });
   const [a, b] = InMemoryTransport.createLinkedPair();
   await Promise.all([server.connect(b), client.connect(a)]);
@@ -112,12 +123,9 @@ export async function runCheck(target: CheckTarget, now: () => number = () => Da
     steps.push({ label, result, ms: now() - started });
     return result;
   };
-  let adapterAnswered = false;
   try {
     await call("Adapter answers (ATZ, ATI)", "connection_status", d => {
-      adapterAnswered = true;
-      facts.adapter = scrub(String(d.adapter ?? "unknown"));
-      if (typeof d.adapter_note === "string") facts.about = d.adapter_note;
+      facts.name = String(d.adapter ?? "unknown");
       if (typeof d.battery_voltage === "string") facts.voltage = scrub(d.battery_voltage);
       return "OK";
     });
@@ -164,9 +172,13 @@ export async function runCheck(target: CheckTarget, now: () => number = () => Da
     await server.close();
   }
 
+  // An adapter that does not know a necessary command (ATSP0) cannot be started, but it has said its name before that.
+  const name = facts.name ?? heard.name;
+  const adapter = name && scrub(aboutItself(name));
+  const about = adapter && adapterNote(adapter);
   const seconds = (ms: number) => `${(ms / 1000).toFixed(1)} s`;
   // A plain next step under the table. The hints are fixed texts (see hints.ts), so they carry no port name or address of this computer.
-  const nextStep = !adapterAnswered
+  const nextStep = !adapter
     ? [`**The adapter did not answer, so the other steps could not run.** What to try: ${firstHint ?? (target.kind === "ble" ? NO_BLE_ADAPTER_NEXT_STEP : NO_ADAPTER_NEXT_STEP)} More: ${TROUBLESHOOTING}`, ""]
     : firstHint
       ? [`What to try for the first failed step: ${firstHint} More: ${TROUBLESHOOTING}`, ""]
@@ -176,9 +188,9 @@ export async function runCheck(target: CheckTarget, now: () => number = () => Da
     "",
     `- ${PROGRAM}`,
     `- Connection: ${target.kind} (${target.how})`,
-    `- Adapter: ${facts.adapter ?? "no answer"}`,
-    ...(facts.about ? [`- About this adapter: ${facts.about}`] : []),
-    ...(unknownCommands.size ? [`- Commands that it did not know: ${[...unknownCommands].join(", ")}`] : []),
+    `- Adapter: ${adapter ?? "no answer"}`,
+    ...(about ? [`- About this adapter: ${about}`] : []),
+    ...(heard.unknown.size ? [`- Commands that it did not know: ${[...heard.unknown].join(", ")}`] : []),
     `- Voltage at the port: ${facts.voltage ?? "unknown"}`,
     `- Protocol: ${facts.protocol ?? "unknown"}`,
     ...(target.mock ? ["- **Simulated vehicle: this is not a real setup.**"] : []),

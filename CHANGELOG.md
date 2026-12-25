@@ -10,7 +10,11 @@ Within each part newer entries stand above older ones, so one further down can d
 
 ### Added
 
-- Is it the adapter or the car? `connection_status` and `use_adapter` add an `adapter_note` when the adapter calls itself a version of the ELM327 chip that its maker never released, such as v1.5, or v2.1, which many copies use. Many copies work, but when readings fail the adapter can be the reason. `obd2-mcp --check` shows the note, too, and lists the commands that the adapter did not know. Nothing new is sent. The [troubleshooting guide](./docs/troubleshooting.md#is-it-the-adapter-or-the-car) (EN/JA) says how to tell.
+- Is it the adapter or the car? Many low-cost adapters hold a copy of the ELM327 chip. Many copies work, but when readings fail the adapter can be the reason.
+  - `connection_status` and `use_adapter` add an `adapter_note` when the adapter calls itself a version that the maker of the chip never released, such as v1.5. Version 2.1 is a real one, but gets a note, too, because many copies use its name. Claude is told not to bring it up as long as the readings work.
+  - `obd2-mcp --check` shows the note, too, and lists the commands that the adapter did not know. It shows the name also when the adapter cannot be started.
+  - When the adapter does not know a command that is needed, the next step says that the reason is the adapter and not the car. Before, it said that this may be the wrong port.
+  - The [troubleshooting guide](./docs/troubleshooting.md#is-it-the-adapter-or-the-car) (EN/JA) says how to tell. Nothing new is sent. Checked with simulated adapters only.
 
 - `obd2-mcp --report`: reads a diagnostic report without an AI app, for example where there is no internet, and shows it as text in English or Japanese (`--lang ja`). With `--save <folder>` it keeps the text (`.txt`) and the data (`.json`) in a folder. Later, attach the text to a chat, or choose the folder as **Report history folder**, and ask Claude about it. This is also a way to use a WiFi adapter, whose network usually has no internet ([how](./docs/adapters.md#without-internet-at-the-car)). It takes the same readings as `read_diagnostic_report`, without the VIN or chassis number, and does not stop after 45 seconds. When nothing can be read, it says why and keeps nothing. `--record` works here, too.
   - Claude now knows about saved reports: `connection_status` mentions them, `format_diagnostic_report` shows them, and one that is saved while Claude is open is found without a restart.
