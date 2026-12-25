@@ -11,6 +11,7 @@
 
 ### Changed
 
+- README (English and Japanese): before the installation, a picture of a result and a link to [a page that reads a practice car in the browser](https://shoka-jp.github.io/automotive-ai-skills/tools/obd2-reader.html), without an account. The README and [Choosing an OBD-II MCP server](./docs/alternatives.md) say that this page can read the codes with an Android phone alone, too, as an experiment that nobody has tried with a real adapter yet. The form for reports of real cars has the choice “In the browser”.
 - The readable report says at its top when a part of it is missing, for example "Only 2 of the 5 parts of this report could be read; what is missing is unknown, not all right." Before, a report that broke off after the trouble codes began with "light off, none, none", and the gaps showed only further down. A car that never answers for permanent codes or a freeze frame gets no such line; their place in the report says so, as before.
 - `obd2-mcp --report` starts the adapter before it reads the first part, and tries that twice. Before, a start that failed once cost the trouble codes, while the rest of the report was there.
 - `obd2-mcp --check` tries an adapter that it cannot start, for example because it lacks a command, only twice, and no longer once for every reading. The answer comes sooner: with a made-up adapter after 4 seconds instead of 32. The summary is the same.

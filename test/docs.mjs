@@ -20,7 +20,7 @@ const PAGES = [
 const inline = text => text.replace(/^( *)```\w*\n([^]*?)\n\1```$/gm, (_, indent, code) => code.split('\n').map(line => `\`${line.split(/ (?:#|\/\/)/)[0].trim()}\``).join('\n'));
 /** Each name once, without what differs by language: placeholders in <>, --lang ja, the heading of a link, the badges. */
 const names = text => [...new Set([...inline(text).matchAll(/`([^`\n]+)`|\]\(([^)\s#]+)/g)].map(([, code, link]) => (code ?? link)
-  .replace(/<[^>]*>/g, '<>').replace(/ ?--lang ja/, '').replace('.ja.md', '.md').replace('-ja.svg', '-en.svg')))]
+  .replace(/<[^>]*>/g, '<>').replace(/ ?--lang ja/, '').replace(/\.ja\.(?=md$|html$)/, '.').replace('-ja.svg', '-en.svg')))]
   .filter(name => name && !name.startsWith('https://img.shields.io/')).sort();
 const sections = text => text.split(/^(?=###? )/m);
 const only = (some, others) => some.filter(name => !others.includes(name)).join(', ') || 'nothing';
