@@ -90,7 +90,7 @@ test('the text listing explains how to use a port and what to do when none are f
   const listed = formatPortList(await listSerialPorts(fake([{ path: 'COM3', vendorId: '1a86', friendlyName: 'USB-SERIAL CH340 (COM3)' }])));
   assert.match(listed, /Serial ports found: 1/);
   assert.match(listed, /serial:COM3  — USB-SERIAL CH340 \(COM3\); CH340\/CH341 USB-serial chip/);
-  assert.match(listed, /OBD2MCP_CONNECTION/);
+  assert.match(listed, /no restart is needed\.\nTo keep it, set it as OBD2MCP_CONNECTION, or as Adapter connection in/);
   const empty = formatPortList([]);
   assert.match(empty, /No serial ports found/);
   assert.match(empty, /tcp:<host>:<port>/);

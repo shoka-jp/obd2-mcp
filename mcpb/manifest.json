@@ -34,7 +34,7 @@
   },
   "tools": [
     { "name": "connection_status", "description": "Check the adapter identity and port voltage." },
-    { "name": "find_adapter", "description": "Find a USB or Bluetooth ELM327 adapter automatically." },
+    { "name": "find_adapter", "description": "Find a USB, Bluetooth or WiFi ELM327 adapter automatically." },
     { "name": "use_adapter", "description": "Connect this session to the found adapter, without editing settings." },
     { "name": "list_serial_ports", "description": "Find the serial: connection value for a USB or Bluetooth adapter." },
     { "name": "read_dtcs", "description": "Read stored and pending trouble codes and the check-engine light state." },
@@ -52,7 +52,7 @@
     { "name": "read_vin", "description": "Read the Vehicle Identification Number, with region, country, model-year candidates and check digit worked out offline, or the chassis number of a car sold in Japan." },
     { "name": "read_ecu_info", "description": "List the control modules that answer, with their names, software calibration IDs and verification numbers." },
     { "name": "read_monitor_tests", "description": "Read the car's own emissions self-test results with their limits, and misfire counts per cylinder (Mode 06)." },
-    { "name": "clear_dtcs", "description": "Clear trouble codes (destructive; disabled for real vehicles by default)." }
+    { "name": "clear_dtcs", "description": "Clear trouble codes (destructive; not possible on a real vehicle with this extension)." }
   ],
   "prompts_generated": true,
   "keywords": ["obd2", "obd-ii", "elm327", "car", "vehicle", "diagnostics", "dtc", "automotive"],
@@ -72,7 +72,7 @@
     "mock_scenario": {
       "type": "string",
       "title": "Mock scenario",
-      "description": "Used only with mock: catalyst (P0420, default), healthy, misfire (P0301), lean (P0171), evap (P0456), cleared (codes cleared recently: no stored codes, but a permanent P0420 and incomplete monitors) partial (P0128 with unsupported sensors and no freeze frame) or diesel (P2463 with diesel readiness monitors). Synthetic examples, not diagnoses.",
+      "description": "Used only with mock: catalyst (P0420, default), healthy, misfire (P0301), lean (P0171), evap (P0456), cleared (codes cleared recently: no stored codes, but a permanent P0420 and incomplete monitors), partial (P0128 with unsupported sensors and no freeze frame) or diesel (P2463 with diesel readiness monitors). Synthetic examples, not diagnoses.",
       "default": "catalyst",
       "required": false
     },

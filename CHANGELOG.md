@@ -101,6 +101,8 @@
 
 - `clear_dtcs`: when nobody answers the approval question within two minutes, the error now says that. Before, it blamed the app.
 
+- Small texts of the program. `--help` names `OBD2MCP_ENABLE_CLEAR`, too. The summary of `--check` no longer ends an error in the middle of a word. `--list-ports` and `use_adapter` say how to use and keep a connection, in the extension and in other clients, and that no restart is needed. The demo writes temperatures and self-tests like the readable report ("89°C", "Evaporative system (EVAP)"), and in Japanese it says how to get the full JSON from the released package. The Japanese report writes アダプタ like the documents. The list of tools in the Claude Desktop extension says that `find_adapter` finds WiFi adapters, too, and that the extension cannot clear codes on a real car.
+
 ### Documentation
 
 - README (English and Japanese), after reading it as a car owner who has installed nothing yet. It is a quarter shorter, and it says first what you need: a computer and not only a phone, a Claude account, which adapter, that many electric cars and some of the newest do not answer, and that the codes behind an ABS or airbag light cannot be read. How to connect a car and what to ask then come directly after the installation; the commands for other programs and the build from source stand behind them. The steps say what to do with a start button, and end with unplugging the adapter, because it can drain the battery. The table of the sensors that a report adds for certain codes no longer repeats the cautions that the report itself gives.

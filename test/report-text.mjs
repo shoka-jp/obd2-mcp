@@ -5,7 +5,7 @@ import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { Elm327 } from '../dist/elm327.js';
 import { MockTransport } from '../dist/mock.js';
 import { buildServer } from '../dist/server.js';
-import { renderReport, reportLanguage } from '../dist/report-text.js';
+import { renderReport } from '../dist/report-text.js';
 import { VERSION } from '../dist/version.js';
 
 async function session(t, scenario = 'catalyst') {
@@ -101,7 +101,7 @@ test('unavailable values stay visible and are never shown as normal', () => {
 
   // On paper at a workshop in Japan: the reason in Japanese, or none, but no English error text.
   for (const [error, why] of [
-    ['Timeout waiting for adapter response to "03" (8000 ms)', '（アダプターが応答しませんでした）'],
+    ['Timeout waiting for adapter response to "03" (8000 ms)', '（アダプタが応答しませんでした）'],
     ['Not every control module could be read (7E9 permanent_dtcs: 7E9 asked for more time (7F0A78), but its answer did not come in time)', '（制御ユニットの応答が間に合いませんでした）'],
     ['Adapter error for "03": UNABLE TO CONNECT', '（車と通信できませんでした）'],
     ['Vehicle returned NO DATA for "03" (parameter not supported, or ignition off)', '（車から応答がありませんでした）'],
@@ -322,11 +322,6 @@ test('the outside temperature added because of an intake air temperature sensor 
   const silent = renderReport(data, 'en');
   assert.match(silent, /Ambient air temperature/);
   assert.doesNotMatch(silent, /thermostat/);
-});
-
-test('language names map to en or ja', () => {
-  for (const value of ['ja', 'JA', 'Japanese', '日本語']) assert.equal(reportLanguage(value), 'ja');
-  for (const value of [undefined, '', 'English', 'Español', '中文']) assert.equal(reportLanguage(value), 'en');
 });
 
 test('format_diagnostic_report: local, defaults to the latest, selects by number', async t => {

@@ -78,6 +78,9 @@ const MONITORS: Record<string, { en: string; ja: string }> = {
   egr_vvt_system: { en: "EGR/VVT system (diesel)", ja: "EGR・可変バルブ系統（ディーゼル）" },
 };
 
+/** The name of a readiness monitor for people. */
+export const monitorName = (name: string, lang: ReportLanguage): string => MONITORS[name]?.[lang] ?? name;
+
 const SENSORS_JA: Record<string, string> = {
   engine_load: "エンジン負荷",
   coolant_temp: "冷却水温",
@@ -280,7 +283,7 @@ const WHY_JA: Array<[RegExp, string]> = [
   [/UNABLE TO CONNECT|BUS INIT/, "車と通信できませんでした"],
   [/^Vehicle returned NO DATA/, "車から応答がありませんでした"],
   [/^The vehicle answered that it does not support/, "車がこの読み取りに対応していません"],
-  [/Timeout|unusable|closed/, "アダプターが応答しませんでした"],
+  [/Timeout|unusable|closed/, "アダプタが応答しませんでした"],
   [/^(?:Incomplete|Invalid frame)|multi-frame response to "[^"]*"$/, "応答の一部が途中で失われました"],
 ];
 
@@ -315,7 +318,8 @@ function unit(u: string): string {
   return u === "degC" ? "°C" : u === "degF" ? "°F" : u === "count" || u === "lambda" ? "" : u;
 }
 
-function value(v: number, u: string, system: UnitSystem): string {
+/** A value as a person writes it, for example "89°C" or "12 km". */
+export function value(v: number, u: string, system: UnitSystem): string {
   const converted = displayValue(v, u, system);
   const text = String(converted.value);
   const shown = unit(converted.unit);
@@ -528,9 +532,4 @@ function addedForCodes(added: unknown, lang: ReportLanguage): string[] {
   if (read.length > 0) out.push(t.addedRead(added.codes.join(comma), read.join(comma), cautions));
   if (silent.length > 0) out.push(t.addedSilent(added.codes.join(comma), silent.join(comma), read.length > 0));
   return out;
-}
-
-/** "日本語", "Japanese", "ja" and similar → ja; anything else → en. */
-export function reportLanguage(language: string | undefined): ReportLanguage {
-  return language && /^(ja|jp|japanese|日本語|にほんご)/i.test(language.trim()) ? "ja" : "en";
 }
