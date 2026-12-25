@@ -108,6 +108,8 @@ test('neither the number of the car nor an address stands in the file, wherever 
     ATZ: `${number}\r\rELM327 v1.5\r\r`, // a late answer to an earlier program
     ATI: 'OBDII 88:1B:99:0A:1B:2C, 881B990A1B2C, 192.168.4.1, 1HGFC2F56GA000042, ABC12-1234567\r\r',
     '0100': `4100BE3EB813\r${number}`, '0902': number,
+    '0101': number.replace('314847', '3148j7'), // damaged on the way
+    '0904': '013\r0:490401434143\r1:414C4942524154\r2:494F4E30303100\r\r', // a software number has the same form, and is wanted
   };
   const failing = { '03': 'dlopen(/Users/jane doe/node.napi.node)\n- C:\\Users\\Jane Doe\\x', '07': 'connect ECONNREFUSED fe80::1:35000', '0A': 'getaddrinfo ENOTFOUND janes-car.local' };
   const file = join(folder(t), 'car.txt');
@@ -116,7 +118,8 @@ test('neither the number of the car nor an address stands in the file, wherever 
   for (const command of Object.keys(failing)) await assert.rejects(recording.sendRaw(command));
   recording.end();
   const text = readFileSync(file, 'utf8');
-  assert.doesNotMatch(text, /31 ?48 ?47|43 ?46 ?43|30 ?30 ?30|1HGFC|ABC12|1b.?99|192\.168|fe80|jane/i);
+  assert.doesNotMatch(text, /31 ?48 ?47|43 ?46 ?43|47 ?41 ?30|1HGFC|ABC12|1b.?99|192\.168|fe80|jane/i);
+  assert.match(text, /0:490401434143\\r1:414C4942524154\\r2:494F4E30303100/);
   assert.match(text, /ELM327 v1\.5.*\n[^]*< OBDII <device>, <data>, <address>, <VIN>, <chassis number>[^]*< 4100BE3EB813\\r014\\r0:\(the answer is not shown/);
 });
 

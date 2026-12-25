@@ -74,7 +74,7 @@ test('a report that obd2-mcp --report saves while the server is running is found
   await atTheCar('catalyst');
   assert.match((await call('connection_status')).saved_reports, /^Reports of a real car from earlier: 1, the latest from \d{4}-.*call format_diagnostic_report\. That needs no connection\.$/);
   const shown = async args => (await client.callTool({ name: 'format_diagnostic_report', arguments: args ?? {} })).content[0].text;
-  assert.match(await shown(), /^# Vehicle diagnostic report\n\nCollected [^]*Stored codes: P0420/);
+  assert.match(await shown(), /^# Vehicle diagnostic report\n\nCollected [^(\n]+ through a generic [^]*Stored codes: P0420/, 'it is not called a report of this session');
   await new Promise(r => setTimeout(r, 5));
   await atTheCar('healthy');
   const { earlier, later, stored_dtcs } = await call('compare_diagnostic_reports');

@@ -290,9 +290,9 @@ test('on an older car with two modules that both send the number, the advice hel
   assert.deepEqual([vin, module], [VIN, '10']);
 });
 
-test('an answer that comes one request late does not put the number into another tool or a report', async t => {
-  for (const address of ['7E8', '10']) {
-    const car = carWith({ [address]: `${ZEROS}${CHASSIS}` }), send = car.sendRaw, client = await session(t, car);
+test('an answer that comes one request late does not put the number into another tool or a report, even without its first character', async t => {
+  for (const [address, number, damage] of [['7E8', CHASSIS], ['10', CHASSIS], ['7E8', VIN, text => text.replace('4902', '902')]]) {
+    const car = carWith({ [address]: number.padStart(17, '\0') }, damage), send = car.sendRaw, client = await session(t, car);
     await read(client, 'read_dtcs');
     // As after one prompt too many: from now on, every answer is that to the request before.
     let before = '\r\r';
@@ -301,10 +301,10 @@ test('an answer that comes one request late does not put the number into another
       await read(client);
       const result = JSON.stringify(await client.callTool({ name, arguments: {} }));
       assert.match(result, /the answer is not shown, because it can contain the number of the car/, name);
-      assert.ok(!givesAway(result, CHASSIS, 4), result);
+      assert.ok(!givesAway(result, number, 4), result);
     }
     const report = JSON.stringify(await client.callTool({ name: 'format_diagnostic_report', arguments: {} }));
-    assert.ok(!givesAway(report, CHASSIS, 4), report);
+    assert.ok(!givesAway(report, number, 4), report);
   }
 });
 

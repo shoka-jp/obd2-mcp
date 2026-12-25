@@ -19,7 +19,7 @@ In scope:
 - **Vehicle commands without the documented safeguards** — any way to send mode 04 (clear codes) or any command other than the documented read-only requests without `OBD2MCP_ENABLE_CLEAR=1`, `confirm=true` and the user's form confirmation, including through tool arguments, connection settings or prompts.
 - **Misleading results** — a crafted adapter or vehicle response that makes the server report missing, failed or unknown data as a clean or complete result.
 - **Prompt injection through tool output** — adapter-controlled text (such as the `ATI` identity or error messages) that can instruct the AI client to take actions the user did not ask for.
-- **Identifying data exposure** — the VIN or chassis number, serial numbers or other identifiers appearing where the documentation says they are omitted (for example `read_diagnostic_report` or `list_serial_ports`).
+- **Identifying data exposure** — the VIN or chassis number, serial numbers or other identifiers appearing where the documentation says they are omitted (for example `read_diagnostic_report`, `list_serial_ports`, or a file written with `--record` or `--save`).
 - **Supply chain** — tampering with release assets (`.tgz`, `.mcpb`, `SHA256SUMS`), workflows or bundled dependencies.
 
 Out of scope (use a public issue): ordinary bugs, documentation errors, adapter or vehicle compatibility (use the [real setup report](https://github.com/shoka-jp/obd2-mcp/issues/new?template=hardware-report.yml)), and the inherent limits described in the README's safety section.
@@ -47,7 +47,7 @@ obd2-mcpは、AIアシスタントがELM327アダプタ経由で車両にコマ�
 - **安全装置を通らない車両コマンド** — `OBD2MCP_ENABLE_CLEAR=1`、`confirm=true`、利用者のフォーム確認を経ずに、モード04（コード消去）や、文書化された読み取り以外のコマンドを送れる方法。ツール引数、接続設定、プロンプト経由を含みます。
 - **誤解を招く結果** — 細工したアダプタや車両の応答で、取得できない・失敗した・不明なデータが「異常なし」や「すべて取得済み」として報告される問題。
 - **ツール出力経由のプロンプトインジェクション** — アダプタが返す文字列（`ATI` の識別情報やエラーメッセージなど）で、利用者が求めていない操作をAIに指示できる問題。
-- **識別情報の露出** — 文書で除外するとしている車台番号・シリアル番号などの識別情報が出力に含まれる問題（`read_diagnostic_report` や `list_serial_ports` など）。
+- **識別情報の露出** — 文書で除外するとしている車台番号・シリアル番号などの識別情報が出力に含まれる問題（`read_diagnostic_report`、`list_serial_ports`、`--record` や `--save` で保存したファイルなど）。
 - **サプライチェーン** — リリース資産（`.tgz`・`.mcpb`・`SHA256SUMS`）、ワークフロー、同梱する依存パッケージの改ざん。
 
 対象外（公開Issueへ）：通常の不具合、説明の誤り、アダプタや車両との相性（[実機での動作報告](https://github.com/shoka-jp/obd2-mcp/issues/new?template=hardware-report.yml)へ）、READMEの安全設計に書かれている本来の制限。

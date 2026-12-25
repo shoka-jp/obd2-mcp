@@ -89,7 +89,7 @@ const messageOf = (err: unknown): string => (err instanceof Error ? err.message 
 
 /** What the car says is needed as it is. Neither command asks for its number, but the answer to an earlier program can arrive late. */
 const forEverybody = (cmd: string, answer: string): string =>
-  /^09 ?02/.test(cmd) ? NOT_SHOWN : cmd.startsWith("AT") ? aboutItself(answer) : withoutLateNumber(answer);
+  /^09 ?02/.test(cmd) ? NOT_SHOWN : cmd.startsWith("AT") ? aboutItself(answer) : withoutLateNumber(answer, cmd.startsWith("09"));
 
 const printable = (text: string): string =>
   text.replace(/[^ -[\]-~]/g, c => (c === "\r" ? "\\r" : c === "\n" ? "\\n" : c === "\\" ? "\\\\" : `\\x${(c.charCodeAt(0) & 0xff).toString(16).padStart(2, "0")}`));

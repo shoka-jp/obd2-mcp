@@ -328,7 +328,8 @@ export function renderReport(report: Record<string, unknown>, lang: ReportLangua
   const t = T[lang];
   const lines: string[] = [`# ${t.title}`, ""];
   if (report.simulated === true) lines.push(t.simulated, "");
-  const number = typeof report.session_report_number === "number" ? report.session_report_number : undefined;
+  // One from the report folder is no report "of this session".
+  const number = typeof report.session_report_number === "number" && report.loaded_from === undefined ? report.session_report_number : undefined;
   lines.push(t.collected(formatTime(report.started_at) ?? t.unavailable, number), "", t.disclaimer, "");
 
   const failure = ({ error }: { ok: false; error: string | null }) => {

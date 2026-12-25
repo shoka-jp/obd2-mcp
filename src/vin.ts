@@ -252,5 +252,9 @@ export const withoutNumber = (error: string) =>
 /**
  * When an adapter sends one prompt too many, every later answer comes one request late. Then the error of any other request
  * can quote the answer to 0902, also in a report that is meant to be shared. It begins with 4902 and the number of a line.
+ * If that beginning is damaged, the lines behind it on CAN still show it: seven letters, digits or hyphens in a row. The names
+ * and software numbers of control modules have such lines, too: `names` says that the text can hold them.
  */
-export const withoutLateNumber = (text: string) => text.replace(/49 ?02 ?0[1-5](?: ?[\dA-F]{2}){3}.*$/s, NOT_SHOWN);
+export const withoutLateNumber = (text: string, names = false) =>
+  (names ? text : text.replace(/(?:[12]:|2[12]) ?(?:(?:2D|3\d|4[1-9A-F]|5[\dA]) ?){7}.*$/s, NOT_SHOWN))
+    .replace(/49 ?02 ?0[1-5](?: ?[\dA-F]{2}){3}.*$/s, NOT_SHOWN);

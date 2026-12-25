@@ -129,7 +129,7 @@ function carDifferences(earlier: Report, later: Report): string[] {
   const [a, b] = [section(earlier, "read_readiness", "earlier"), section(later, "read_readiness", "later")];
   if (!a.known || !b.known) return [];
   const code = (v: unknown) => (isObject(v) && typeof v.code === "number" ? v.code : null);
-  // Up to v0.10.0, a report says "spark_ignition" for every car that does not set the bit for a diesel, and older diesels
+  // Up to v0.9.0, a report says "spark_ignition" for every car that does not set the bit for a diesel, and older diesels
   // never set it. So the word proves nothing without the fuel that the car reports.
   const engine = (data: Record<string, unknown>) => (data.engine_type === "compression_ignition" ? data.engine_type : engineFor(code(data.fuel_type) ?? undefined) ?? null);
   const sensors = (v: unknown) => (isObject(v) && Array.isArray(v.present) ? `${v.pid} ${v.present.join()}` : null);

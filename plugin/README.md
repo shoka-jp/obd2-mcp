@@ -25,6 +25,7 @@ You need Claude Code, [Git](https://git-scm.com/) and [Node.js](https://nodejs.o
 - **It only reads.** Clearing codes on a real car is switched off, and the settings of this plugin have no switch for it.
 - **Not yet confirmed on a real car.** The project tests with simulated cars and adapters. Please [tell us how it went](https://github.com/shoka-jp/obd2-mcp/issues/new?template=hardware-report.yml).
 - **Results are observations, not a diagnosis.** Read only while the car is parked.
+- **No tools?** `/plugin` shows the reason under **Errors**, for example that the download failed. Then start Claude Code again where you have internet.
 - **Help:** [troubleshooting](https://github.com/shoka-jp/obd2-mcp/blob/main/docs/troubleshooting.md), [issues](https://github.com/shoka-jp/obd2-mcp/issues).
 
 ### Privacy policy
@@ -54,6 +55,7 @@ Claude Code、[Git](https://git-scm.com/)、[Node.js](https://nodejs.org/) 22ま
 - **読むだけです。** 実車のコードの消去は無効にしてあり、このプラグインの設定には、有効にする項目がありません。
 - **実車ではまだ確認できていません。** 模擬の車とアダプタで試験しています。使ってみた[結果をお知らせください](https://github.com/shoka-jp/obd2-mcp/issues/new?template=hardware-report.yml)。
 - **結果は観測値で、診断ではありません。** 停車中にだけ読んでください。
+- **ツールが出ないとき：** `/plugin` の **Errors** に、ダウンロードに失敗したなどの理由が表示されます。ネットにつながる所で、Claude Codeを起動し直してください。
 - **困ったとき：** [トラブルシューティング](https://github.com/shoka-jp/obd2-mcp/blob/main/docs/troubleshooting.md#日本語)、[Issue](https://github.com/shoka-jp/obd2-mcp/issues)
 
 ### プライバシーポリシー

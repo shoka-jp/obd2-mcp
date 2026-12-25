@@ -82,7 +82,7 @@ obd2-mcp has a different shape. It is free and open source, runs on a computer, 
 - **You use Claude Desktop and prefer installing one file:** obd2-mcp.
 - **You want a report in English or Japanese to hand to a workshop, or a used-car and inspection walkthrough:** obd2-mcp.
 - **You already work in Python, or want to build on python-obd:** one of the Python servers above.
-- **You want code descriptions bundled with the server, or a dashboard and recordings you can replay without the car:** obd2-mcp has neither; look at OBD-II-MCP-Server (bundled descriptions) or obd-ii-mcp (dashboard and replay), and at what each README says has been tested.
+- **You want code descriptions bundled with the server, or a dashboard and recorded sessions to look at without the car:** obd2-mcp has neither (`--record` only keeps one check or report, to look into a problem); look at OBD-II-MCP-Server (bundled descriptions) or obd-ii-mcp (dashboard and replay), and at what each README says has been tested.
 - **You have a CAN interface instead of an ELM327 adapter, or work with heavy-duty J1939 or recorded CAN logs:** obd2-mcp does not cover that; look at Peykan, or at canbus-mcp if you are reverse engineering an unknown bus with a PCAN-USB interface.
 - **You work only in Claude Code and want each vehicle's readings kept as JSON files in a repository:** look at the obd-diagnostics plugin, and at what its README says has been tested.
 - **You want one program that reads the car and asks the model itself, without an MCP client, and you have an API key:** look at open-mechanic, and at what its README says is available now.
@@ -174,7 +174,7 @@ obd2-mcp は形が違います。無料のオープンソースで、パソコ�
 - **Claude Desktop を使っていて、ファイル 1 つで入れたい:** obd2-mcp。
 - **整備工場に渡す日本語・英語のレポートや、中古車チェック・車検前の手順がほしい:** obd2-mcp。
 - **すでに Python で作業している、または python-obd の上に作りたい:** 上の Python 製サーバーのいずれか。
-- **コードの説明がサーバーに同梱されていてほしい、またはダッシュボードや、車なしで再生できる記録がほしい:** obd2-mcp にはどちらもありません。OBD-II-MCP-Server（説明を同梱）や obd-ii-mcp（ダッシュボードと再生）を見て、それぞれの README で何が確認済みとされているかを確かめてください。
+- **コードの説明がサーバーに同梱されていてほしい、またはダッシュボードや、車なしで見返せるセッションの記録がほしい:** obd2-mcp にはどちらもありません（`--record` が残すのは 1 回の確認かレポートだけで、不具合を調べるためのものです）。OBD-II-MCP-Server（説明を同梱）や obd-ii-mcp（ダッシュボードと再生）を見て、それぞれの README で何が確認済みとされているかを確かめてください。
 - **ELM327 アダプタではなく CAN インターフェースを使う、または大型車の J1939 や記録済みの CAN ログを扱いたい:** obd2-mcp の対象外です。Peykan を見てください。PCAN-USB インターフェースで未知のバスを解析したい場合は canbus-mcp もあります。
 - **Claude Code だけで作業していて、車ごとの読み取り結果を JSON ファイルとしてリポジトリに残したい:** obd-diagnostics プラグインを見て、README で何が確認済みとされているかを確かめてください。
 - **MCP クライアントを使わず、車を読んでモデルに問い合わせるところまで 1 つのプログラムで済ませたい（API キーは持っている）:** open-mechanic を見て、README で現在使えるとされている範囲を確かめてください。
