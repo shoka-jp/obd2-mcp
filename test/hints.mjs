@@ -5,7 +5,7 @@ import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { Elm327 } from '../dist/elm327.js';
 import { MockTransport } from '../dist/mock.js';
 import { buildServer } from '../dist/server.js';
-import { clearingHint, errorHint } from '../dist/hints.js';
+import { atTerminal, clearingHint, errorHint } from '../dist/hints.js';
 
 test('common adapter and vehicle errors get a plain-language next step', () => {
   for (const [message, pattern] of [
@@ -40,6 +40,26 @@ test('common adapter and vehicle errors get a plain-language next step', () => {
   ]) {
     assert.match(errorHint(message) ?? '', pattern, message);
   }
+});
+
+test('at a terminal, no next step speaks of a chat or its tools', () => {
+  const timeout = 'Timeout waiting for adapter response to "0101" (8000 ms)';
+  for (const [message, expected, connection] of [
+    [timeout, /turn it ON again\. .*Then run the command again\. If that fails, unplug the adapter for a few seconds/],
+    [timeout, /Do not pair it in the Bluetooth settings\. Then run the command again/, 'ble:d2e2f3010203'],
+    ['connect ECONNREFUSED 192.168.0.10:35000', /on the adapter's own WiFi network \([^)]*\)\. Then check the address/],
+    ['Adapter error for "010C": CAN ERROR', /push it back in fully and run the command again; after that, try another adapter/],
+    ['Unexpected response to "0105": 410C0BB8', /out of step\. Run the command again\. If it keeps happening/],
+    ['Adapter rejected ATSP0: ?', /look at obd2-mcp --list-ports\. If the program has found this device by itself, try once more/],
+    ['Invalid adapter identity: ?', /look at obd2-mcp --list-ports\.$/],
+    ['Ambiguous response to "0105": 2 control modules answered (6E, 7A)', /The codes of every module can be read all the same\. For the other readings/],
+  ]) {
+    const hint = atTerminal(errorHint(message, connection));
+    assert.match(hint, expected, message);
+    assert.doesNotMatch(hint, /Claude|reconnect|find_adapter|list_serial_ports|read_dtcs/, message);
+  }
+  const other = errorHint('Adapter error for "0101": UNABLE TO CONNECT');
+  assert.equal(atTerminal(other), other);
 });
 
 test('a Bluetooth LE adapter gets its own next step, without pairing', () => {

@@ -1,23 +1,29 @@
 import { closeSync, openSync, writeSync } from "node:fs";
-import { scrub } from "./check.js";
+import { anonymous, PROGRAM, type CheckTarget } from "./check.js";
 import type { Transport } from "./transport.js";
-import { VERSION } from "./version.js";
+import { NOT_SHOWN, withoutLateNumber } from "./vin.js";
 
 /**
- * `obd2-mcp --check --record <file>`: writes down what was sent to the adapter and what came back, so that a problem with a real
- * car can be looked into, and tried again, without that car (test/replay.mjs plays such a file back). Nothing more is sent for it.
+ * `obd2-mcp --check --record <file>`, also with --report: writes down what was sent to the adapter and what came back, so that a
+ * problem with a real car can be looked into, and tried again, without that car (test/replay.mjs plays such a file back). Nothing
+ * more is sent for it.
  *
  * One line for each message: the seconds since the start, then ">" and what was sent, "<" and what came back, or "!" and why
- * nothing came back. A line end inside a message is written as \r, any other unusual character as \xNN.
+ * nothing came back. A line end inside a message is written as \r, any other unusual character as \xNN. "# end" stands at the
+ * end: without it, the program was stopped or could not write.
  */
 export class RecordingTransport implements Transport {
+  private readonly inner: Transport;
   private readonly file: number;
   private readonly started: number;
+  private problem?: string;
 
-  constructor(private readonly inner: Transport, path: string, private readonly now: () => number = () => Date.now()) {
+  constructor(target: CheckTarget, path: string, command: "--check" | "--report" = "--check", private readonly now: () => number = () => performance.now()) {
+    this.inner = target.transport;
     this.file = openSync(path, "wx"); // never overwrites an earlier recording
     this.started = now();
-    this.write(`# obd2-mcp ${VERSION}, recording of --check. Read-only: no VIN or chassis number was asked for, and no codes were cleared.`);
+    this.write(`# ${PROGRAM} · recording of ${command} · ${target.mock ? "simulated car" : `${target.kind} (${target.how})`}`);
+    this.write("# Holds trouble codes, sensor values, and names and software numbers of the control modules. No VIN or chassis number was asked for, and no codes were cleared.");
     this.write("# seconds, then > sent, < received, ! no answer");
   }
 
@@ -34,10 +40,9 @@ export class RecordingTransport implements Transport {
   }
 
   async sendRaw(cmd: string, timeoutMs?: number): Promise<string> {
-    this.line(">", printable(cmd));
+    this.line(">", cmd);
     const answer = await this.note(() => this.inner.sendRaw(cmd, timeoutMs));
-    // The check does not ask for the number of the car. If something else ever does, the answer stays out of the file.
-    this.line("<", /^09 ?02/.test(cmd) ? "(not written: it can hold the VIN or chassis number)" : `${printable(answer)}${this.inner.hadNul ? " (with NUL)" : ""}`);
+    this.line("<", `${printable(forEverybody(cmd, answer))}${this.inner.hadNul ? " (with NUL)" : ""}`);
     return answer;
   }
 
@@ -45,9 +50,11 @@ export class RecordingTransport implements Transport {
     return this.inner.close();
   }
 
-  /** The check is over: nothing more is written. */
-  end(): void {
-    closeSync(this.file);
+  /** The car has been read: nothing more is written. Returns why the recording is not complete, if something could not be written. */
+  end(): string | undefined {
+    this.write("# end");
+    this.attempt(() => closeSync(this.file));
+    return this.problem;
   }
 
   /** Errors name the port or the address, which nobody else needs to know. */
@@ -55,7 +62,7 @@ export class RecordingTransport implements Transport {
     try {
       return await action();
     } catch (err) {
-      this.line("!", scrub(err instanceof Error ? err.message : String(err)));
+      this.line("!", printable(anonymous(messageOf(err))));
       throw err;
     }
   }
@@ -65,9 +72,27 @@ export class RecordingTransport implements Transport {
   }
 
   private write(line: string): void {
-    writeSync(this.file, `${line}\n`);
+    if (this.problem === undefined) this.attempt(() => writeSync(this.file, `${line}\n`));
+  }
+
+  /** A full disk ends the recording, but not the reading. */
+  private attempt(action: () => void): void {
+    try {
+      action();
+    } catch (err) {
+      this.problem ??= messageOf(err);
+    }
   }
 }
+
+const messageOf = (err: unknown): string => (err instanceof Error ? err.message : String(err));
+
+/**
+ * What the car says is needed as it is. Neither command asks for its number, but the answer to an earlier program can arrive
+ * late, in front of the adapter's name. That name is the adapter's own text, which can hold an address, too.
+ */
+const forEverybody = (cmd: string, answer: string): string =>
+  /^09 ?02/.test(cmd) ? NOT_SHOWN : withoutLateNumber(cmd.startsWith("AT") ? anonymous(answer).replace(/(?:[\dA-F][: ]?){12,}/gi, "<data>") : answer);
 
 const printable = (text: string): string =>
   text.replace(/[^ -[\]-~]/g, c => (c === "\r" ? "\\r" : c === "\n" ? "\\n" : c === "\\" ? "\\\\" : `\\x${(c.charCodeAt(0) & 0xff).toString(16).padStart(2, "0")}`));

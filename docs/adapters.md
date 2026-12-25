@@ -44,22 +44,25 @@ The OBD-II port is a 16-pin socket, usually **under the dashboard on the driver'
 
 ### Without internet at the car
 
-Claude cannot answer without internet, but obd2-mcp can read without it. So read the car first, and ask later. This needs [Node.js](https://nodejs.org/) 22 or 24 and a terminal. Run this once at home, so that nothing has to be downloaded at the car:
+Claude cannot answer without internet, but obd2-mcp can read without it. So read the car first, and ask later. This needs [Node.js](https://nodejs.org/) 22 or 24. After installing it, and while you are still online, open the Terminal, or on Windows the Command Prompt (type `cmd` in the Start menu; PowerShell may refuse the commands), and install the command:
 
 ```bash
-npx -y --package=https://github.com/shoka-jp/obd2-mcp/releases/download/v0.10.0/obd2-mcp-0.10.0.tgz obd2-mcp --version
+npm install -g https://github.com/shoka-jp/obd2-mcp/releases/download/v0.10.0/obd2-mcp-0.10.0.tgz
+obd2-mcp --version
 ```
+
+The second line shows the version. If the first one ends with `EACCES` (macOS or Linux), put `sudo` and a space in front of it. Starting it with `npx` instead does not work here: `npx` needs the internet every time.
 
 At the car, plug the adapter in and turn the ignition on. For a WiFi adapter, join its network and add `--wifi`.
 
 ```bash
-npx -y --package=https://github.com/shoka-jp/obd2-mcp/releases/download/v0.10.0/obd2-mcp-0.10.0.tgz obd2-mcp --report --save car-reports
+obd2-mcp --report --save car-reports
 ```
 
-It shows a report that you can read yourself, and keeps it in the folder `car-reports`: as text (`.md`) and as data (`.json`), without the VIN or chassis number. Back online, there are two ways to ask about it:
+It shows a report that you can read yourself, and keeps it in the folder `car-reports`: as text (`.txt`) and as data (`.json`), without the VIN or chassis number. That folder is where you ran the command, usually in your user folder: `explorer .` (Windows) or `open .` (macOS) in the same terminal shows it. Back online, there are two ways to ask about it:
 
-- **Attach the text file to a chat** with Claude or another AI app, on the phone, too: *"What do these readings mean, and what should I check first?"*
-- **Claude Desktop extension:** choose this folder once as **Report history folder** in the settings and restart. Claude then finds the reports by itself, and can compare them with later ones.
+- **Attach the text file to a chat** with Claude or another AI app, also on the phone if you send it there: *"What do these readings mean, and what should I check first?"*
+- **Claude Desktop extension:** choose this folder once as **Report history folder** in the settings of the extension, and restart Claude Desktop. From then on, ask: *"Show me the last saved report of my car, and explain it."* Claude can also compare it with later ones.
 
 ### Bluetooth LE-only adapters (experimental)
 
@@ -114,22 +117,25 @@ OBD-IIポートは16ピンのコネクタで、多くは**運転席側のダッ�
 
 ### 車のそばでネットが使えないとき
 
-Claudeはネットがないと答えられませんが、obd2-mcpはネットがなくても車を読めます。先に読んでおいて、後で聞きましょう。[Node.js](https://nodejs.org/) 22または24とターミナルが必要です。車のそばでダウンロードしなくて済むように、家で一度実行しておきます。
+Claudeはネットがないと答えられませんが、obd2-mcpはネットがなくても車を読めます。先に読んでおいて、後で聞きましょう。[Node.js](https://nodejs.org/) 22または24が必要です。入れたあと、ネットにつながっているうちに、ターミナル（Windowsではコマンドプロンプト。スタートメニューで `cmd` と入力します。PowerShellでは実行できないことがあります）を開き、コマンドをインストールしておきます。
 
 ```bash
-npx -y --package=https://github.com/shoka-jp/obd2-mcp/releases/download/v0.10.0/obd2-mcp-0.10.0.tgz obd2-mcp --version
+npm install -g https://github.com/shoka-jp/obd2-mcp/releases/download/v0.10.0/obd2-mcp-0.10.0.tgz
+obd2-mcp --version
 ```
+
+2行目でバージョンが表示されれば完了です。1行目が `EACCES` で終わったら（macOSとLinux）、先頭に `sudo` と空白を付けてやり直します。`npx` で起動する方法は、ここでは使えません。`npx` は毎回インターネットを必要とするためです。
 
 車のそばでは、アダプタを挿してイグニッションをONにします。WiFiのアダプタでは、アダプタのWiFiにつなぎ、`--wifi` を加えます。
 
 ```bash
-npx -y --package=https://github.com/shoka-jp/obd2-mcp/releases/download/v0.10.0/obd2-mcp-0.10.0.tgz obd2-mcp --report --lang ja --save car-reports
+obd2-mcp --report --lang ja --save car-reports
 ```
 
-自分でも読めるレポートが表示され、`car-reports` フォルダに、文章（`.md`）とデータ（`.json`）で残ります。VINや車台番号は含みません。ネットにつながったら、次のどちらかで聞けます。
+自分でも読めるレポートが表示され、`car-reports` フォルダに、文章（`.txt`）とデータ（`.json`）で残ります。VINや車台番号は含みません。このフォルダは、コマンドを実行した場所（多くはユーザーのフォルダ）にできます。同じターミナルで `explorer .`（Windows）か `open .`（macOS）を実行すると表示されます。ネットにつながったら、次のどちらかで聞けます。
 
-- **文章のファイルを、チャットに添付する。** Claudeでも、ほかのAIアプリでも、スマートフォンからでも構いません。「この読み取り結果は何を意味しますか？最初に何を確認すればいいですか？」と聞きます。
-- **Claude Desktopの拡張機能を使う。** 設定の **Report history folder** に一度このフォルダを選んで再起動すると、Claudeが自分でレポートを見つけ、後のレポートと比べることもできます。
+- **文章のファイルを、チャットに添付する。** Claudeでも、ほかのAIアプリでも構いません。スマートフォンにファイルを送れば、スマートフォンからでも聞けます。「この読み取り結果は何を意味しますか？最初に何を確認すればいいですか？」と聞きます。
+- **Claude Desktopの拡張機能を使う。** 拡張機能の設定の **Report history folder** に一度このフォルダを選び、Claude Desktopを再起動します。その後は、「保存してある最新の車のレポートを見せて、説明して」と頼むだけです。後のレポートと比べることもできます。
 
 ### Bluetooth LE専用アダプタ（実験的）
 

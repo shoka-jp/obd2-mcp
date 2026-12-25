@@ -92,7 +92,7 @@ body:
     id: check
     attributes:
       label: "Output of obd2-mcp --check (optional, v0.9.0+) / obd2-mcp --check の出力（任意）"
-      description: "Run `obd2-mcp --check` in a terminal with the adapter plugged in and the ignition on (add `--wifi` for a WiFi adapter, `--ble` for a Bluetooth LE-only one). It is read-only and leaves out the VIN or chassis number, port names and addresses. With `--record my-car.txt` it also writes down what the adapter and the car said; if a step failed, drag that file into the field for errors. / アダプタを挿してイグニッションONで `obd2-mcp --check` を実行（WiFiは `--wifi`、Bluetooth LE専用は `--ble` を追加）。読み取りのみで、車台番号やポート名・アドレスは含みません。`--record my-car.txt` を付けると、アダプタと車が返した内容もファイルに残します。失敗した項目があれば、エラーの欄にドラッグしてください。"
+      description: "Run `obd2-mcp --check` in a terminal with the adapter plugged in and the ignition on (add `--wifi` for a WiFi adapter, `--ble` for a Bluetooth LE-only one). It is read-only and leaves out the VIN or chassis number, port names and addresses. With `--record my-car.txt` (v0.10.0+) it also writes down what the adapter and the car said: codes, sensor values, names and software numbers of the control modules. Drag that file into the next field, above all if a step failed. / アダプタを挿してイグニッションONで `obd2-mcp --check` を実行（WiFiは `--wifi`、Bluetooth LE専用は `--ble` を追加）。読み取りのみで、車台番号やポート名・アドレスは含みません。`--record my-car.txt`（v0.10.0以降）を付けると、アダプタと車が返した内容（コード、センサーの値、制御ユニットの名前とソフトウェアの番号）もファイルに残します。とくに失敗した項目があるときは、そのファイルを次の欄にドラッグしてください。"
       render: markdown
     validations:
       required: false

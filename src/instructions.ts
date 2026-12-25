@@ -10,7 +10,8 @@ export const CONNECT_FIRST =
 export const WIFI_FIRST =
   "The network of a WiFi adapter usually has no internet, and Claude cannot answer without it. Before the user joins that network, say that a second internet connection is needed at the same time, for example a phone connected by USB cable (this has not been tested).";
 /** Behind it, where there is room: the server instructions have to stay short. */
-export const WITHOUT_INTERNET = "Without one, they can read the car with obd2-mcp --report in a terminal and bring you the text later.";
+export const WITHOUT_INTERNET =
+  "Without one, they can read the car with obd2-mcp --report in a terminal and ask you about it later. It has to be installed while they are online: https://github.com/shoka-jp/obd2-mcp/blob/main/docs/adapters.md#without-internet-at-the-car";
 
 /**
  * Server-level guidance sent to MCP clients at initialization. Clients that

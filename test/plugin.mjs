@@ -21,14 +21,20 @@ test('the marketplace of this repository leads to the plugin', () => {
   assert.ok(existsSync(at(`${plugins[0].source}/.claude-plugin/plugin.json`)));
 });
 
-test('the plugin has the picture and the text that the plugin directory asks for', () => {
+test('the plugin has the picture that the plugin directory asks for', () => {
   const icon = readFileSync(at('plugin/.claude-plugin/icon.png'));
   assert.equal(icon.toString('latin1', 1, 4), 'PNG');
   const [width, height] = [icon.readUInt32BE(16), icon.readUInt32BE(20)];
   assert.ok(width === height && width >= 512 && width <= 2048, `${width} x ${height}`);
   assert.deepEqual(icon, readFileSync(at('mcpb/icon.png')), 'the same picture as in Claude Desktop');
-  const readme = readFileSync(at('plugin/README.md'), 'utf8');
-  assert.match(readme, /\/plugin install obd2-mcp --marketplace shoka-jp\/obd2-mcp/);
-  assert.match(readme, /PRIVACY\.md/);
-  assert.ok(existsSync(at('PRIVACY.md')));
+});
+
+test('the texts say how to install and set up the plugin, and have the privacy section that the directory asks for', () => {
+  for (const file of ['README.md', 'README.ja.md', 'plugin/README.md']) {
+    const text = readFileSync(at(file), 'utf8');
+    assert.match(text, /\/plugin install obd2-mcp --marketplace shoka-jp\/obd2-mcp/, file);
+    assert.ok(text.includes(`**${plugin.displayName}**`), `${file}: the plugin has another name in the list of /plugin`);
+    assert.match(text, /^##+ (Privacy policy|プライバシーポリシー)$/m, file);
+  }
+  for (const url of json('mcpb/manifest.json').privacy_policies) assert.ok(existsSync(at(url.split('/blob/main/')[1])), url);
 });

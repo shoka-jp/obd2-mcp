@@ -35,7 +35,7 @@ const HINTS: Array<[RegExp, string]> = [
   [STOPPED_ANSWERING, `The adapter stopped answering. If the ignition was switched off, turn it ON again. Check that the adapter is plugged in and its light is on; for Bluetooth, that it is still paired and close to the computer. ${RECONNECT}`],
   [
     /ECONNREFUSED|EHOSTUNREACH|ENETUNREACH|ETIMEDOUT|Timed out after \d+ ms connecting/i,
-    "Could not reach the WiFi adapter. This computer must be on the adapter's own WiFi network (often named OBDII or WiFi_OBDII). That network usually has no internet, and Claude cannot answer without it: before joining, set up a second internet connection, for example a phone connected by USB cable (this has not been tested), or read the car with obd2-mcp --report in a terminal and ask about the text later. Then check the address, commonly tcp:192.168.0.10:35000.",
+    "Could not reach the WiFi adapter. This computer must be on the adapter's own WiFi network (often named OBDII or WiFi_OBDII). That network usually has no internet, and Claude cannot answer without it: before joining, set up a second internet connection, for example a phone connected by USB cable (this has not been tested), or read the car with obd2-mcp --report in a terminal and ask about it later (docs/adapters.md says how). Then check the address, commonly tcp:192.168.0.10:35000.",
   ],
   [/Adapter rejected AT/i, "The device on this port answered, but not like an ELM327 adapter. It may be the wrong port: ask to find the adapter (find_adapter), or check list_serial_ports. If find_adapter has already named this device, try once more; if that fails too, obd2-mcp cannot use it, and searching again does not help."],
   [/Invalid adapter identity/i, "The device on this port answered, but not like an ELM327 adapter. It may be the wrong port: ask to find the adapter again (find_adapter), or check list_serial_ports."],
@@ -83,6 +83,18 @@ export function errorHint(message: string, connection = ""): string | undefined 
   if (ble && STOPPED_ANSWERING.test(message)) return BLE_STOPPED;
   return HINTS.find(([pattern]) => pattern.test(message))?.[1];
 }
+
+const IN_A_CHAT: Array<[string | RegExp, string]> = [
+  [RECONNECT, "Then run the command again. If that fails, unplug the adapter for a few seconds, plug it back in and try once more."],
+  [/ That network usually has no internet.*?(?= Then check the address)/, ""],
+  [/ask to find the adapter(?: again)? \(find_adapter\), or check list_serial_ports/, "look at obd2-mcp --list-ports"],
+  ["If find_adapter has already named this device", "If the program has found this device by itself"],
+  ["If the adapter was in another car before, call reconnect and read again. read_dtcs still shows the codes of every module.", "The codes of every module can be read all the same."],
+  ["Ask Claude to reconnect (the reconnect tool), then read again", "Run the command again"],
+  ["ask Claude to reconnect", "run the command again"],
+];
+/** The same next step for a command in a terminal: nobody is there to ask, and the command connects anew each time. */
+export const atTerminal = (hint: string): string => IN_A_CHAT.reduce((text, [chat, terminal]) => text.replace(chat, terminal), hint);
 
 /**
  * The next step after a failed request to clear codes, if it may have reached the car: some or all codes may be gone

@@ -244,9 +244,15 @@ test('inspection_check reads readiness and permanent codes, explains typical rul
     assert.match(body, /\n\d+\. In the US, programs following EPA guidance fail a car when the warning light is commanded on/);
     assert.match(body, /California allows only the EVAP monitor to be incomplete .* permanent code, and Oregon does not accept an incomplete catalyst or EVAP monitor/);
     assert.match(body, /\n\d+\. In Japan, a warning light that stays on is enough to fail/);
-    // The official app of the OBD inspection judges more than the safety systems, and this tool can read a part of it.
-    assert.match(body, /\"OBD検査対象\" in the remarks \(備考\) .*judges the battery voltage, the warning light, the readiness monitors, .*\(特定DTC\)\. This tool can read the voltage \(read_battery_voltage\), the warning light, the monitors and the emission codes\. It cannot read the safety systems/);
-    assert.match(body, /asking the workshop to run the official check \(OBD確認\) some weeks before/);
+    // Which cars get the OBD inspection: the certificate says so, not the model year. The others are not measured by it.
+    assert.match(body, /The model year does not tell which: these cars are marked "OBD検査対象" in the remarks \(備考\) .*If the user has not said whether this stands there, ask them to look\. An unmarked car gets no OBD inspection and, as far as this project knows, incomplete monitors do not count for it\.\n/);
+    // Its official app judges more than the safety systems, and this tool can read a part of it. What nobody here knows gets no number.
+    assert.match(body, /\n\d+\. For a marked car in Japan, or if the user cannot tell, call read_battery_voltage, too\. An official app judges the voltage, the warning light, the monitors, .*\(特定DTC\), which fail the car even when the light is off\. This tool cannot read the safety systems/);
+    assert.match(body, /does not know which codes count, how many monitors may be incomplete or which voltage is enough\. Say so: a clean result here does not guarantee passing/);
+    // A workshop may not run the app for everybody.
+    assert.match(body, /asking the workshop that services the car to run its check mode \(OBD確認\) some weeks before the inspection\. .*only for cars that it has serviced/);
+    // Driving for days completes monitors; it is no advice for a warning light.
+    assert.match(body, /if the warning light is off, suggest driving normally and checking again/);
     assert.match(body, /only if incomplete monitors count for this car in that country, not ready yet .*If you do not know whether they count there, say so/);
     assert.match(body, /Never suggest clearing codes, disconnecting the battery/);
     assert.match(body, /Do not promise that the car will pass/);
