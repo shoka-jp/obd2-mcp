@@ -58,7 +58,8 @@ test('mock discovery advertises implemented sensors using only support queries',
   assert.deepEqual(data.unknown_sensor_names, []);
   assert.equal(data.oxygen_layout_dependent_sensor_names, undefined);
   // The odometer (A6) lies beyond 0140, so the car advertises 0160, 0180 and 01A0 and nothing later.
-  assert.deepEqual(commands.filter(command => !command.startsWith('AT')), ['0100', '0120', '0140', '0160', '0180', '01A0']);
+  // When a single module answers, 0100 is sent twice: that one could be the gearbox.
+  assert.deepEqual(commands.filter(command => !command.startsWith('AT')), ['0100', '0100', '0120', '0140', '0160', '0180', '01A0']);
   assert.deepEqual(data.blocks[2].supported_pids, ['41', '42', '43', '44', '45', '46', '49', '4A', '4C', '4D', '4E', '51', '5C', '5E', '60']);
   assert.deepEqual(data.blocks[3].supported_pids, ['80']);
   assert.deepEqual(data.blocks[5].supported_pids, ['A6']);
@@ -91,7 +92,7 @@ test('a valid all-zero bitmap differs from unavailable support data', async t =>
   assert.deepEqual(data.supported_sensor_names, []);
   assert.equal(data.not_advertised_sensor_names.length, mockPidNames().length);
   assert.deepEqual(data.unknown_sensor_names, []);
-  assert.deepEqual(commands.filter(command => !command.startsWith('AT')), ['0100']);
+  assert.deepEqual(commands.filter(command => !command.startsWith('AT')), ['0100', '0100']);
 });
 
 test('no initial data leaves every sensor unknown, not unsupported', async t => {
@@ -210,7 +211,7 @@ test('later calls rediscover support instead of retaining a stale bitmap', async
   assert.deepEqual((await read()).data.supported_sensor_names, ['rpm']);
   responses['0100'] = '41 00 08 00 00 00';
   assert.deepEqual((await read()).data.supported_sensor_names, ['coolant_temp']);
-  assert.equal(commands.filter(command => command === '0100').length, 2);
+  assert.equal(commands.filter(command => command === '0100').length, 4); // twice each time (see above)
 });
 
 // Bank 2 sensor 1 is PID 18 on a vehicle that lists its oxygen sensors with PID 13, and PID 16 on one that

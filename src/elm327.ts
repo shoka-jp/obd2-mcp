@@ -108,6 +108,8 @@ export class Elm327 {
   private seen = new Map<string, Set<string>>();
   /** Modules whose own list of PIDs (0100) has no 0101: they keep no status and no codes. */
   private codeless = new Set<string>();
+  /** Modules of older cars that were asked for their status (0101) twice in a row and have never given one. */
+  private mute = new Set<string>();
   /** Which module of an older car has refused which request ("18 03"). It is not in the answers, but that is not silence. */
   private refusals = new Set<string>();
   /**
@@ -184,6 +186,7 @@ export class Elm327 {
         this.unnamed = 0;
         this.refusals.clear();
         this.codeless.clear();
+        this.mute.clear();
         this.engineMonitors = undefined;
         this.padded.clear();
         return identity;
@@ -490,6 +493,7 @@ export class Elm327 {
     } else if (this.isMissing(cmd, lines)) {
       lines = await this.lines(cmd);
       answers = splitByModule(lines, cmd, prefix, this.padded);
+      if (cmd === "0101") for (const [module, answered] of this.seen) if (!answered.has(cmd) && !lines.some(l => isFrom(module, l))) this.mute.add(module);
     }
     if (!answers) throw new Error(`Ambiguous response to "${cmd}": the adapter does not name the control modules (${lines.join(" | ")})`);
     if (cmd === "0101") this.there = answers.map(a => a.module!).filter(module => !this.isStray(module));
@@ -511,15 +515,15 @@ export class Elm327 {
    * A loss of exactly one line can do that (with 11-bit addresses that is 20 characters, one Bluetooth LE packet): what is
    * left of this module's data then stands behind the address of another one. On the older protocols a module without codes
    * may be silent, but not when it is asked for its status (0101). A module need not know 0A or have a freeze frame: then
-   * this is one request too many.
+   * this is one request too many. One of an older car that never answers 0101 costs that only once in a session. What its
+   * own list (0100) says about 0101 does not count: some answer it all the same.
    */
   private isMissing(cmd: string, lines: string[]): boolean {
     return ["0101", "020200", ...CODE_REQUESTS].includes(cmd) && [...this.seen].some(([module, answered]) => {
       const can = module.length > 2;
-      const said = (line: string) => (can ? compact(line).startsWith(module) : compact(line).slice(4, 6) === module);
-      // On CAN 0100 counts, too: it is all that is known when the session began with another tool than read_dtcs (see findCar).
-      const expected = [cmd, "0101", ...(can ? ["0100"] : [])].some(request => answered.has(request));
-      return (can || cmd === "0101") && expected && !lines.some(said);
+      // 0100 counts, too: it is all that is known when the session began with another tool than read_dtcs (see findCar).
+      const expected = [cmd, "0101", ...(can || !this.mute.has(module) ? ["0100"] : [])].some(request => answered.has(request));
+      return (can || cmd === "0101") && expected && !lines.some(l => isFrom(module, l));
     });
   }
 
@@ -647,9 +651,9 @@ export class Elm327 {
       const responses = lines.filter(l => /^[0-9A-F\s]+$/i.test(l));
       // Text beside the one valid line can be a second answer that arrived damaged, or a sign that a list was cut.
       // For trouble codes and for clearing them, any text counts. For other requests only text that starts like the
-      // answer does, because an adapter may print harmless remarks.
+      // answer or is mostly data does, because an adapter may print harmless remarks.
       const text = lines.filter(l => !responses.includes(l));
-      const doubtful = cmd === "04" || CODE_REQUESTS.includes(cmd) ? text.length > 0 : text.some(l => compact(l).startsWith(prefix));
+      const doubtful = cmd === "04" || CODE_REQUESTS.includes(cmd) ? text.length > 0 : text.some(l => compact(l).startsWith(prefix) || isSpoiled(l));
       if (responses.length === 1 && !doubtful) hex = compact(responses[0]);
       else hex = joinNumberedLines(cmd, prefix, lines);
     }
@@ -703,6 +707,9 @@ function joinNumberedLines(cmd: string, prefix: string, raw: string[]): string {
   return prefix + lines.map(l => l.slice(6)).join("");
 }
 
+/** Whether a line with headers comes from this module: its address stands first on CAN, on the older protocols as the third byte. */
+const isFrom = (module: string, line: string) => (module.length > 2 ? compact(line).startsWith(module) : compact(line).slice(4, 6) === module);
+
 /** Whether `part` is `text` with some characters missing. */
 function isPartOf(part: string, text: string): boolean {
   let found = 0;
@@ -717,6 +724,13 @@ const changed = (cmd: string, first: string[], second: string[]) =>
 
 const isFailure = (line: string) => FATAL_PATTERNS.some(p => line.includes(p));
 
+/** A line of data with other characters in it. Remarks of adapters have fewer hex digits: BUFFER FULL, ELM327 v1.5. */
+function isSpoiled(line: string): boolean {
+  const plain = compact(line);
+  const digits = plain.replace(/[^0-9A-F]/g, "").length;
+  return digits >= 6 && digits < plain.length && digits >= plain.length * 0.75 && !/^[0-9A-F]:[0-9A-F]+$/.test(plain);
+}
+
 /**
  * Whether a line has the size of a whole one. With headers: eight bytes behind a CAN address; on the older protocols three
  * header bytes in front of the answer. Without headers: six bytes after "0:" and seven after the other frame numbers. A list
@@ -724,6 +738,7 @@ const isFailure = (line: string) => FATAL_PATTERNS.some(p => line.includes(p));
  * Otherwise an even number of bytes is a CAN list, whose second byte is the number of codes that follow.
  */
 function hasWholeSize(line: string, cmd: string, headers: boolean, filled: boolean): boolean {
+  if (isSpoiled(line)) return false;
   const plain = compact(line);
   const answer = `4${cmd[1]}`;
   const address = CAN_SENDER.exec(plain)?.[0];

@@ -10,55 +10,9 @@ import { errorHint } from '../dist/hints.js';
 import { isPending } from '../dist/modules.js';
 import { renderReport } from '../dist/report-text.js';
 import { buildServer } from '../dist/server.js';
+import { ENGINE, GEARBOX, carWith, codeBytes, hex, listOf, printed, says } from './car-fakes.mjs';
 
 // Cars on which several control modules answer the same request, for example the engine and an automatic transmission.
-
-const hex = bytes => bytes.map(byte => byte.toString(16).toUpperCase().padStart(2, '0')).join('');
-const bytesOf = text => text.match(/../g).map(byte => parseInt(byte, 16));
-
-/** One message as the adapter prints it: CAN addresses have three or eight digits, those of the older protocols two. */
-function printed(address, message, headers) {
-  const bytes = bytesOf(message);
-  if (address.length === 2) {
-    const line = `486B${address}${message}`;
-    return [headers ? line + hex([bytesOf(line).reduce((sum, byte) => (sum + byte) & 0xff)]) : message]; // three header bytes and a checksum byte
-  }
-  const frames = bytes.length <= 7 ? [[bytes.length, ...bytes]] : [[0x10, bytes.length, ...bytes.slice(0, 6)]];
-  for (let i = 6; bytes.length > 7 && i < bytes.length; i += 7) frames.push([0x20 | frames.length, ...bytes.slice(i, i + 7)]);
-  const full = frames.map(frame => [...frame, ...Array(8 - frame.length).fill(0xaa)]);
-  if (headers) return full.map(frame => address + hex(frame));
-  if (bytes.length <= 7) return [message];
-  return [hex([bytes.length]).padStart(3, '0'), ...full.map((frame, i) => `${i}:${hex(frame.slice(i ? 1 : 2))}`)];
-}
-
-/**
- * An adapter on such a car. `modules` maps an address to its answers by request: the bytes of the message, or a list
- * of messages. A function gets the number of the read and can return null (silent) or { raw } (lines as they arrived).
- */
-function carWith(modules, { ignoresHeaders = false, reversed = () => false } = {}) {
-  const car = {
-    sent: [], headers: false, reads: {}, modules, waits: [], sleep: async ms => { car.waits.push(ms); },
-    describe: () => 'tcp:192.168.0.10:35000', open: async () => {}, close: async () => {},
-    sendRaw: async command => {
-      car.sent.push(command);
-      if (command === 'ATZ') { car.headers = false; return 'ELM327 v1.5\r'; }
-      if (/^ATH[01]$/.test(command)) { car.headers = command === 'ATH1' && !ignoresHeaders; return 'OK\r'; }
-      if (command === 'ATDPN') return `A${Object.keys(modules)[0].length === 2 ? 3 : Object.keys(modules)[0].length === 3 ? 6 : 7}\r`;
-      if (command === 'ATI') return 'ELM327 v1.5\r';
-      if (command.startsWith('AT')) return 'OK\r';
-      const read = car.reads[command] = (car.reads[command] ?? 0) + 1;
-      const rows = Object.entries(modules).map(([address, answers]) => {
-        const answer = typeof answers[command] === 'function' ? answers[command](read, car.headers) : answers[command];
-        return answer?.raw ?? [answer ?? []].flat().flatMap(message => printed(address, message, car.headers));
-      });
-      if (reversed(command, read)) rows.reverse();
-      // Frames of several modules reach the adapter mixed.
-      const lines = Array.from({ length: Math.max(...rows.map(row => row.length)) }, (_, i) => rows.flatMap(row => row[i] ?? [])).flat();
-      return `${lines.length ? lines.join('\r') : 'NO DATA'}\r\r`;
-    },
-  };
-  return car;
-}
 
 const requests = car => car.sent.filter(command => !command.startsWith('AT'));
 
@@ -75,16 +29,6 @@ async function session(t, car, approval) {
     return text.startsWith('{') ? { isError: result.isError === true, ...JSON.parse(text) } : text;
   };
 }
-
-const codeBytes = codes => codes.map(code => hex([('PCBU'.indexOf(code[0]) << 6) | parseInt(code.slice(1, 3), 16), parseInt(code.slice(3), 16)])).join('');
-/** What a module says about its codes. On CAN a list begins with its length; on the older protocols it is lines of three codes. */
-const listOf = (mode, codes, can) => can ? `${mode}${hex([codes.length])}${codeBytes(codes)}` : Array.from({ length: Math.ceil(codes.length / 3) || 1 }, (_, i) => `${mode}${codeBytes(codes.slice(i * 3, i * 3 + 3))}`.padEnd(14, '0'));
-const says = ({ stored = [], pending = [], permanent, light = stored.length > 0, monitors = '076504', can = true, ...more }) => ({
-  '0101': `4101${hex([(light ? 0x80 : 0) | stored.length])}${monitors}`,
-  '03': listOf('43', stored, can), '07': listOf('47', pending, can), ...(permanent ? { '0A': listOf('4A', permanent, can) } : {}), ...more,
-});
-const ENGINE = { '0100': '4100981B8011', '010C': '410C0BB8', '0105': '41057B', '010D': '410D00', '0902': `490201${Buffer.from('1HGFC2F56GA000042').toString('hex').toUpperCase()}` }; // fictional VIN
-const GEARBOX = { '0100': '410008080000', '0105': '410550', '010D': '410D05' };
 
 for (const [label, [first, second, third], can] of [
   ['CAN with 11-bit addresses', ['7E8', '7E9'], true], ['CAN with 29-bit addresses, three modules', ['18DAF110', '18DAF11E', '18DAF128'], true], ['an older protocol', ['10', '18'], false],
@@ -145,6 +89,21 @@ test('no codes, and a light that is off, only if every module says so', async t 
   }
   const light = await read({ ...says({}), '0101': undefined });
   assert.deepEqual([light.mil_on, light.dtc_count, light.modules], [null, null, [{ address: '7E8', usual_role: 'engine', permanent_dtcs: [] }, { address: '7E9', usual_role: 'transmission', permanent_dtcs: null }]]);
+});
+
+test('the readiness monitors are never those of the gearbox alone, when the engine is silent once or its line is damaged', async t => {
+  // Asked for first, 0101 would show one answer only. A line of data with foreign characters in it is no remark of the adapter.
+  for (const [first, second, can] of [['7E8', '7E9', true], ['10', '18', false]]) for (const damaged of [null, { raw: ['410\u00fc8176504\u00fc'] }]) {
+    const engine = says({ stored: ['P0420'], can });
+    const once = answer => (read, headers) => (read === 1 && (damaged === null || !headers) ? damaged : answer);
+    const car = carWith({ [first]: { ...ENGINE, ...engine, '0101': once(engine['0101']) }, [second]: { ...GEARBOX, ...says({ light: false, monitors: '000000', can }) } });
+    const readiness = await (await session(t, car))('read_readiness');
+    assert.deepEqual([readiness.error, readiness.module, readiness.mil_on, readiness.supported_count], [undefined, first, true, 7]);
+  }
+  // The same without names: the coolant temperature of the gearbox is not that of the engine.
+  const car = carWith({ '7E8': { ...ENGINE, '0105': read => (read === 1 ? { raw: ['41!057B'] } : '41057B') }, '7E9': { '0105': '410550' } });
+  const { live_data } = await (await session(t, car))('read_live_data', { pids: ['coolant_temp'] });
+  assert.deepEqual([live_data.coolant_temp.value, live_data.coolant_temp.module], [83, '7E8']);
 });
 
 test('a NUL byte in an answer of several modules is always an error: it can stand for the line of one of them', async t => {
@@ -570,8 +529,9 @@ test('the monitors do not decide which module is the engine when anything about 
     // An answer that only one module gives is shown with its name, as before.
     assert.equal(readiness.error?.replace(/:.*/, ''), modules['6E'] && !modules['6E']['0101'] ? undefined : 'Ambiguous response to "0101"', label);
     for (const result of [supported, readiness, await call('read_dtcs')]) assert.ok(!('engine_module' in result), label);
-    // Once before the first value, and once by read_readiness and read_dtcs.
-    assert.equal(requests(car).filter(command => command === '0101').length, asked ? 3 : 2, label);
+    // Once before the first value, and once by read_readiness and read_dtcs. Once more in the session if a module never says anything to it.
+    const silent = Object.values(modules).some(answers => !answers['0101']);
+    assert.equal(requests(car).filter(command => command === '0101').length, (asked ? 3 : 2) + (silent ? 1 : 0), label);
   }
   // When it brings nothing, it is not asked for again with every value.
   const car = carWith({ '7A': { ...status('076504'), '0101': undefined }, '6E': { ...status('040000'), '0101': undefined } });

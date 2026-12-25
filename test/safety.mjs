@@ -7,7 +7,7 @@ import { TcpTransport } from '../dist/transport.js';
 import { buildServer } from '../dist/server.js';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
-import { ElicitRequestSchema } from '@modelcontextprotocol/sdk/types.js';
+import { ElicitRequestSchema, ErrorCode, McpError } from '@modelcontextprotocol/sdk/types.js';
 import { parseDtcPayload } from '../dist/dtc.js';
 import { MockTransport } from '../dist/mock.js';
 import { renderReport } from '../dist/report-text.js';
@@ -347,7 +347,7 @@ test('without the diesel bit, the engine is a petrol one only if the fuel or an 
       const data = JSON.parse((await client.callTool({ name: 'read_readiness', arguments: {} })).content[0].text);
       assert.equal(data.engine_type, engine, label);
       assert.equal(/^Nothing in the answers of this car shows.*diesel from before about 2007/.test(data.engine_type_note), engine === null, label);
-      assert.equal(car.sent.includes('0100'), asked, `${label}: 0100 is sent only when the fuel does not settle it`);
+      assert.equal(car.sent.filter(command => command === '0100').length, asked ? 2 : 1, `${label}: once to find the modules, and again only when the fuel does not settle it`);
       // The bit decides how the car names its monitors, whatever the engine is.
       assert.deepEqual([data.readiness_monitors.evaporative_system, data.supported_count, 'pm_filter' in data.readiness_monitors], ['incomplete', 8, false], label);
     } finally { await client.close(); await server.close(); }
@@ -436,6 +436,28 @@ test('real adapter clearing requires explicit elicitation approval', async () =>
         assert.equal(result.isError === true, !allowed);
         assert.equal(car.sent.filter(command => command === '04').length, allowed ? 1 : 0); // what was sent counts, not only what is said
         if (allowed) assert.equal(JSON.parse(result.content[0].text).cleared, true);
+      } finally { await client.close(); await server.close(); }
+    }
+  } finally {
+    if (old === undefined) delete process.env.OBD2MCP_ENABLE_CLEAR;
+    else process.env.OBD2MCP_ENABLE_CLEAR = old;
+  }
+});
+
+test('an approval question that nobody answers in time clears nothing, and is not blamed on the app', async () => {
+  const old = process.env.OBD2MCP_ENABLE_CLEAR;
+  process.env.OBD2MCP_ENABLE_CLEAR = '1';
+  try {
+    // After two minutes the SDK gives up with this error.
+    for (const [code, says] of [[ErrorCode.RequestTimeout, /^Not cleared: the approval question was not answered within two minutes\. Ask the user/], [ErrorCode.InternalError, /^Not cleared: the MCP client did not provide a usable user confirmation/]]) {
+      const car = adapter({ '04': '44' });
+      const { client, server } = await clientFor(car, false, {});
+      client.setRequestHandler(ElicitRequestSchema, async () => { throw new McpError(code, 'test'); });
+      try {
+        const result = await client.callTool({ name: 'clear_dtcs', arguments: { confirm: true } });
+        assert.equal(result.isError, true);
+        assert.match(JSON.parse(result.content[0].text).error, says);
+        assert.deepEqual(car.sent, []);
       } finally { await client.close(); await server.close(); }
     }
   } finally {
@@ -900,7 +922,8 @@ test('a car that does not know the first request is found all the same: the adap
   } finally { await client.close(); await server.close(); }
   // Every car answers the first request of these, and an unknown name is not a reason to ask the car anything.
   assert.deepEqual((await ask('read_dtcs')).first, ['0101', '03', '07']);
-  assert.equal((await ask('read_supported_pids')).first.filter(command => command === '0100').length, 1);
+  // This one sends 0100 itself, and once more when a single module answers: that one could be the gearbox.
+  assert.equal((await ask('read_supported_pids')).first.filter(command => command === '0100').length, 2);
   assert.deepEqual((await ask('read_live_data', { pids: ['boost'] })).first, []);
 });
 

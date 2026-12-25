@@ -57,6 +57,68 @@ test('report combines existing readers with timestamps, structured data and no V
   } finally { await client.close(); await server.close(); }
 });
 
+test('a slow car: the report ends before programs give up, and says what it has not read', async () => {
+  const mock = new MockTransport();
+  let time = 0;
+  const asked = [];
+  // Three seconds for each answer. With the 40 requests of a whole report that would be two minutes.
+  const transport = {
+    describe: () => 'serial:/private-device', open: () => mock.open(), close: () => mock.close(),
+    sendRaw: async command => {
+      if (!command.startsWith('AT')) { time += 3000; asked.push([command, time]); }
+      return mock.sendRaw(command);
+    },
+  };
+  const server = buildServer(new Elm327(transport), true, { now: () => time, reportDir: null });
+  const client = new Client({ name: 'report-test', version: '1' });
+  const [a, b] = InMemoryTransport.createLinkedPair();
+  await Promise.all([server.connect(b), client.connect(a)]);
+  try {
+    const progress = [];
+    const { structuredContent: report } = await client.callTool({ name: 'read_diagnostic_report', arguments: {} }, undefined, { onprogress: p => progress.push(p) });
+    assert.ok(time > 45000 && time < 55000, `${time} ms, last request ${asked.at(-1)}`);
+    assert.deepEqual(report.sections.read_dtcs.data.stored_dtcs, ['P0420']);
+    const live = Object.values(report.sections.read_live_data.data.live_data);
+    assert.ok(live.some(v => 'value' in v) && live.some(v => /^Not read: .* 45 seconds/.test(v.error)), JSON.stringify(live));
+    assert.deepEqual(report.sections.read_live_data.data.added_for_codes.not_answered, [], 'a sensor that nobody asked for has not failed to answer');
+    assert.equal(report.sections.read_readiness.is_error, true);
+    assert.match(report.sections.read_readiness.data.error, /^Not read: .*Read this part on its own\.$/);
+    assert.match((await client.callTool({ name: 'format_diagnostic_report', arguments: { language: 'ja' } })).content[0].text, /取得できず（時間がかかったため途中で打ち切りました）/);
+    // Clients can show what is being read, and wait longer while something happens.
+    assert.deepEqual(progress.map(p => [p.progress, p.total]), [[1, 5], [2, 5], [3, 5], [4, 5], [5, 5]]);
+    assert.equal(progress[0].message, 'Reading trouble codes (1 of 5)');
+  } finally { await client.close(); await server.close(); }
+});
+
+/** A report of the simulated car; `each` is called before every request to it. */
+async function reportWith(each, deps = {}) {
+  const mock = new MockTransport();
+  const transport = { describe: () => 'serial:/private-device', open: () => mock.open(), close: () => mock.close(), sendRaw: async command => { if (!command.startsWith('AT')) each(command); return mock.sendRaw(command); } };
+  const server = buildServer(new Elm327(transport), true, { reportDir: null, ...deps });
+  const client = new Client({ name: 'report-test', version: '1' });
+  const [a, b] = InMemoryTransport.createLinkedPair();
+  await Promise.all([server.connect(b), client.connect(a)]);
+  try { return (await client.callTool({ name: 'read_diagnostic_report', arguments: {} })).structuredContent.sections; } finally { await client.close(); await server.close(); }
+}
+
+test('the freeze frame, which takes the most requests, also ends when the time is over', async () => {
+  let time = 0;
+  const sections = await reportWith(() => { time += 5000; }, { now: () => time });
+  assert.ok(time > 45000 && time < 60000, `${time} ms`);
+  const { dtc, conditions } = sections.read_freeze_frame.data.freeze_frame;
+  assert.equal(dtc, 'P0420');
+  assert.ok(Object.values(conditions).some(v => 'value' in v) && Object.values(conditions).some(v => /^Not read: /.test(v.error)), JSON.stringify(conditions));
+});
+
+test('a report is not cut when the computer sets its clock meanwhile', async t => {
+  const real = Date.now;
+  t.after(() => { Date.now = real; });
+  let requests = 0;
+  const sections = await reportWith(() => { if (++requests === 6) Date.now = () => real() + 3600000; });
+  assert.ok(requests > 20 && Object.values(sections).every(({ is_error }) => !is_error), JSON.stringify(sections).slice(0, 300));
+  assert.ok(Object.values(sections.read_live_data.data.live_data).every(v => 'value' in v));
+});
+
 test('report selects requested live sensors and keeps unknown names visible', async () => {
   const { client, server, commands } = await session();
   try {

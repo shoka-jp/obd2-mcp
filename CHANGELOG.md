@@ -93,6 +93,14 @@
 
 - The readable report no longer shows the port or network address of the adapter when it stands in an error. A Japanese report also gives the reason when the car did not answer or does not support a reading.
 
+- `read_readiness` on a car with several control modules: when the engine missed the first request, the warning light and the self-tests of the gearbox were shown as those of the car, for example "light off" although it was on. The tool now finds out first which modules the car has. On cars with an older protocol, a module that stays silent when asked for its status is asked once more, too. `read_supported_pids` had the same mistake: it could show the few sensors of the gearbox as those of the car. It now asks a second time when only one module has answered.
+
+- A line that arrived with foreign characters in it could be taken for a harmless remark of the adapter. If another module had answered as well, its value then stood alone. Such a line is now read again, or reported as an error.
+
+- `read_diagnostic_report` begins nothing new after 45 seconds, because many programs give up after 60, and then everything read so far was lost. What it has not read is marked as not read, with the advice to read it on its own. The report also tells the app how far it is, so that the app can show it.
+
+- `clear_dtcs`: when nobody answers the approval question within two minutes, the error now says that. Before, it blamed the app.
+
 ## [0.10.0] - 2026-12-23
 
 Reads cars that v0.9.0 could not. On cars with CAN (most cars since about 2008), v0.9.0 usually showed an error instead of the trouble codes when there were three or more, and it could fail to connect to older cars with a K-line connection (many Japanese cars from before about 2008), or connect without showing their codes. On cars on which several control modules answer, for example the engine and an automatic transmission, it showed an error; now the codes of all of them are read. The first connection fails less often, more adapters can be used, and Claude is now told to say first when it is reading the simulated car and not yours. New: the diagnostic report reads a few related sensors when certain codes are present; 63 live sensors instead of 38; the region, the maker and the possible model years that the VIN itself gives; the fuel type and the fitted oxygen sensors that the car reports; next steps that fit the error; and, as an experiment, adapters with Bluetooth LE only. Checked with simulated cars and adapters only, not with real ones.
