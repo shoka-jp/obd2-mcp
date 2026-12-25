@@ -107,8 +107,9 @@ export function splitByModule(raw: string[], cmd: string, prefix: string, padded
   const { lines: rest, pending } = splitPending(raw, cmd);
   const lines = rest.map(plain);
   const can = lines.some(line => CAN_SENDER.test(line));
-  // Older protocols: three header bytes, the third names the sender. A line of codes can look like that without them.
-  const olderSender = (line: string) => (!isOlderCodeLine(line, prefix) && (line.startsWith(prefix, 6) || line.startsWith(`7F${cmd.slice(0, 2)}`, 6)) ? line.slice(4, 6) : undefined);
+  // Older protocols: three header bytes, the third names the sender. A line of codes can look like that without them. With a
+  // foreign character in it, a line names nobody: parseInt would read on in front of that, and a light that is on became "off".
+  const olderSender = (line: string) => (/^[0-9A-F]+$/.test(line) && !isOlderCodeLine(line, prefix) && (line.startsWith(prefix, 6) || line.startsWith(`7F${cmd.slice(0, 2)}`, 6)) ? line.slice(4, 6) : undefined);
   const senders = new Map<string, string[]>();
   let unnamed: string | undefined;
   for (const line of lines) {

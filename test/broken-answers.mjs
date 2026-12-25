@@ -48,6 +48,7 @@ const DAMAGE = {
 /** Random damage meets a certain line only by chance, so this happens to every line of every answer: once, or every time. */
 const EACH_LINE = {
   'this line is lost': [(lines, i) => lines.splice(i, 1), ['once']],
+  'a character in this line arrives as a foreign one': [(lines, i) => { const at = lines[i].length >> 1; lines[i] = `${lines[i].slice(0, at)}\u00fc${lines[i].slice(at + 1)}`; }, ['once']],
   'this line has a foreign character in front': [(lines, i) => { lines[i] = `\u00fc${lines[i]}`; }, ['once', 'every time']],
 };
 

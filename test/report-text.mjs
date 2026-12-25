@@ -115,7 +115,7 @@ test('unavailable values stay visible and are never shown as normal', () => {
     assert.ok(renderReport(report, 'en').includes(`- Stored codes: not available (${error})\n`), error);
   }
 
-  for (const [error, shown] of [['connect ECONNREFUSED 192.168.0.10:35000', 'connect ECONNREFUSED (adapter)'], ['Could not open serial:COM7: Access denied', 'Could not open (adapter): Access denied'], ['Opening /dev/ttyUSB0: no such file', 'Opening (adapter): no such file']]) {
+  for (const [error, shown] of [['connect ECONNREFUSED 192.168.0.10:35000', 'connect ECONNREFUSED (adapter)'], ['getaddrinfo ENOTFOUND janes-car.local', 'getaddrinfo ENOTFOUND (adapter)'], ['No answer from tcp:[fe80::1]:35000 in time', 'No answer from (adapter) in time'], ['Could not open serial:COM7: Access denied', 'Could not open (adapter): Access denied'], ['Could not open serial:rfcomm0: no such file', 'Could not open (adapter): no such file'], ['getaddrinfo EAI_FAIL janes-car.local', 'getaddrinfo EAI_FAIL (adapter)'], ['Opening /dev/ttyUSB0: no such file', 'Opening (adapter): no such file']]) {
     const report = { ...base, sections: { ...base.sections, read_dtcs: { is_error: true, data: { error } } } };
     assert.ok(renderReport(report, 'en').includes(`- Stored codes: not available (${shown})\n`), error);
   }

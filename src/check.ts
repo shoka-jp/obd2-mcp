@@ -2,6 +2,7 @@ import os from "node:os";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { Elm327 } from "./elm327.js";
+import { hidePlaces } from "./hide.js";
 import { buildServer } from "./server.js";
 import type { Transport } from "./transport.js";
 import { VERSION } from "./version.js";
@@ -41,12 +42,7 @@ const shorten = (text: string, max: number) => (text.length <= max ? text : `${t
 
 /** Remove anything that could identify the computer, network or vehicle from an error text. */
 export function scrub(text: string): string {
-  const clean = text
-    .replace(/(?:ble:)?\b[0-9a-f]{2}(?:[:-][0-9a-f]{2}){5}\b/gi, "<device>")
-    .replace(/ble:[0-9a-f-]+|\bperipheral [0-9a-f]{12,}|\b[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}\b/gi, "<device>")
-    .replace(/\b(?:\d{1,3}\.){3}\d{1,3}(?::\d+)?\b/g, "<address>")
-    .replace(/\[[0-9a-f:]+\](?::\d+)?/gi, "<address>")
-    .replace(/(?:serial:)?(?:\/dev\/[\w.-]*\w|COM\d+)(?:@\d+)?/gi, "<port>")
+  const clean = hidePlaces(text, place => `<${place}>`)
     .replace(FILE_PATH, "<path>")
     .replace(/\b[A-HJ-NPR-Z0-9]{17}\b/g, "<VIN>")
     .replace(new RegExp(`\\b${CHASSIS_NUMBER.source}\\b`, "g"), "<chassis number>")

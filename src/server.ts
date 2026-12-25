@@ -237,7 +237,7 @@ const REPORT_ADDITIONS = [
 ] as const;
 
 /** In results of cars on which several control modules answer. */
-const SEVERAL_MODULES = "Several control modules of this car answered. modules shows what each one said, so say which one a code comes from. null means that a module did not answer, not that it has no codes. usual_role is what the address usually stands for, not something the module said.";
+const SEVERAL_MODULES = "Several control modules of this car answered. modules shows what each one said, so say which one a code comes from. null means unknown, never that there are no codes. usual_role is what the address usually stands for, not something the module said.";
 const ENGINE_BY_MONITORS = "Its readiness monitors: no other module lists any for misfire, fuel system or emission control (0101). The addresses do not show it.";
 
 /** A USB adapter has power from the computer, so it can go from car to car without losing its connection. */
@@ -1537,6 +1537,8 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
         // Every module answers 0101, so afterwards it is known who has to confirm, also when no codes were read before.
         // If this read fails, 04 is sent all the same.
         await elm.answers("0101", "4101").catch(() => undefined);
+        // Somebody was heard, for example in live data, who has said nothing about codes. Its own list (0100) tells whether it keeps any.
+        if (elm.everyModule.length > elm.modules.length) await elm.answers("0100", "4100").catch(() => undefined);
         const answers = await elm.answers("04", "44");
         // Every module has to confirm: a refusal or silence of one is not hidden by the others. One is there also when its
         // answer to 0101 cannot be used, or when it has only answered something else before.

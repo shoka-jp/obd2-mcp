@@ -18,6 +18,7 @@ test('protocol numbers from ATDPN', () => {
   assert.equal(protocolNumber(['7']), '7');
   assert.equal(protocolNumber(['A0']), null, 'not found yet');
   assert.equal(protocolNumber(['?']), null);
+  assert.equal(protocolNumber(['A']), null, 'A6 that has lost its number');
   assert.equal(protocolNumber(['A3']), '3');
   assert.equal(protocolName('3'), 'ISO 9141-2');
   assert.equal(protocolName('6'), 'ISO 15765-4 CAN (11-bit ID, 500 kbaud)');

@@ -74,7 +74,7 @@
 
 - A control module that has no VIN and answers with zeros (`00000000000000000`) was shown as a car with this VIN, and a shorter number with zeros in front could be taken for a VIN, too. Both are now an error with a next step. As remembered, no VIN begins with 0. Tested with simulated cars only.
 
-- `clear_dtcs` on a car with several control modules could say that the codes were cleared although one module had not confirmed it. That happened when the status of this module (`0101`), which is read right before, could not be used, for example because it was damaged, or when the module was silent then. Now every module that has answered anything since the connection was opened has to confirm, unless its own list of what it supports (`0100`) says that it has no status and it has never reported codes. If one does not, the result says which one, and that it is not certain whether the codes were cleared. A car with a module that never answers the request to clear always gets this result. The request is still sent only once. This also concerns v0.10.0. Tested with simulated cars only.
+- `clear_dtcs` on a car with several control modules could say that the codes were cleared although one module had not confirmed it. That happened when the status of this module (`0101`), which is read right before, could not be used, for example because it was damaged, or when the module was silent then. Now every module that has answered anything since the connection was opened has to confirm, unless its own list of what it supports (`0100`, asked for before the clearing if it is not known yet) says that it has no status and it has never reported codes. If one does not, the result says which one, and that it is not certain whether the codes were cleared. A car with a module that never answers the request to clear always gets this result. The request is still sent only once. This also concerns v0.10.0. Tested with simulated cars only.
 
 - The description of `clear_dtcs` says that it clears the stored codes of every control module that answers OBD-II requests, that one code or one module alone cannot be cleared, and that permanent codes stay. In test conversations with a simulated car, an AI had offered the owner to clear only the code of the gearbox.
 
@@ -91,11 +91,17 @@
 
 - `check_engine_light` and `workshop_handover` tell the AI to read data only while the car is safely parked. Until now only the instructions of the server said so, and an app may show the AI nothing but the prompt.
 
-- The readable report no longer shows the port or network address of the adapter when it stands in an error. A Japanese report also gives the reason when the car did not answer or does not support a reading.
+- The readable report no longer shows the port, network address or host name of the adapter when it stands in an error. The summary of `obd2-mcp --check`, which already left out ports and most addresses, now leaves out host names and every IPv6 address, too. A Japanese report also gives the reason when the car did not answer or does not support a reading.
 
 - `read_readiness` on a car with several control modules: when the engine missed the first request, the warning light and the self-tests of the gearbox were shown as those of the car, for example "light off" although it was on. The tool now finds out first which modules the car has. On cars with an older protocol, a module that stays silent when asked for its status is asked once more, too. `read_supported_pids` had the same mistake: it could show the few sensors of the gearbox as those of the car. It now asks a second time when only one module has answered.
 
 - A line that arrived with foreign characters in it could be taken for a harmless remark of the adapter. If another module had answered as well, its value then stood alone. Such a line is now read again, or reported as an error.
+
+- On cars with an older protocol on which several control modules answer, a character that arrived as another sign could change a value without an error, for example the warning light to "off" or `P0420` in the freeze frame to `P0020`. Such a line is now an error, with the advice to read again. This also concerns v0.10.0.
+
+- When only the adapter's `OK` to the command that turns message headers on arrived damaged, the headers stayed on unnoticed, and every later reading failed until the adapter was connected again. They are now turned off. In v0.10.0 this could happen in `read_ecu_info`, `read_monitor_tests` and on cars with several control modules.
+
+- `read_ecu_info` and `read_monitor_tests` called a car with CAN an unsupported older one when the adapter's answer `A6` arrived as `A`. `compare_diagnostic_reports` could not compare the codes of two reports when one of them named only the engine and the other one nobody, on cars whose second control module keeps no codes.
 
 - `read_diagnostic_report` begins nothing new after 45 seconds, because many programs give up after 60, and then everything read so far was lost. What it has not read is marked as not read, with the advice to read it on its own. The report also tells the app how far it is, so that the app can show it.
 
