@@ -1,4 +1,4 @@
-import type { Transport } from "./transport.js";
+import type { Transport } from "./stream.js";
 import { encodeDtc } from "./dtc.js";
 import { PID_BY_CODE, PID_BY_NAME } from "./pids.js";
 
@@ -378,7 +378,7 @@ export class MockTransport implements Transport {
     }
     // Mode 09 PID 02: VIN (ISO-TP multi-frame)
     if (cmd === "0902") {
-      const vinBytes = [...Buffer.from(this.state.vin, "ascii")];
+      const vinBytes = bytesOf(this.state.vin);
       return headerlessFrames([0x49, 0x02, 0x01, ...vinBytes]);
     }
     // Mode 02: freeze frame, frame 00
@@ -493,7 +493,9 @@ function interleave(groups: string[][]): string[] {
 
 const lines = (rows: string[]) => rows.map(r => `${r}\r`).join("");
 
+const bytesOf = (text: string) => Array.from(text, c => c.charCodeAt(0));
+
 function padded(text: string, size: number): number[] {
-  const bytes = [...Buffer.from(text, "ascii")].slice(0, size);
+  const bytes = bytesOf(text).slice(0, size);
   return [...bytes, ...Array(size - bytes.length).fill(0)];
 }

@@ -1,4 +1,2 @@
-import { createRequire } from "node:module";
-
-/** Package version, read at runtime so the server and demo never report a stale version. */
-export const VERSION: string = (createRequire(import.meta.url)("../package.json") as { version: string }).version;
+/** The version of package.json; npm test compares the two. A page in a browser cannot read that file. */
+export const VERSION = "0.10.0";
