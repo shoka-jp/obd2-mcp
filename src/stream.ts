@@ -161,7 +161,7 @@ export abstract class StreamTransport implements Transport {
     let answer: string | undefined;
     let unanswered = 0;
     for (let sent = 1; sent <= tries; sent++) {
-      answer = await this.ask("ATZ", (end - performance.now()) / (tries - sent + 1));
+      answer = await this.ask("ATZ", Math.max(0, end - performance.now()) / (tries - sent + 1));
       if (answer === undefined) {
         unanswered++;
         continue;
