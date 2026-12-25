@@ -98,7 +98,7 @@ npm exec --yes --package=https://github.com/shoka-jp/obd2-mcp/releases/download/
 
 **実車で試していただけませんか？** 報告はまだ1件もありません。[20分でできる最初の1件](./docs/first-real-car.md#日本語)をお待ちしています。動いた場合も動かなかった場合も、[動作報告](https://github.com/shoka-jp/obd2-mcp/issues/new?template=hardware-report.yml)をお願いします。報告は[動作報告のあった環境](./docs/compatibility.md#日本語)に掲載します。`obd2-mcp --check` は、報告に貼り付けられる要約を表示します。アダプタを挿してイグニッションをONにしてから実行すると、アダプタを探し、読み取り専用の確認を1つずつ行い、アダプタ、通信規格、電圧、手順ごとの結果を示します。車台番号、ポート名、アドレスは含みません。WiFiやBluetooth LEのアダプタでは `--wifi` や `--ble` を、接続先を指定するなら `--connection serial:COM3` を付けます。`--record my-car.txt` を付けると、アダプタと車が返した内容もファイルに残り、不具合の原因を調べるのに使えます。
 
-ターミナルでの `obd2-mcp` は、[デモコマンド](#claudeを使わずにターミナルで試す)と同じく `npm exec --yes --package=<リリースの.tgzのURL> -- obd2-mcp` のことです。ソースからビルドした場合は `node dist/index.js` に読み替えてください。
+ターミナルでの `obd2-mcp` は、[デモコマンド](#claudeを使わずにターミナルで試す)と同じく `npm exec --yes --package=<リリースの.tgzのURL> -- obd2-mcp` のことです。ソースからビルドした場合は `node dist/index.js` に読み替えてください。`npm exec` と `npx` は起動のたびにパッケージを確かめに行くため、一度使ったあとでもインターネットが必要です。ネットのない所で車を読むときは、`npm install -g <リリースの.tgzのURL>` で一度インストールしておきます。
 
 ## ガイド付きプロンプト
 

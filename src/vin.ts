@@ -239,7 +239,7 @@ function formOf(bytes: number[]): string {
   return bytes.map(symbol).join("").replace(/(\[..\])\1+/g, (run, one: string) => `${one}x${run.length / one.length}`);
 }
 
-const NOT_SHOWN = "(the answer is not shown, because it can contain the number of the car)";
+export const NOT_SHOWN = "(the answer is not shown, because it can contain the number of the car)";
 
 /**
  * Errors quote what the adapter printed. For 0902 that is the number of the car in hexadecimal digits, where each of its

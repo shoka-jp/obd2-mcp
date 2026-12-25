@@ -84,6 +84,18 @@ export function errorHint(message: string, connection = ""): string | undefined 
   return HINTS.find(([pattern]) => pattern.test(message))?.[1];
 }
 
+const IN_A_CHAT: Array<[string | RegExp, string]> = [
+  [RECONNECT, "Then run the command again. If that fails, unplug the adapter for a few seconds, plug it back in and try once more."],
+  [/ That network usually has no internet.*?(?= Then check the address)/, ""],
+  [/ask to find the adapter(?: again)? \(find_adapter\), or check list_serial_ports/, "look at obd2-mcp --list-ports"],
+  ["If find_adapter has already named this device", "If the program has found this device by itself"],
+  ["If the adapter was in another car before, call reconnect and read again. read_dtcs still shows the codes of every module.", "The codes of every module can be read all the same."],
+  ["Ask Claude to reconnect (the reconnect tool), then read again", "Run the command again"],
+  ["ask Claude to reconnect", "run the command again"],
+];
+/** The same next step for a command in a terminal: nobody is there to ask, and the command connects anew each time. */
+export const atTerminal = (hint: string): string => IN_A_CHAT.reduce((text, [chat, terminal]) => text.replace(chat, terminal), hint);
+
 /**
  * The next step after a failed request to clear codes, if it may have reached the car: some or all codes may be gone
  * already, so repeating it is not the next step. Undefined if the car was not reached; then errorHint is right.

@@ -3,6 +3,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { Elm327 } from "./elm327.js";
 import { hidePlaces } from "./hide.js";
+import { atTerminal } from "./hints.js";
 import { buildServer } from "./server.js";
 import type { Transport } from "./transport.js";
 import { VERSION } from "./version.js";
@@ -32,6 +33,15 @@ export interface CheckTarget {
   how: string;
 }
 
+/** The program and the computer it runs on, without the name of either the computer or its user. */
+export const PROGRAM = `obd2-mcp ${VERSION} · Node ${process.versions.node} · ${os.type()} ${os.release()} (${process.platform}/${process.arch})`;
+
+/**
+ * How long one step may take, in milliseconds. The person at the car can wait, and every request has a time limit of its own.
+ * The MCP library would give up after 60 s, which a slow car can need for ten sensors, and the step would seem to have failed.
+ */
+export const PATIENCE = { timeout: 600000 };
+
 type Step = { label: string; result: string; ms: number };
 
 /** Windows, network and POSIX paths and file: URLs. Folder names can contain spaces, so it rather removes too much than leave a part of the user's name. */
@@ -40,12 +50,16 @@ const FILE_PATH = /(?:file:\/\/|\b[a-z]:[\\/]|\\\\|(?<![\w./])\/(?=[\w.@-]))(?:[
 /** Cut a long text between two words, unless a very long "word" would be lost, such as a sentence in Japanese. */
 const shorten = (text: string, max: number) => (text.length <= max ? text : `${text.slice(0, max - 1).replace(/\s+\S{0,30}$/, "")}…`);
 
-/** Remove anything that could identify the computer, network or vehicle from an error text. */
-export function scrub(text: string): string {
-  const clean = hidePlaces(text, place => `<${place}>`)
+/** A text without anything that could identify the computer, network or vehicle. */
+export const anonymous = (text: string): string =>
+  hidePlaces(text, place => `<${place}>`)
     .replace(FILE_PATH, "<path>")
     .replace(/\b[A-HJ-NPR-Z0-9]{17}\b/g, "<VIN>")
-    .replace(new RegExp(`\\b${CHASSIS_NUMBER.source}\\b`, "g"), "<chassis number>")
+    .replace(new RegExp(`\\b${CHASSIS_NUMBER.source}\\b`, "g"), "<chassis number>");
+
+/** The same for the table of the summary: one line, and not too long. */
+export function scrub(text: string): string {
+  const clean = anonymous(text)
     .replace(/\s+/g, " ")
     .trim()
     .replace(/ See docs\/\S+$/, ""); // the summary has its own next step
@@ -63,14 +77,14 @@ export async function runCheck(target: CheckTarget, now: () => number = () => Da
   let failed = false;
   let firstHint: string | undefined;
   const noteFailure = (hint?: unknown) => {
-    if (!failed && typeof hint === "string") firstHint = hint;
+    if (!failed && typeof hint === "string") firstHint = atTerminal(hint);
     failed = true;
   };
   const call = async (label: string, name: string, summarise: (data: Record<string, unknown>) => string) => {
     const started = now();
     let result: string;
     try {
-      const response = await client.callTool({ name, arguments: {} });
+      const response = await client.callTool({ name, arguments: {} }, undefined, PATIENCE);
       const text = (response.content as Array<{ type: string; text?: string }>).find(c => c.type === "text")?.text ?? "{}";
       const data = JSON.parse(text) as Record<string, unknown>;
       // Sensor support that was read only in part is marked as an error without naming one: show what was read.
@@ -145,7 +159,7 @@ export async function runCheck(target: CheckTarget, now: () => number = () => Da
   return [
     "### obd2-mcp check",
     "",
-    `- obd2-mcp ${VERSION} · Node ${process.versions.node} · ${os.type()} ${os.release()} (${process.platform}/${process.arch})`,
+    `- ${PROGRAM}`,
     `- Connection: ${target.kind} (${target.how})`,
     `- Adapter: ${facts.adapter ?? "no answer"}`,
     `- Voltage at the port: ${facts.voltage ?? "unknown"}`,
