@@ -1,7 +1,7 @@
 import { MOCK_SCENARIOS } from "./mock.js";
 import { VERSION } from "./version.js";
 
-const VALUE_OPTIONS = new Set(["--connection", "--lang", "--scenario"]);
+const VALUE_OPTIONS = new Set(["--connection", "--lang", "--scenario", "--record"]);
 const FLAGS = new Set(["--demo", "--summary", "--list-ports", "--check", "--wifi", "--ble", "--help", "-h", "--version", "-v"]);
 
 /**
@@ -14,7 +14,7 @@ export function unknownArguments(args: readonly string[]): string[] {
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
     if (VALUE_OPTIONS.has(arg)) {
-      i++; // its value is validated where it is used
+      if (!args[i + 1]?.startsWith("--")) i++; // its value is validated where it is used; another option is no value
       continue;
     }
     if (!FLAGS.has(arg)) unknown.push(arg);
@@ -39,11 +39,12 @@ Usage:
   obd2-mcp --demo [--scenario <name>] [--summary [--lang en|ja]]
                                               Run the simulated vehicle demo and exit
   obd2-mcp --list-ports                       List serial ports with their connection values
-  obd2-mcp --check [--connection <spec>] [--wifi] [--ble]
+  obd2-mcp --check [--connection <spec>] [--wifi] [--ble] [--record <file>]
                                               Test a real adapter and car (read-only) and print a
                                               summary to paste into a setup report; without
                                               --connection it finds the adapter (--wifi: WiFi too;
-                                              --ble: Bluetooth LE too, experimental)
+                                              --ble: Bluetooth LE too, experimental); --record
+                                              also writes what was sent and received to a new file
   obd2-mcp --help | --version
 
 Connection <spec> (or OBD2MCP_CONNECTION):

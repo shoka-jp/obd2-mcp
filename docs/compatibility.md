@@ -10,7 +10,7 @@ This page lists adapter and vehicle combinations that people have reported from 
 |---|---|---|---|---|---|---|---|
 | — | — | — | — | — | — | No reports yet | — |
 
-**Add your setup:** open a [real setup report](https://github.com/shoka-jp/obd2-mcp/issues/new?template=hardware-report.yml). Partial results and failures are as useful as successes. Test with the vehicle safely parked, use read-only tools, and remove the VIN or chassis number and personal details before posting.
+**Add your setup:** follow [the first try with a real car](./first-real-car.md) (20 minutes), then open a [real setup report](https://github.com/shoka-jp/obd2-mcp/issues/new?template=hardware-report.yml). Partial results and failures are as useful as successes. Test with the vehicle safely parked, use read-only tools, and remove the VIN or chassis number and personal details before posting.
 
 How this page is maintained:
 
@@ -26,7 +26,7 @@ How this page is maintained:
 |---|---|---|---|---|---|---|---|
 | — | — | — | — | — | — | まだ報告はありません | — |
 
-**あなたの環境を追加する：** [実機での動作報告](https://github.com/shoka-jp/obd2-mcp/issues/new?template=hardware-report.yml)から送ってください。一部だけ動いた・動かなかったという報告も同じくらい役立ちます。安全な場所に停車し、読み取り専用のツールで試し、車台番号や個人情報を除いてから投稿してください。
+**あなたの環境を追加する：** [初めて実車で試す](./first-real-car.md#日本語)（20分）の手順で試して、[実機での動作報告](https://github.com/shoka-jp/obd2-mcp/issues/new?template=hardware-report.yml)から送ってください。一部だけ動いた・動かなかったという報告も同じくらい役立ちます。安全な場所に停車し、読み取り専用のツールで試し、車台番号や個人情報を除いてから投稿してください。
 
 このページの運用：
 

@@ -25,7 +25,7 @@ For packaging or installation changes, also run `npm run test:package`. This ver
 
 Before a release, and when you change a text that an AI reads (server instructions, tool descriptions, hints, notes, prompts), also play the [conversations with car owners](./evals/README.md). They show what an AI tells the owner in the end. They need AIs and somebody who reads the answers, so they are not part of `npm test`.
 
-Use the mock vehicle for development. Clearly distinguish mock results from real-hardware results. Include adapter and OS details for hardware-specific changes; never claim compatibility you have not tested.
+Use the mock vehicle for development. Clearly distinguish mock results from real-hardware results. Include adapter and OS details for hardware-specific changes; never claim compatibility you have not tested. When somebody has sent a recording of a real car (`obd2-mcp --check --record`), `npm run build && node test/replay.mjs <file>` plays it back, before and after your change.
 
 Keep English and Japanese user-facing instructions aligned: `npm test` compares the names, commands and links in both (`test/docs.mjs`). If you can write only one of them, say so in the pull request; the check stays red until the other one follows. The Spanish pages are shorter versions and do not have to follow every change; if a change makes one of them wrong, fix it or note it in the pull request. Do not include VINs, chassis numbers, credentials, or personal information in fixtures or logs.
 

@@ -10,6 +10,12 @@ Within each part newer entries stand above older ones, so one further down can d
 
 ### Added
 
+- `obd2-mcp --check --record <file>` also writes down what was sent to the adapter and what came back, as readable text: trouble codes, sensor values, names and software numbers of the control modules, but not the VIN or chassis number, a port or an address. With such a file a problem with a real car can be looked into, and tried again (`node test/replay.mjs <file>`), without that car. Nothing more is sent for it, an old file is never overwritten, and a full disk does not disturb the check.
+
+- `obd2-mcp --check` has a line for live values, too (the default sensors of `read_live_data`).
+
+- [The first try with a real car](./docs/first-real-car.md) (EN/JA): what to do at home and at the car in 20 minutes, how to see whether the values are right, and what to send.
+
 - A plugin for Claude Code: `/plugin install obd2-mcp --marketplace shoka-jp/obd2-mcp` installs obd2-mcp in one step (Claude Code 2.1.275 or later, with Git and Node.js). It starts the same `.mcpb` file as Claude Desktop, so there is no package to download first and no other command on Windows, and the adapter is set in the plugin's settings instead of a long command. `use_adapter`, the `connect_adapter` prompt and `obd2-mcp --list-ports` name these settings, too. Tried with Claude Code 2.1.358 on Linux and the `.mcpb` of v0.9.0. `claude mcp add` still works.
 
 - [Privacy policy](./PRIVACY.md) (EN/JA): what obd2-mcp reads, who gets it and what it stores. It sends nothing to its author or to any other server.
@@ -220,6 +226,11 @@ What is marked *Never released* is about code that is new in this release: the f
 - `read_diagnostic_report` begins nothing new after 45 seconds, because many programs give up after 60, and then everything read so far was lost. What it has not read is marked as not read, with the advice to read it on its own. The report also tells the app how far it is, so that the app can show it.
 
 - `clear_dtcs`: when nobody answers the approval question within two minutes, the error now says that. Before, it blamed the app.
+
+- `obd2-mcp` in a terminal:
+  - A wrong option, or a file that cannot be used, now ends with one sentence. Before, lines from the inside of the program followed it, which looked like a crash. `--list-ports` no longer ignores other options.
+  - The next step under the table of `--check` is one for the terminal: run the command again, instead of asking Claude to reconnect.
+  - A step of `--check` may take longer than 60 seconds. On a slow car it ended with `Request timed out`.
 
 - Small texts of the program. `--help` names `OBD2MCP_ENABLE_CLEAR`, too. The summary of `--check` no longer ends an error in the middle of a word. `--list-ports` and `use_adapter` say how to use and keep a connection, in the extension and in other clients, and that no restart is needed. The demo writes temperatures and self-tests like the readable report ("89°C", "Evaporative system (EVAP)"), and in Japanese it says how to get the full JSON from the released package. The list of tools in the Claude Desktop extension says that `find_adapter` finds WiFi adapters, too, and that the extension cannot clear codes on a real car.
 
