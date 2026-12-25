@@ -205,7 +205,7 @@ test('what is not certainly a VIN or a chassis number is an error that shows onl
     [[0, 0, 0, ...can(`${ZEROS}${CHASSIS}`)], '[00]x3[01][00]x4AAA99-9999999'],
     [can('\0'.repeat(17)), '[01][00]x17'], [can(' '.repeat(17)), '[01][20]x17'],
   ]) {
-    assert.throws(() => carNumber(bytes), { message: new RegExp(`^(?:Incomplete|Invalid or (?:incomplete|ambiguous)) VIN response\\. Its form, without the characters: ${form.replace(/[[\]?]/g, '\\$&')}$`) }, form);
+    assert.throws(() => carNumber(bytes), { message: new RegExp(`^(?:Incomplete|Invalid or (?:incomplete|ambiguous)) VIN response\\. Its form, without the characters: ${form.replace(/[[\]\\?]/g, '\\$&')}$`) }, form);
   }
   const { error, hint } = await read(await session(t, carWith({ '7E8': '\0\0\0\0\0ABC121234567' })));
   assert.match(error, /AAA999999999$/);
