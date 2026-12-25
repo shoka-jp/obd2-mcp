@@ -14,14 +14,20 @@ obd2-mcp se comunica con adaptadores **compatibles con ELM327**, el tipo económ
 |---|---|---|
 | **Cable USB** | Sí | La opción más sencilla. El ordenador puede necesitar un controlador para el chip USB del adaptador (a menudo CH340, FTDI, PL2303 o CP210x); Windows suele instalarlo automáticamente. |
 | **Bluetooth «clásico» (SPP)** | Sí | La caja indica «Bluetooth 2.0», «2.1» o «3.0», o que es para Windows. Se empareja en los ajustes de Bluetooth del ordenador cuando ya está enchufado al coche. En Linux, emparejarlo no crea por sí solo un puerto serie; hay que asignarlo con `rfcomm` como explica la [solución de problemas](./troubleshooting.md#bluetooth-adapters) (en inglés y japonés; no probado con un adaptador real). |
-| **Solo Bluetooth LE** (a menudo indicado como «BLE» o «Bluetooth 4.0» y vendido para iPhone) | **Ni con la extensión de Claude Desktop ni con el plugin de Claude Code** | No aparece como puerto serie en el ordenador. Sin ellos, obd2-mcp puede conectarse a él desde la v0.10.0 con un paquete adicional; es experimental y aún no se ha probado con un adaptador real ([detalles](#adaptadores-solo-bluetooth-le-experimental)). Algunos adaptadores admiten los dos tipos de Bluetooth: busca «Windows» en la descripción. «Android» no basta, porque los móviles Android pueden usar los dos tipos. |
+| **Solo Bluetooth LE** (a menudo indicado como «BLE» o «Bluetooth 4.0» y vendido para iPhone) | **Ni con la extensión de Claude Desktop ni con el plugin de Claude Code** | No aparece como puerto serie en el ordenador. Hay otras dos formas, todavía no probadas con un adaptador real: [una página en el navegador](https://shoka-jp.github.io/automotive-ai-skills/tools/obd2-reader.html) (en inglés) y, desde la v0.10.0, obd2-mcp con un paquete adicional ([las dos](#adaptadores-solo-bluetooth-le-experimental)). Algunos adaptadores admiten los dos tipos de Bluetooth: busca «Windows» en la descripción. «Android» no basta, porque los móviles Android pueden usar los dos tipos. |
 | **WiFi** | **Solo con una segunda conexión a internet** | El ordenador se conecta a la red WiFi del propio adaptador y entonces suele quedarse sin internet, que Claude necesita para responder. Hace falta otra conexión al mismo tiempo, por ejemplo un móvil conectado por cable USB (no probado). La dirección suele ser `192.168.0.10`, puerto `35000`; consulta el manual. |
+
+**¿Solo tienes a mano un móvil Android?** [La página que lee un coche](https://shoka-jp.github.io/automotive-ai-skills/tools/obd2-reader.html) (en inglés), abierta en Chrome, está hecha para leerlo con un adaptador Bluetooth de cualquiera de los dos tipos, sin obd2-mcp en un ordenador (todavía no probada con un adaptador real).
 
 Las copias muy baratas a veces se comportan de forma poco fiable. Si la conexión sigue fallando incluso con el contacto puesto, la causa puede ser el propio adaptador.
 
 ### Adaptadores solo Bluetooth LE (experimental)
 
-Disponible desde la v0.10.0, pero no en la extensión de Claude Desktop ni en el plugin de Claude Code. **Se ha comprobado únicamente con dispositivos Bluetooth simulados, no con un adaptador real.**
+**Se ha comprobado únicamente con dispositivos Bluetooth simulados, no con un adaptador real.**
+
+**En el navegador, sin instalar nada:** abre [la página que lee un coche](https://shoka-jp.github.io/automotive-ai-skills/tools/obd2-reader.html) (en inglés) con Chrome en un móvil Android, o con Chrome o Edge en un ordenador con Windows o macOS, y pulsa «Read my own car». No emparejes el adaptador y elige «One that has never asked for pairing».
+
+**Con obd2-mcp,** desde la v0.10.0, pero no en la extensión de Claude Desktop ni en el plugin de Claude Code:
 
 1. Añade la biblioteca de Bluetooth, que no se instala con obd2-mcp. Ejecuta esto en tu clon del repositorio y reinicia después el servidor:
    - Windows y macOS: `npm install --no-save @stoprocent/noble`
