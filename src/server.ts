@@ -573,7 +573,7 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
       try {
         permanent = await readCodes("0A", "4A");
       } catch (e) {
-        if (e instanceof NotSupportedError || (e instanceof Error && /Unexpected response to "0A": 7F\s?0A/i.test(e.message))) {
+        if (e instanceof NotSupportedError) {
           note = "The vehicle reported Mode 0A (permanent codes) as unsupported. This is not a confirmed empty list.";
         } else if (e instanceof NoDataError) {
           note = "No answer to Mode 0A: the vehicle may not support permanent codes (common before about 2010), or the ignition is off. This is not a confirmed empty list.";
@@ -1262,7 +1262,7 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
           ] as const;
           for (const { pid, cmd, field, parse } of fields) {
             const asked = [...modules.values()].filter(m => m.supports.has(pid));
-            for (const m of modules.values()) if (!m.supports.has(pid)) m.not_supported.push(field);
+            for (const m of modules.values()) if (!m.supports.has(pid) && !m.errors.supported_information) m.not_supported.push(field);
             if (asked.length === 0) continue;
             let answers: Map<string, number[] | Error>;
             try {

@@ -52,6 +52,9 @@ export function protocolName(number: string): string {
   return CAN_PROTOCOLS[number]?.name ?? OTHER_PROTOCOLS[number] ?? `protocol ${number}`;
 }
 
+/** For errors: a module, or the car, said "request received, answer follows" (7F, the mode, 78), and nothing followed. */
+export const needsTime = (who: string, cmd: string) => `${who} asked for more time (7F${cmd.slice(0, 2)}78), but its answer did not come in time`;
+
 /**
  * Group headered CAN response lines by header and reassemble each module's
  * ISO-TP message (single frame, or first frame plus consecutive frames).
@@ -82,6 +85,7 @@ export function reassembleByHeader(lines: string[], headerHexDigits: number): Ma
       const length = bytes[0] & 0x0f;
       if (done.has(header) || open.has(header)) fault("More than one answer");
       else if (length === 0 || length > 7 || (bytes.length !== 8 && bytes.length !== length + 1)) fault("Invalid single frame");
+      else if (length === 3 && bytes[1] === 0x7f && bytes[3] === 0x78) done.set(header, new Error(needsTime(header, line.slice(headerHexDigits + 4))));
       else done.set(header, bytes.slice(1, 1 + length));
     } else if (kind === 1) {
       if (done.has(header) || open.has(header)) fault("More than one answer");
