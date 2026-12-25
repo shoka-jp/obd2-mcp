@@ -16,8 +16,10 @@ obd2-mcp talks to **ELM327-compatible** adapters, the common low-cost kind. Chec
 |---|---|---|
 | **USB cable** | Yes | The simplest choice. The computer may need a driver for the adapter's USB chip (often CH340, FTDI, PL2303 or CP210x); Windows usually installs it automatically. |
 | **Bluetooth "Classic" (SPP)** | Yes | The box says "Bluetooth 2.0", "2.1" or "3.0", or that it is for Windows. Pair it in the computer's Bluetooth settings when it is plugged into the car. On Linux, pairing alone does not create a serial port; bind it with `rfcomm` as the [troubleshooting guide](./troubleshooting.md#bluetooth-adapters) describes (not tested with a real adapter). |
-| **Bluetooth LE only** (often labeled "BLE" or "Bluetooth 4.0" and sold for iPhone) | **Not with the Claude Desktop extension or the Claude Code plugin** | There are two other ways, neither tested with a real adapter yet: [a page in the browser](https://shoka-jp.github.io/automotive-ai-skills/tools/obd2-reader.html), and since v0.10.0 obd2-mcp in a terminal ([both](#bluetooth-le-only-adapters-experimental)). Some adapters support both kinds of Bluetooth: look for "Windows" in the description. "Android" is not enough, because Android phones can use both kinds. |
+| **Bluetooth LE only** (often labeled "BLE" or "Bluetooth 4.0" and sold for iPhone) | **Not with the Claude Desktop extension or the Claude Code plugin** | There are two other ways, neither tested with a real adapter yet: [a page in the browser](https://shoka-jp.github.io/automotive-ai-skills/tools/obd2-reader.html) and, since v0.10.0, obd2-mcp installed with npm or from source ([steps for both](#bluetooth-le-only-adapters-experimental)). Some adapters support both kinds of Bluetooth: look for "Windows" in the description. "Android" is not enough, because Android phones can use both kinds. |
 | **WiFi** | **Only with a second internet connection**, or [read now, ask later](#without-internet-at-the-car) | Your computer joins the adapter's own WiFi network and then usually has no internet, which Claude needs to answer. It takes another connection at the same time, for example a phone connected by USB cable (tethering); this has not been tested. The address is often `192.168.0.10`, port `35000`; check the manual. |
+
+**Only an Android phone at hand?** [This page](https://shoka-jp.github.io/automotive-ai-skills/tools/obd2-reader.html), opened in Chrome, is made to read a car through a Bluetooth adapter of either kind, without obd2-mcp on a computer (not tested with a real adapter yet).
 
 Very cheap copies sometimes behave unreliably. If connecting keeps failing even with the ignition on, the adapter itself may be the cause ([how to tell](./troubleshooting.md#is-it-the-adapter-or-the-car)).
 
@@ -68,7 +70,7 @@ It shows a report that you can read yourself, and keeps it in the folder `car-re
 
 **This has been checked with simulated Bluetooth devices only, not with a real adapter.** If you are buying an adapter, choose USB or classic Bluetooth.
 
-**In the browser, nothing to install:** open [the page that reads a car](https://shoka-jp.github.io/automotive-ai-skills/tools/obd2-reader.html) in Chrome on an Android phone, or in Chrome or Edge on a computer. Do not pair the adapter, and choose "One that has never asked for pairing". You get the readings, and a question about them that you can hand to Claude or another AI app.
+**In the browser, nothing to install:** open [the page that reads a car](https://shoka-jp.github.io/automotive-ai-skills/tools/obd2-reader.html) in Chrome on an Android phone, or in Chrome or Edge on a computer with Windows or macOS. Do not pair the adapter, and choose "One that has never asked for pairing". The page shows the readings, and you can copy a question about them for Claude or another AI app.
 
 **With obd2-mcp itself,** since v0.10.0, but not in the Claude Desktop extension or the Claude Code plugin: you need Node.js and a terminal.
 
@@ -93,8 +95,10 @@ obd2-mcpは、広く出回っている安価な **ELM327互換** アダプタに
 |---|---|---|
 | **USBケーブル** | 使えます | いちばん簡単です。アダプタのUSBチップ（CH340、FTDI、PL2303、CP210xなど）のドライバーが必要な場合がありますが、Windowsでは多くが自動で入ります。 |
 | **Bluetooth（クラシック、SPP）** | 使えます | 箱や商品説明に「Bluetooth 2.0」「2.1」「3.0（BT3.0）」、または「Windows対応」とあるものです。車に挿した状態で、パソコンのBluetooth設定からペアリングします。Linuxではペアリングだけではシリアルポートが作られないため、[トラブルシューティング](./troubleshooting.md#bluetoothアダプタ)の手順で `rfcomm` を使って割り当てます（実機では未検証）。 |
-| **Bluetooth LEのみ**（「BLE」「Bluetooth 4.0」と書かれ、iPhone向けとして売られていることが多い） | **Claude Desktopの拡張機能とClaude Codeのプラグインでは使えません** | ほかに2つの方法があります。[ブラウザーのページ](https://shoka-jp.github.io/automotive-ai-skills/tools/obd2-reader.ja.html)と、v0.10.0からの、ターミナルで使うobd2-mcpです（[どちらも、ここに](#bluetooth-le専用アダプタ実験的)）。どちらも、実際のアダプタでは未検証です。両方のBluetoothに対応した製品もあるので、商品説明に「Windows」とあるか確認してください。Androidのスマートフォンはどちらの方式にも対応しているので、「Android対応」だけでは見分けられません。 |
+| **Bluetooth LEのみ**（「BLE」「Bluetooth 4.0」と書かれ、iPhone向けとして売られていることが多い） | **Claude Desktopの拡張機能とClaude Codeのプラグインでは使えません** | ほかに2つの方法があります。[ブラウザーのページ](https://shoka-jp.github.io/automotive-ai-skills/tools/obd2-reader.ja.html)と、v0.10.0からの、npmかソースから入れたobd2-mcpです（[どちらの手順も、ここに](#bluetooth-le専用アダプタ実験的)）。どちらも、実際のアダプタでは未検証です。両方のBluetoothに対応した製品もあるので、商品説明に「Windows」とあるか確認してください。Androidのスマートフォンはどちらの方式にも対応しているので、「Android対応」だけでは見分けられません。 |
 | **WiFi** | **別のインターネット接続が同時にあるときだけ**。または[先に読んで、後で聞く](#車のそばでネットが使えないとき) | パソコンをアダプタ自身のWiFiにつなぐと、多くの場合インターネットが使えなくなり、Claudeが答えられません。スマートフォンをUSBケーブルでつなぐ（USBテザリング）など、別の接続が同時に必要です（未検証）。アドレスは `192.168.0.10`、ポート `35000` が多いですが、説明書で確認してください。 |
+
+**手元にあるのがAndroidのスマートフォンだけなら：** [このページ](https://shoka-jp.github.io/automotive-ai-skills/tools/obd2-reader.ja.html)をChromeで開くと、どちらの種類のBluetoothのアダプタでも車を読めるように作ってあります。パソコンのobd2-mcpは要りません（実際のアダプタでは未検証です）。
 
 極端に安いコピー品は動作が不安定なことがあります。イグニッションをONにしても接続に失敗し続ける場合は、アダプタ自体が原因の可能性もあります（[見分け方](./troubleshooting.md#アダプタのせいか車のせいか)）。
 
@@ -145,7 +149,7 @@ obd2-mcp --report --lang ja --save car-reports
 
 **模擬のBluetooth機器だけで確認しており、実際のアダプタでは未検証です。** これからアダプタを買う場合は、USBかクラシックBluetoothを選んでください。
 
-**ブラウザーで（インストール不要）：** [車を読み取るページ](https://shoka-jp.github.io/automotive-ai-skills/tools/obd2-reader.ja.html)を、AndroidのスマートフォンのChromeか、パソコンのChromeかEdgeで開きます。アダプタはペアリングせず、「ペアリングを求められたことがないもの」を選びます。読み取った内容と、それについてClaudeなどのAIに聞くための文章が表示されます。
+**ブラウザーで（インストール不要）：** [車を読み取るページ](https://shoka-jp.github.io/automotive-ai-skills/tools/obd2-reader.ja.html)を、AndroidのスマートフォンのChromeか、パソコン（WindowsかmacOS）のChromeかEdgeで開きます。アダプタはペアリングせず、「ペアリングを求められたことがないもの」を選びます。読み取った内容が表示され、それについてClaudeなどのAIに聞くための文章をコピーできます。
 
 **obd2-mcp本体で：** v0.10.0からの機能で、Claude Desktopの拡張機能とClaude Codeのプラグインでは使えません。Node.jsとターミナルが必要です。
 

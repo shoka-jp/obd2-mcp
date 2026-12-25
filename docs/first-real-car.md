@@ -8,7 +8,7 @@ obd2-mcp has been tested with simulated cars only, and nobody has reported a rea
 
 Everything here only reads. Codes are not cleared, and the VIN or chassis number is not asked for.
 
-**Only a few minutes, and nothing you want to install?** Open [the page that reads a car](https://shoka-jp.github.io/automotive-ai-skills/tools/obd2-reader.html) in Chrome on an Android phone, or in Chrome or Edge on a computer. It works with a USB adapter (on a computer) and with both kinds of Bluetooth, but not with WiFi and not on an iPhone. It reads with the code of obd2-mcp, so a report about it is just as useful. The steps below take longer and show more: they also write down what the adapter and the car have said.
+**Only a few minutes, and you don't want to install anything?** Open [the page that reads a car](https://shoka-jp.github.io/automotive-ai-skills/tools/obd2-reader.html) in Chrome on an Android phone, or in Chrome or Edge on a computer. It is made for USB adapters (on a computer) and for both kinds of Bluetooth, but nobody has tried it with a real one yet, either. WiFi adapters and iPhones cannot be used. It reads with the code of obd2-mcp, so [a report](https://github.com/shoka-jp/obd2-mcp/issues/new?template=hardware-report.yml) about it is just as useful. The steps below take longer, and they always write down what the adapter and the car have said; the page offers that only when something could not be read.
 
 ### At home
 
@@ -58,7 +58,7 @@ obd2-mcpは、模擬の車でしか試せていません。実車の報告は、
 
 ここでするのは読み取りだけです。コードは消しません。VINや車台番号も読みません。
 
-**数分で、何もインストールせずに試すなら：** [車を読み取るページ](https://shoka-jp.github.io/automotive-ai-skills/tools/obd2-reader.ja.html)を、AndroidのスマートフォンのChromeか、パソコンのChromeかEdgeで開きます。USBのアダプタ（パソコンで）と、どちらの種類のBluetoothのアダプタでも使えます。WiFiのアダプタと、iPhoneでは使えません。読み取りにはobd2-mcpのコードを使っているので、そこで試した結果の報告も、同じように役に立ちます。下の手順は時間がかかりますが、より多くのことが分かります。アダプタと車が返した内容も、ファイルに残せます。
+**数分で、何もインストールせずに試すなら：** [車を読み取るページ](https://shoka-jp.github.io/automotive-ai-skills/tools/obd2-reader.ja.html)を、AndroidのスマートフォンのChromeか、パソコンのChromeかEdgeで開きます。USBのアダプタ（パソコンで）と、どちらの種類のBluetoothのアダプタでも使えるように作ってありますが、こちらも、本物のアダプタではまだだれも試していません。WiFiのアダプタと、iPhoneでは使えません。読み取りにはobd2-mcpのコードを使っているので、そこで試した結果の[報告](https://github.com/shoka-jp/obd2-mcp/issues/new?template=hardware-report.yml)も、同じように役に立ちます。下の手順は時間がかかりますが、アダプタと車が返した内容を、必ずファイルに残します。ページで残せるのは、読めないものがあったときだけです。
 
 ### 家ですること
 

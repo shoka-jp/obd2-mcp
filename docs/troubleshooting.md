@@ -160,7 +160,7 @@ Open a [real setup report](https://github.com/shoka-jp/obd2-mcp/issues/new?templ
 
 ### Bluetooth LEアダプタ（実験的）
 
-v0.10.0からの機能ですが、Claude Desktopの拡張機能とClaude Codeのプラグインでは使えず、実際のアダプタでは未検証です。[準備の手順](./adapters.md#bluetooth-le専用アダプタ実験的)が大変なときは、[ブラウザーのページ](https://shoka-jp.github.io/automotive-ai-skills/tools/obd2-reader.ja.html)なら、何もインストールせずに、このアダプタで車を読めます（こちらも、実際のアダプタでは未検証です）。
+v0.10.0からの機能ですが、Claude Desktopの拡張機能とClaude Codeのプラグインでは使えず、実際のアダプタでは未検証です。準備のしかたは[こちら](./adapters.md#bluetooth-le専用アダプタ実験的)です。手間がかかるときは、[ブラウザーのページ](https://shoka-jp.github.io/automotive-ai-skills/tools/obd2-reader.ja.html)でも、何もインストールせずに、この種類のアダプタで車を読めます（こちらも、実際のアダプタでは未検証です）。
 
 - **パッケージがないと表示される:** 上の手順で入れます。クローン内で `npm install` や `npm ci` を実行したあとは、もう一度入れてください。
 - **Bluetoothがオフ、または許可されていない:** Bluetoothをオンにします。**macOS** では、obd2-mcpを起動するアプリ（ターミナルなど）に「システム設定 → プライバシーとセキュリティ → Bluetooth」の許可が必要です。Bluetooth LEを使った直後にサーバーが止まる場合は、許可がないことが原因と考えられます。**Linux** では、上の手順のとおり `NOBLE_BINDINGS=dbus` を設定し、2つのパッケージを入れます。設定しない場合、ライブラリに追加の権限が必要です（[ライブラリのREADME](https://github.com/stoprocent/noble#readme)）。Linuxでデータの読み取り中にBluetoothをオフにすると、サーバーが止まることがあります。その場合は起動し直してください。
