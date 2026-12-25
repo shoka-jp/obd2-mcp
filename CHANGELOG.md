@@ -8,7 +8,7 @@ Reads cars that v0.9.0 could not. On cars with CAN (most cars since about 2008),
 
 ### Added
 
-- `obd2-mcp --check --record <file>` also writes down what was sent to the adapter and what came back, as readable text without the VIN or chassis number, port or address. With such a file a problem with a real car can be looked into, and tried again (`node test/replay.mjs <file>`), without that car. Nothing more is sent for it, and an old file is never overwritten.
+- `obd2-mcp --check --record <file>` also writes down what was sent to the adapter and what came back, as readable text: trouble codes, sensor values, names and software numbers of the control modules, but not the VIN or chassis number, a port or an address. With such a file a problem with a real car can be looked into, and tried again (`node test/replay.mjs <file>`), without that car. Nothing more is sent for it, an old file is never overwritten, and a full disk does not disturb the check.
 
 - `obd2-mcp --check` has a line for live values, too (the default sensors of `read_live_data`).
 
@@ -223,6 +223,11 @@ Some of these entries are about code that is new in this release: the fault was 
 - `read_diagnostic_report` begins nothing new after 45 seconds, because many programs give up after 60, and then everything read so far was lost. What it has not read is marked as not read, with the advice to read it on its own. The report also tells the app how far it is, so that the app can show it.
 
 - `clear_dtcs`: when nobody answers the approval question within two minutes, the error now says that. Before, it blamed the app.
+
+- `obd2-mcp` in a terminal:
+  - A wrong option, or a file that cannot be used, now ends with one sentence. Before, lines from the inside of the program followed it, which looked like a crash. `--list-ports` no longer ignores other options.
+  - The next step under the table of `--check` is one for the terminal: run the command again, instead of asking Claude to reconnect.
+  - A step of `--check` may take longer than 60 seconds. On a slow car it ended with `Request timed out`.
 
 - Small texts of the program. `--help` names `OBD2MCP_ENABLE_CLEAR`, too. The summary of `--check` no longer ends an error in the middle of a word. `--list-ports` and `use_adapter` say how to use and keep a connection, in the extension and in other clients, and that no restart is needed. The demo writes temperatures and self-tests like the readable report ("89°C", "Evaporative system (EVAP)"), and in Japanese it says how to get the full JSON from the released package. The Japanese report writes アダプタ like the documents. The list of tools in the Claude Desktop extension says that `find_adapter` finds WiFi adapters, too, and that the extension cannot clear codes on a real car.
 
