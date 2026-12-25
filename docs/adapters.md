@@ -19,7 +19,7 @@ obd2-mcp talks to **ELM327-compatible** adapters, the common low-cost kind. Chec
 | **Bluetooth LE only** (often labeled "BLE" or "Bluetooth 4.0" and sold for iPhone) | **Not with the Claude Desktop extension** | Outside the extension, v0.10.0 has an experimental way, not yet tested with a real adapter ([details](#bluetooth-le-only-adapters-experimental)). Some adapters support both kinds of Bluetooth: look for "Windows" in the description. "Android" is not enough, because Android phones can use both kinds. |
 | **WiFi** | **Only with a second internet connection**, or [read now, ask later](#without-internet-at-the-car) | Your computer joins the adapter's own WiFi network and then usually has no internet, which Claude needs to answer. It takes another connection at the same time, for example a phone connected by USB cable (tethering); this has not been tested. The address is often `192.168.0.10`, port `35000`; check the manual. |
 
-Very cheap copies sometimes behave unreliably. If connecting keeps failing even with the ignition on, the adapter itself may be the cause.
+Very cheap copies sometimes behave unreliably. If connecting keeps failing even with the ignition on, the adapter itself may be the cause ([how to tell](./troubleshooting.md#is-it-the-adapter-or-the-car)).
 
 ### Will your car answer?
 
@@ -89,7 +89,7 @@ obd2-mcpは、広く出回っている安価な **ELM327互換** アダプタに
 | **Bluetooth LEのみ**（「BLE」「Bluetooth 4.0」と書かれ、iPhone向けとして売られていることが多い） | **Claude Desktopの拡張機能では使えません** | 拡張機能を使わない場合は、v0.10.0に実験的な方法がありますが、実際のアダプタでは未検証です（[詳細](#bluetooth-le専用アダプタ実験的)）。両方のBluetoothに対応した製品もあるので、商品説明に「Windows」とあるか確認してください。Androidのスマートフォンはどちらの方式にも対応しているので、「Android対応」だけでは見分けられません。 |
 | **WiFi** | **別のインターネット接続が同時にあるときだけ**。または[先に読んで、後で聞く](#車のそばでネットが使えないとき) | パソコンをアダプタ自身のWiFiにつなぐと、多くの場合インターネットが使えなくなり、Claudeが答えられません。スマートフォンをUSBケーブルでつなぐ（USBテザリング）など、別の接続が同時に必要です（未検証）。アドレスは `192.168.0.10`、ポート `35000` が多いですが、説明書で確認してください。 |
 
-極端に安いコピー品は動作が不安定なことがあります。イグニッションをONにしても接続に失敗し続ける場合は、アダプタ自体が原因の可能性もあります。
+極端に安いコピー品は動作が不安定なことがあります。イグニッションをONにしても接続に失敗し続ける場合は、アダプタ自体が原因の可能性もあります（[見分け方](./troubleshooting.md#アダプタのせいか車のせいか)）。
 
 ### 車は応答するか
 

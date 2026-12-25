@@ -52,8 +52,22 @@ export function scrub(text: string): string {
   return shorten(clean, 160);
 }
 
+/** The same adapter; the commands that it answers with "?", because it does not know them, are noted. */
+function noteUnknown(inner: Transport, unknown: Set<string>): Transport {
+  return {
+    describe: () => inner.describe(), open: () => inner.open(), close: () => inner.close(),
+    get hadNul() { return inner.hadNul; },
+    async sendRaw(cmd, timeoutMs) {
+      const answer = await inner.sendRaw(cmd, timeoutMs);
+      if (cmd.startsWith("AT") && /(?:^|[\r\n])\s*\?\s*$/.test(answer)) unknown.add(cmd);
+      return answer;
+    },
+  };
+}
+
 export async function runCheck(target: CheckTarget, now: () => number = () => Date.now()): Promise<string> {
-  const server = buildServer(new Elm327(target.transport), target.mock, { reportDir: null });
+  const unknownCommands = new Set<string>();
+  const server = buildServer(new Elm327(noteUnknown(target.transport, unknownCommands)), target.mock, { reportDir: null });
   const client = new Client({ name: "obd2-mcp-check", version: VERSION });
   const [a, b] = InMemoryTransport.createLinkedPair();
   await Promise.all([server.connect(b), client.connect(a)]);
@@ -89,6 +103,7 @@ export async function runCheck(target: CheckTarget, now: () => number = () => Da
     await call("Adapter answers (ATZ, ATI)", "connection_status", d => {
       adapterAnswered = true;
       facts.adapter = scrub(String(d.adapter ?? "unknown"));
+      if (typeof d.adapter_note === "string") facts.about = d.adapter_note;
       if (typeof d.battery_voltage === "string") facts.voltage = scrub(d.battery_voltage);
       return "OK";
     });
@@ -148,6 +163,8 @@ export async function runCheck(target: CheckTarget, now: () => number = () => Da
     `- obd2-mcp ${VERSION} · Node ${process.versions.node} · ${os.type()} ${os.release()} (${process.platform}/${process.arch})`,
     `- Connection: ${target.kind} (${target.how})`,
     `- Adapter: ${facts.adapter ?? "no answer"}`,
+    ...(facts.about ? [`- About this adapter: ${facts.about}`] : []),
+    ...(unknownCommands.size ? [`- Commands that it did not know: ${[...unknownCommands].join(", ")}`] : []),
     `- Voltage at the port: ${facts.voltage ?? "unknown"}`,
     `- Protocol: ${facts.protocol ?? "unknown"}`,
     ...(target.mock ? ["- **Simulated vehicle: this is not a real setup.**"] : []),

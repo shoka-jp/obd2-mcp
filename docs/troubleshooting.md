@@ -6,7 +6,7 @@ This project has not yet verified a real vehicle or adapter combination. The ste
 
 ## English
 
-**Jump to:** [no tools in Claude Desktop](#the-server-does-not-start-in-claude-desktop-or-no-tools-appear) · [adapter not found](#find-the-right-connection-value) · [Bluetooth](#bluetooth-adapters) · [USB](#usb-adapters) · [WiFi](#wifi-adapters) · [the adapter answers, the car does not](#the-adapter-answers-but-the-vehicle-does-not) · [older cars](#cars-from-before-about-2008-older-protocols)
+**Jump to:** [no tools in Claude Desktop](#the-server-does-not-start-in-claude-desktop-or-no-tools-appear) · [adapter not found](#find-the-right-connection-value) · [Bluetooth](#bluetooth-adapters) · [USB](#usb-adapters) · [WiFi](#wifi-adapters) · [the adapter answers, the car does not](#the-adapter-answers-but-the-vehicle-does-not) · [the adapter or the car?](#is-it-the-adapter-or-the-car) · [older cars](#cars-from-before-about-2008-older-protocols)
 
 ### First, at the car
 
@@ -80,7 +80,13 @@ Available since v0.10.0, but not in the Claude Desktop extension, and not tested
 - `CAN ERROR`, `BUS ERROR` or `DATA ERROR` means the adapter and the car could not exchange clean data: make sure the ignition is on and try again. If it keeps happening, unplug the adapter, push it back in fully and reconnect; after that, try another adapter. `STOPPED` means the adapter was interrupted; just try again.
 - If clearing codes ends with an error, read the codes again before you do anything else: they may have been cleared already.
 - `NO DATA` for one reading means the vehicle did not answer that request. Run `read_supported_pids` and request only supported sensors. A missing reading is not a clean result.
-- Some adapters, including low-cost clones, do not support every ELM327 command.
+
+### Is it the adapter or the car?
+
+- **Change one of the two.** The same adapter on another car, or another adapter on this car, tells more than any setting.
+- **Look at the version in the adapter's name.** Ask Claude to check the connection (`connection_status`), or run `obd2-mcp --check`. The maker of the ELM327 chip released [versions 1.0 to 1.4b and 2.0 to 2.3](https://en.wikipedia.org/wiki/ELM327), so an adapter that calls itself v1.5 holds a copy of the chip. That is no fault: many copies work.
+- **Some copies know only a part of the commands,** often those that call themselves v2.1 or v1.5 ([what users of FORScan have collected](https://forum.forscan.org/viewtopic.php?p=5601)). `obd2-mcp --check` lists the commands that your adapter did not know. obd2-mcp manages without some of them, but not without all.
+- **A phone app reads this car with this adapter, and obd2-mcp does not?** Then the reason is probably obd2-mcp. Please [report it](https://github.com/shoka-jp/obd2-mcp/issues/new?template=hardware-report.yml).
 
 ### Cars from before about 2008 (older protocols)
 
@@ -106,7 +112,7 @@ Open a [real setup report](https://github.com/shoka-jp/obd2-mcp/issues/new?templ
 
 このプロジェクトでは、実車とアダプタの組み合わせをまだ検証していません。以下はOSとELM327に関する一般的な手順で、動作を保証するものではありません。作業は安全な場所に停車し、イグニッションON、エンジン停止または屋外でのアイドリング状態で行ってください。
 
-**項目へ移動：** [Claude Desktopにツールが出ない](#claude-desktopでサーバーが起動しないツールが表示されない) · [アダプタが見つからない](#正しい接続先を調べる) · [Bluetooth](#bluetoothアダプタ) · [USB](#usbアダプタ) · [WiFi](#wifiアダプタ) · [アダプタは応答するが、車が応答しない](#アダプタは応答するが車両が応答しない) · [古い車](#おおむね2008年より前の車古い通信規格)
+**項目へ移動：** [Claude Desktopにツールが出ない](#claude-desktopでサーバーが起動しないツールが表示されない) · [アダプタが見つからない](#正しい接続先を調べる) · [Bluetooth](#bluetoothアダプタ) · [USB](#usbアダプタ) · [WiFi](#wifiアダプタ) · [アダプタは応答するが、車が応答しない](#アダプタは応答するが車両が応答しない) · [アダプタか車か](#アダプタのせいか車のせいか) · [古い車](#おおむね2008年より前の車古い通信規格)
 
 ### まず、車のそばで確かめること
 
@@ -180,7 +186,13 @@ v0.10.0からの機能ですが、Claude Desktopの拡張機能では使えず�
 - `CAN ERROR`・`BUS ERROR`・`DATA ERROR` は、アダプタと車の間でデータを正しくやり取りできなかったことを示します。イグニッションがONになっていることを確認して、もう一度試してください。繰り返すときは、アダプタを抜いて奥まで挿し直し、再接続します。それでも変わらなければ、別のアダプタを試します。`STOPPED` はアダプタの動作が途中で中断されたという意味なので、もう一度試すだけで大丈夫です。
 - コードの消去がエラーで終わったときは、すでに消えている可能性があります。ほかの操作をする前に、もう一度コードを読み取ってください。
 - 個別の読み取りで `NO DATA` になるのは、車両がその要求に応答しなかったためです。`read_supported_pids` で対応センサーを確認し、対応しているものだけを要求します。値がないことは「異常なし」を意味しません。
-- 安価な互換品を含め、すべてのELM327コマンドに対応していないアダプタもあります。
+
+### アダプタのせいか、車のせいか
+
+- **どちらか1つを替えてみます。** 同じアダプタを別の車で試すか、この車で別のアダプタを試すのが、どの設定を変えるよりも確実です。
+- **アダプタが名乗るバージョンを見ます。** Claudeに接続の確認（`connection_status`）を頼むか、`obd2-mcp --check` を実行します。ELM327チップのメーカーが出したのは[1.0〜1.4bと2.0〜2.3](https://en.wikipedia.org/wiki/ELM327)だけなので、v1.5と名乗るアダプタには互換チップが入っています。それだけで故障というわけではなく、問題なく使えるものも多くあります。
+- **コマンドの一部しか知らない互換品もあります。** v2.1やv1.5と名乗るものに多いとされています（[FORScanの利用者がまとめた情報](https://forum.forscan.org/viewtopic.php?p=5601)、英語）。`obd2-mcp --check` は、アダプタが知らなかったコマンドを表示します。obd2-mcpは一部がなくても動きますが、すべてなしでは動きません。
+- **スマートフォンのアプリなら同じ車と同じアダプタで読めるのに、obd2-mcpでは読めませんか？** それなら、obd2-mcpに原因がありそうです。[お知らせください](https://github.com/shoka-jp/obd2-mcp/issues/new?template=hardware-report.yml)。
 
 ### おおむね2008年より前の車（古い通信規格）
 

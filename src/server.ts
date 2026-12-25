@@ -29,6 +29,7 @@ import {
 } from "./mode09.js";
 import { SUPPORT_MIDS, supportedMids, isNegative06, describeMid, parseMonitorTests, MONITOR_GROUPS, type MonitorTest } from "./mode06.js";
 import { VERSION } from "./version.js";
+import { adapterNote } from "./adapter-note.js";
 import { SERVER_INSTRUCTIONS, WIFI_FIRST, WITHOUT_INTERNET } from "./instructions.js";
 import { IMPERIAL_INSTRUCTION, unitSystem, type UnitSystem } from "./units.js";
 import { clearingHint, errorHint } from "./hints.js";
@@ -354,9 +355,11 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
           throw new Error(`Invalid adapter identity: ${identity || "(empty)"}`);
         }
         const voltageValid = /^\d+(?:\.\d+)?\s*V$/i.test(voltage);
+        const about = adapterNote(identity);
         return wrap({
           connected: true,
           adapter: identity,
+          ...(about ? { adapter_note: about } : {}),
           vehicle_communication: "not_checked",
           battery_voltage: voltageValid ? voltage : null,
           ...(!voltageValid ? { battery_voltage_note: "Voltage unavailable or unsupported by this adapter." } : {}),
@@ -502,10 +505,12 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
       session.mock = next.mock;
       if (previous.describe() !== candidate.describe()) record.seenCodes.clear();
       await previous.retire().catch(() => undefined);
+      const about = next.mock ? undefined : adapterNote(identity);
       return wrap({
         connected: true,
         connection: candidate.describe(),
         adapter: identity || null,
+        ...(about ? { adapter_note: about } : {}),
         vehicle_communication: "not_checked",
         note: next.mock
           ? "Switched back to the simulated vehicle."

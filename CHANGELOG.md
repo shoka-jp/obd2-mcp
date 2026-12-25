@@ -8,6 +8,8 @@ Reads cars that v0.9.0 could not. On cars with CAN (most cars since about 2008),
 
 ### Added
 
+- Is it the adapter or the car? `connection_status` and `use_adapter` add an `adapter_note` when the adapter calls itself a version of the ELM327 chip that its maker never released, such as v1.5, or v2.1, which many copies use. Many copies work, but when readings fail the adapter can be the reason. `obd2-mcp --check` shows the note, too, and lists the commands that the adapter did not know. Nothing new is sent. The [troubleshooting guide](./docs/troubleshooting.md#is-it-the-adapter-or-the-car) (EN/JA) says how to tell.
+
 - `obd2-mcp --report`: reads a diagnostic report without an AI app, for example where there is no internet, and shows it as text in English or Japanese (`--lang ja`). With `--save <folder>` it keeps the text and the data in a folder. Later, attach the text to a chat, or choose the folder as **Report history folder**, and ask Claude about it. This is also a way to use a WiFi adapter, whose network usually has no internet ([how](./docs/adapters.md#without-internet-at-the-car)). It takes the same readings as `read_diagnostic_report`, without the VIN or chassis number. `--record` works here, too.
 
 - `obd2-mcp --check --record <file>` also writes down what was sent to the adapter and what came back, as readable text without the VIN or chassis number, port or address. With such a file a problem with a real car can be looked into, and tried again (`node test/replay.mjs <file>`), without that car. Nothing more is sent for it, and an old file is never overwritten.
