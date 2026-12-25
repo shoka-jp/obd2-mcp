@@ -1,7 +1,7 @@
 import { adapterNote } from "./adapter-note.js";
 import { Elm327 } from "./elm327.js";
 import { hidePlaces } from "./hide.js";
-import { atTerminal, connectionBroke, COPY_OF_THE_CHIP, nextStep, VERDICTS, type Verdict } from "./hints.js";
+import { atTerminal, connectionBroke, COPY_OF_THE_CHIP, nextStep, VERDICTS, WHAT_WAS_READ, type Verdict } from "./hints.js";
 import { carReader } from "./readings.js";
 import type { ReportLanguage } from "./report-text.js";
 import { isName, type Transport } from "./stream.js";
@@ -132,6 +132,16 @@ const errorsIn = (value: unknown, inside = false): string[] =>
 /** Those that say something about this car: it does not have a value, or writes a name in its own way. Nothing got lost on the way. */
 const NO_FAULT = /^(?:No data|Not available|Not shown|Read, but not shown|Unreadable|Unexpected length|Invalid answer|Answer to)|but did not answer$/;
 
+/**
+ * What the car itself says that it has, but did not send: a sensor on its own list, or its trouble codes. An adapter that loses answers says
+ * "no data", too, so without this the check would say that all is well.
+ */
+function missing({ live_data = {}, dtc_count, stored_dtcs, stored_dtcs_incomplete: part }: Record<string, unknown>, listed: unknown[]): string | undefined {
+  if (Array.isArray(part)) return `Incomplete list of stored trouble codes: the car counts ${dtc_count ?? "more"}, but sent ${part.length || "none"}`;
+  if (stored_dtcs === null) return "No data: the car did not send its list of stored trouble codes.";
+  return Object.entries(live_data as Record<string, { error?: string }>).find(([name, { error = "" }]) => listed.includes(name) && error.startsWith("No data"))?.[1].error;
+}
+
 /** Tries one reading after the other and closes the connection. It throws only when `signal` has stopped it. */
 export async function checkCar(target: CheckTarget, { signal, progress, now = () => performance.now() }: CheckOptions = {}): Promise<CheckResult> {
   const simulated = isSimulated(target);
@@ -139,6 +149,8 @@ export async function checkCar(target: CheckTarget, { signal, progress, now = ()
   const elm = new Elm327(listenTo(target.transport, heard));
   const car = carReader({ elm, mock: simulated });
   const facts: Record<string, string> = {};
+  /** The sensors that the car says it has. */
+  let listed: unknown[] = [];
   type Read = () => Promise<{ content: Array<{ text: string }>; isError?: boolean }>;
   const readers: Array<[name: string, label: string, read: Read, summarise: (data: Record<string, unknown>) => string]> = [
     ["connection_status", "Adapter answers (ATZ, ATI)", car.connectionStatus, d => {
@@ -147,9 +159,9 @@ export async function checkCar(target: CheckTarget, { signal, progress, now = ()
       return "OK";
     }],
     ["read_supported_pids", "Supported sensors (0100 onwards)", car.readSupportedPids, d => {
-      const supported = Array.isArray(d.supported_sensor_names) ? d.supported_sensor_names.length : 0;
+      listed = Array.isArray(d.supported_sensor_names) ? d.supported_sensor_names : [];
       const unknown = Array.isArray(d.unknown_sensor_names) ? d.unknown_sensor_names.length : 0;
-      return `OK: ${supported} supported${unknown ? `, ${unknown} unknown` : ""}`;
+      return `OK: ${listed.length} supported${unknown ? `, ${unknown} unknown` : ""}`;
     }],
     ["read_live_data", "Live values (01)", () => car.readLiveData({}), d => {
       const values = Object.values((d.live_data ?? {}) as Record<string, { value?: unknown }>);
@@ -208,7 +220,7 @@ export async function checkCar(target: CheckTarget, { signal, progress, now = ()
       }
       const result = failure !== undefined ? `failed: ${scrub(String(failure))}` : summarise(data);
       const none = /^none of/.test(result); // every car has some of these values
-      const error = errorsIn(data).find(text => failure !== undefined || none || !NO_FAULT.test(text));
+      const error = errorsIn(data).find(text => failure !== undefined || none || !NO_FAULT.test(text)) ?? missing(data, listed);
       steps.push({ name, label, result, read: result.startsWith("OK"), ...(error ? { error: anonymous(error) } : {}), ms: Math.round(now() - begun) });
       started ||= elm.inUse;
       // As in readCar(), the start may fail once. Every reading would try it again, about twenty times in all: half a minute with a made-up adapter.
@@ -223,8 +235,12 @@ export async function checkCar(target: CheckTarget, { signal, progress, now = ()
   return { adapter: name && scrub(aboutItself(name)), started, unknown: [...heard.unknown], voltage: facts.voltage, protocol: facts.protocol, steps, hint, simulated, connection: connectionOf(target) };
 }
 
-/** The adapter does not know a command that it needs. */
-const LACKS = /^Adapter rejected AT\w+: \?/;
+/**
+ * The adapter does not know a command that it needs. Or several control modules have answered at once, and it does not show which answer is
+ * whose: some copies say OK to ATH1, but show no addresses all the same.
+ */
+const UNKNOWN_COMMAND = /^Adapter rejected AT\w+: \?/;
+const NAMELESS = /^Ambiguous or invalid response to "[^"]*": (4[\dA-F]{1,3})[\dA-F ]* \| \1|does not name the control modules/;
 
 /**
  * Is it the adapter or the car? A silent car comes before an adapter that lacks something, because the usual reason is the ignition.
@@ -233,25 +249,37 @@ const LACKS = /^Adapter rejected AT\w+: \?/;
 export function verdict({ started, steps }: CheckResult): Verdict {
   const car = steps.filter(({ name }) => name !== "connection_status");
   const errors = car.flatMap(({ error }) => error ?? []);
-  const lacks = errors.some(error => LACKS.test(error));
+  const lacks = errors.some(error => UNKNOWN_COMMAND.test(error) || NAMELESS.test(error));
   if (car.some(({ read }) => read)) return lacks ? "adapter_lacks_commands" : errors.length > 0 ? "partly" : "works";
   // Nothing came from the car. What went wrong first is the reason for all that follows.
   const [first = ""] = errors;
   if (!started) return lacks ? "adapter_lacks_commands" : "no_adapter";
   // An adapter that says nothing more once it looks for the car has met a silent one: it has answered everything before that.
   if (connectionBroke(first) && !first.startsWith("Timeout")) return "no_adapter";
-  // What the adapter lacks is the reason only when several control modules have answered at once: it cannot show which answer is whose.
-  return lacks && /^Ambiguous .* \| /.test(first) ? "adapter_lacks_commands" : "car_silent";
+  // What the adapter lacks is the reason only when several control modules have answered at once.
+  return NAMELESS.test(first) ? "adapter_lacks_commands" : "car_silent";
 }
+
+/**
+ * With these errors, the sentence for the verdict would send the owner the wrong way, and hints.ts has the right one: the device is no adapter
+ * or not allowed; the car refuses the usual questions, as some of the newest do, or was still working on its answer, so it is not silent and a
+ * borrowed adapter would not help; nothing shows which control module is the engine, which is the fault of neither.
+ */
+const KNOWN: Partial<Record<Verdict, RegExp>> = {
+  no_adapter: /No known serial layout|^Adapter rejected AT|^Invalid adapter identity|denied|not allowed/i,
+  car_silent: /does not support "010[01]"|asked for more time/,
+  partly: /\d+ control modules answered/,
+};
 
 /** The verdict for the owner of the car on a page, with what to do next. */
 export function verdictText(result: CheckResult, lang: ReportLanguage = "en"): string {
   const found = verdict(result);
-  // A car that refuses the usual questions, as some of the newest do, is not silent, and a borrowed adapter would not help.
-  const refusal = result.steps.find(({ error = "" }) => /does not support "010[01]"/.test(error))?.error;
-  if (found === "car_silent" && refusal) return nextStep(refusal, "", { lang, where: "page" }) ?? VERDICTS[found][lang];
+  const errors = result.steps.flatMap(({ error }) => error ?? []);
+  const known = errors.filter(error => KNOWN[found]?.test(error));
+  if (known.length > (found === "partly" ? errors.length - 1 : 0)) return nextStep(known[0], "", { lang, where: "page" }) ?? VERDICTS[found][lang];
   const copy = found === "works" && result.adapter !== undefined && adapterNote(result.adapter) !== undefined;
-  return `${VERDICTS[found][lang]}${copy ? COPY_OF_THE_CHIP[lang] : ""}`;
+  const usable = found === "adapter_lacks_commands" && result.steps.some(({ name, read }) => read && name !== "connection_status");
+  return `${VERDICTS[found][lang]}${copy ? COPY_OF_THE_CHIP[lang] : ""}${usable ? WHAT_WAS_READ[lang] : ""}`;
 }
 
 /**

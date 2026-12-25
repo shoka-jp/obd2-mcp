@@ -86,11 +86,16 @@ test('the examples in docs/browser.md work, in both languages', () => {
       ${example}
       await read(bluetoothLeAdapter);
       await read(async () => { throw new DOMException("Failed to execute 'requestPort' on 'Serial': No port selected by the user.", 'NotFoundError'); });
-      ${check}`);
+      ${check}
+      // The page says something also when the check cannot begin, and when it is stopped.
+      for (const fake of [{ answer: () => null }, { answer, busy: true }]) await check(async () => { const port = new FakeSerialPort(fake), found = await probeSerial(port, { timeoutMs: 50 }); throw new Error(found.detail); });
+      stop.abort();
+      await check(serialAdapter);`);
     assert.equal(stderr, '');
     const once = 'Part 1 of 5\\n[^]*?Part 5 of 5\\n# Vehicle diagnostic report\\n[^]*?Stored codes: P0420[^]*?as normal\\.\\n+';
     const checked = 'Step 1 of 9\\n[^]*?Step 9 of 9\\nIt works: .*\\n### obd2-mcp check\\n[^]*?hardware-report\\.yml\\n# obd2-mcp .* recording of --check · serial [^]*?\\n# end\\n';
-    assert.match(stdout, new RegExp(`^${once}${once}No adapter was chosen\\. Connect again .*\\n${checked}$`));
+    const not = 'The adapter does not answer\\. .*\\nCould not connect to the adapter\\. .*\\nYou stopped the reading, .*\\n';
+    assert.match(stdout, new RegExp(`^${once}${once}No adapter was chosen\\. Connect again .*\\n${checked}${not}$`));
   }
 });
 

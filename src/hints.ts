@@ -367,15 +367,15 @@ export const VERDICTS: Record<Verdict, Step["page"]> = {
   },
   adapter_lacks_commands: {
     en: "The reason seems to be the adapter, not the car: it lacks something that is needed here, like some low-cost copies. Check once more. If the result is the same, what is missing can only be read with another adapter, for example a borrowed one.",
-    ja: "原因は車ではなく、アダプタのようです。安いコピー品の一部のように、ここで必要な機能が足りません。もう一度確かめてください。また同じなら、足りない分は別のアダプタでしか読めません。借りたものでもかまいません。",
+    ja: "原因は車ではなく、アダプタのようです。安い互換品の一部のように、ここで必要な機能が足りません。もう一度確かめてください。また同じなら、読めなかったものは、別のアダプタでないと読めません。借りたものでもかまいません。",
   },
   car_silent: {
-    en: "The adapter answers, but the car does not. First switch the ignition on (with a start button: press it without touching the brake until the warning lights come on), push the adapter in fully and check again. Then try this adapter on another car, or a borrowed one on this car. Some cars, such as many electric ones, never answer.",
-    ja: "アダプタは応答しますが、車が答えません。まずイグニッションをONにし（スタートボタンの車は、ブレーキを踏まずに押し、警告灯がつけばONです）、アダプタを奥まで挿して、もう一度確かめてください。だめなら、このアダプタを別の車で試すか、借りたアダプタをこの車で試してください。多くの電気自動車のように、答えない車もあります。",
+    en: "The adapter answers, but the car does not. First switch the ignition on (start button: press it, foot off the brake, until warning lights come on), push the adapter in fully and check again. Still silent? Try this adapter on another car, or a borrowed one on this car. Some cars never answer, such as many electric and old ones.",
+    ja: "アダプタは応答しますが、車が答えません。まずイグニッションをONにし（スタートボタンの車は、ブレーキを踏まずに、警告灯がつくまで1〜2回押します）、アダプタを奥まで挿して、もう一度確かめてください。それでも答えなければ、このアダプタを別の車で試すか、借りたアダプタをこの車で試してください。多くの電気自動車や古い車のように、もともと答えない車もあります。",
   },
   partly: {
     en: "The adapter and the car understand each other, but not everything could be read. What was read can be used. Leave the ignition on, stay close to the adapter and check again. If the same part is missing again, another car or a borrowed adapter shows which of the two it is.",
-    ja: "アダプタと車のやり取りはできていますが、読めなかったものがあります。読めた分は使えます。イグニッションをONにしたまま、近くでもう一度確かめてください。また同じ所が読めなければ、別の車か、借りたアダプタで試すと、どちらが原因か分かります。",
+    ja: "アダプタと車のやり取りはできていますが、読めなかったものがあります。読めた分は使えます。イグニッションをONにしたまま、アダプタの近くでもう一度確かめてください。また同じ所が読めなければ、このアダプタを別の車で試すか、借りたアダプタをこの車で試すと、どちらが原因か分かります。",
   },
   works: {
     en: "It works: this adapter and this car understand each other. That says nothing about the state of the car. For that, read its report.",
@@ -385,5 +385,7 @@ export const VERDICTS: Record<Verdict, Step["page"]> = {
 /** Behind "it works", when the name of the adapter points to one. */
 export const COPY_OF_THE_CHIP: Step["page"] = {
   en: " Going by its name, the adapter probably holds a copy of the chip; that alone is no fault.",
-  ja: "名前から見ると、アダプタの中のチップはおそらくコピー品ですが、それだけなら問題ありません。",
+  ja: "名前から見ると、アダプタの中のチップはおそらく互換品ですが、それだけなら問題ありません。",
 };
+/** Behind "it lacks something", when the car was read all the same: for its report, that can be enough. */
+export const WHAT_WAS_READ: Step["page"] = { en: " What was read can be used.", ja: "読めた分は使えます。" };
