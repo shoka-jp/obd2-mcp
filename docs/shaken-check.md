@@ -56,7 +56,7 @@ From excerpts that a web search showed on 2026-12-25; the pages themselves have 
 - Whom it is for: [its page in the app store](https://play.google.com/store/apps/details?id=jp.go.naltec.android.obd&hl=ja)
 - The remark on the certificate, cars that do not need the inspection yet, and codes without a light: [a guide for workshops](https://l11.j-carnet.co.jp/index.php/obd-taishosha/)
 - The mode for checks before the inspection: [an explanation for workshops](https://next.broadleaf.co.jp/obd-inspection/)
-- Only for cars that the workshop has serviced: the rules for using the app, a PDF of its publisher NALTEC
+- Only for cars that the workshop has serviced: [the rules for using the app](https://www.obd.naltec.go.jp/wp-content/uploads/%E7%89%B9%E5%AE%9ADTC%E7%85%A7%E4%BC%9A%E3%82%A2%E3%83%97%E3%83%AA%E5%88%A9%E7%94%A8%E8%A6%81%E9%A0%98.pdf)
 
 ## 日本語
 
@@ -108,4 +108,4 @@ From excerpts that a web search showed on 2026-12-25; the pages themselves have 
 - アプリの対象者：[アプリの配布ページ](https://play.google.com/store/apps/details?id=jp.go.naltec.android.obd&hl=ja)
 - 車検証の備考欄、まだ受けなくてよい車、警告灯が点いていないときのコード：[整備工場向けの解説](https://l11.j-carnet.co.jp/index.php/obd-taishosha/)
 - 車検の前に確かめるモード：[整備工場向けの説明](https://next.broadleaf.co.jp/obd-inspection/)
-- 点検整備をした車だけに使えること：アプリの利用についての決まり（アプリを出しているNALTECのPDF）
+- 点検整備をした車だけに使えること：[アプリの利用についての決まり](https://www.obd.naltec.go.jp/wp-content/uploads/%E7%89%B9%E5%AE%9ADTC%E7%85%A7%E4%BC%9A%E3%82%A2%E3%83%97%E3%83%AA%E5%88%A9%E7%94%A8%E8%A6%81%E9%A0%98.pdf)
