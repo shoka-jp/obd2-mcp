@@ -21,7 +21,7 @@ Ask Claude *"why is my check-engine light on?"* and it reads the actual codes fr
 ### What you need
 
 - **A computer you can take to the car,** with [Claude Desktop](https://claude.ai/download) (the Claude app for computers) and a Claude account. obd2-mcp is free; what Claude costs depends on your Claude plan. A phone alone is not enough, but its hotspot can give the computer the internet connection that Claude needs there. No internet at the car? [Read now, ask later](./docs/adapters.md#without-internet-at-the-car).
-- **An ELM327 adapter,** USB or classic Bluetooth. One made for the iPhone (Bluetooth LE only) does not work with the Claude Desktop extension.
+- **An ELM327 adapter,** USB or classic Bluetooth. One made for the iPhone (Bluetooth LE only) does not work with the Claude Desktop extension or the Claude Code plugin.
 - **A car that answers.** Many electric cars, some of the newest cars and some older ones do not. Only the standard data on engine and emissions can be read, not the codes behind an ABS or airbag light.
 
 Check [which adapters and cars can work](./docs/adapters.md) before you buy an adapter.
@@ -90,7 +90,7 @@ If something fails, see [connection troubleshooting](./docs/troubleshooting.md).
 | USB / Bluetooth (serial port) | `serial:COM3` (Windows) / `serial:/dev/ttyUSB0` (Linux) / `serial:/dev/tty.usbserial-XXXX` (macOS) |
 | Bluetooth on Linux | `serial:/dev/rfcomm0`, after pairing the adapter and binding it with `rfcomm` ([steps](./docs/troubleshooting.md#bluetooth-adapters)) |
 | WiFi | `tcp:192.168.0.10:35000`; an IPv6 address in brackets, such as `tcp:[fe80::1]:35000` |
-| Bluetooth LE only (experimental, since v0.10.0, not in the extension) | `ble:<id>`, with an extra package ([steps](./docs/adapters.md#bluetooth-le-only-adapters-experimental)) |
+| Bluetooth LE only (experimental, since v0.10.0, not in the extension or the plugin) | `ble:<id>`, with an extra package ([steps](./docs/adapters.md#bluetooth-le-only-adapters-experimental)) |
 | Simulated car (default) | `mock` |
 
 **Port name:** ask Claude to run `list_serial_ports`, or run `obd2-mcp --list-ports` in a terminal. Both show the `serial:` values without opening a port ([which one is the adapter?](./docs/troubleshooting.md#find-the-right-connection-value)).
