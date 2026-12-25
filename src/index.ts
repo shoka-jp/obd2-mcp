@@ -83,7 +83,8 @@ async function main(): Promise<void> {
   exit();
 }
 
-const print = (text: string): void => void process.stdout.write(`${text}\n`);
+/** For what a command has read; console then writes to stderr. */
+const stdout = new Console(process.stdout);
 
 /** Exit after everything written to stdout has been handed over. */
 function exit(): void {
@@ -136,7 +137,7 @@ async function readFrom(target: CheckTarget, command: "--check" | "--report"): P
   const path = recordingFile();
   const recording = path === undefined ? undefined : new RecordingTransport(target, path, command);
   const used = recording ? { ...target, transport: recording } : target;
-  if (command === "--check") print(await runCheck(used));
+  if (command === "--check") stdout.log(await runCheck(used));
   else await report(used);
   if (!recording) return;
   const problem = recording.end();
@@ -151,7 +152,7 @@ async function report(target: CheckTarget): Promise<void> {
   const { text, saved: [readable, data], problem } = await readReport(target, language(), folder, step => console.error(`${step}…`));
   if (problem) process.exitCode = 1;
   if (text === undefined) return console.error(`${say.nothing}\n${problem}`);
-  print(text);
+  stdout.log(text);
   if (problem) console.error(problem);
   if (folder && readable) console.error(say.kept(folder, readable, data));
   else if (folder && target.mock) console.error(say.simulated);
@@ -180,7 +181,7 @@ async function readWithout(command: "--check" | "--report"): Promise<void> {
   const found = result.found[0];
   if (!found) {
     const like = result.checked.find(r => r.status === "elm327_like");
-    print([
+    stdout.log([
       ...(like ? [`${like.connection} answers like an ELM327 adapter, but its name is not known: ${like.adapter}. If it is yours, run obd2-mcp ${command} --connection ${like.connection}${like.baud && like.baud !== 38400 ? ` with the environment variable OBD2MCP_BAUD=${like.baud}` : ""}`] : []),
       like ? "Otherwise no adapter answered." : "No adapter answered.",
       "- Plug the adapter into the car and turn the ignition on.",
