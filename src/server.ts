@@ -6,7 +6,7 @@ import { codeInfo } from "./dtc-info.js";
 import { PIDS, PID_BY_NAME, DEFAULT_PIDS, FREEZE_PIDS, oxygenLayoutError, resolvePidName, unknownPidMessage } from "./pids.js";
 import { NotShownError, requireBytes, sensorReader, type Reading } from "./sensors.js";
 import { discoverSupportedPids } from "./supported-pids.js";
-import { allCodes, anyOn, decodeAnswers, moduleName, type ModuleAnswer, type ModuleValue } from "./modules.js";
+import { allCodes, anyOn, decodeAnswers, listsEngineMonitors, moduleName, type ModuleAnswer, type ModuleValue } from "./modules.js";
 import { listSerialPorts } from "./ports.js";
 import { registerPrompts } from "./prompts.js";
 import { registerResources, KEPT_REPORTS, type SessionRecord } from "./resources.js";
@@ -210,6 +210,7 @@ const REPORT_ADDITIONS = [
 
 /** In results of cars on which several control modules answer. */
 const SEVERAL_MODULES = "Several control modules of this car answered. modules shows what each one said, so say which one a code comes from. null means that a module did not answer, not that it has no codes. usual_role is what the address usually stands for, not something the module said.";
+const ENGINE_BY_MONITORS = "Its readiness monitors: no other module lists any for misfire, fuel system or emission control (0101). The addresses do not show it.";
 
 /** A USB adapter has power from the computer, so it can go from car to car without losing its connection. */
 const SILENT_MODULE = " A module that answered before and now says nothing at all may belong to another car: if the adapter was moved, call reconnect and read again.";
@@ -253,8 +254,12 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
     })) as unknown as McpServer["registerTool"];
 
   const wrap = (data: Record<string, unknown>) => {
+    const engine = session.elm.engineByMonitors();
+    // Only beside something that this module said: the battery voltage, for example, is what the adapter measures.
+    const said = engine !== undefined && JSON.stringify(data).includes(`"${engine}"`);
     const payload = {
       ...data,
+      ...(said ? { engine_module: { address: engine, known_by: ENGINE_BY_MONITORS } } : {}),
       source: session.elm.describe(),
       ...(session.mock ? { simulated: true, note: data.note ?? MOCK_NOTE } : {}),
     };
@@ -294,8 +299,7 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
   /** The warning light, the number of stored codes and whether there are monitors, by module (0101). */
   const decodeStatus = (b: number[]) => {
     requireBytes(b, 4, "0101");
-    // Misfire, fuel system and the monitors in the third byte are those of an engine. A gearbox has at most "components".
-    const engine_monitors = (b[1] & 0x03) !== 0 || b[2] !== 0;
+    const engine_monitors = listsEngineMonitors(b);
     return { mil_on: (b[0] & 0x80) !== 0, dtc_count: b[0] & 0x7f, reports_monitors: engine_monitors || (b[1] & 0x04) !== 0, engine_monitors };
   };
 
@@ -968,6 +972,7 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
       // With the default sensors only: when a code listed in REPORT_ADDITIONS is present (evaporative
       // system, misfire, lean or rich mixture, bank 1 or bank 2 catalyst efficiency, coolant warm-up or thermostat, mass air flow sensor circuit, bank 1 or bank 2 oxygen sensor), also read its sensors, and keep them only if the car answers.
       const usesDefaults = !pids || pids.length === 0;
+      let engineModule: unknown;
       const addedCodes: string[] = [];
       const matched = new Set<(typeof REPORT_ADDITIONS)[number]>();
       const additions = () => REPORT_ADDITIONS.filter(a => matched.has(a));
@@ -997,6 +1002,8 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
         // The report says once whether it is simulated; per-section copies only cost tokens.
         delete data.simulated;
         if (data.note === MOCK_NOTE) delete data.note;
+        engineModule ??= data.engine_module; // the same in every section, so the report says this once, too
+        delete data.engine_module;
         if (usesDefaults && (name === "read_dtcs" || name === "read_permanent_dtcs")) {
           for (const key of ["stored_dtcs", "pending_dtcs", "permanent_dtcs"]) {
             const list = data[key];
@@ -1040,6 +1047,7 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
         started_at: startedAt,
         completed_at: new Date().toISOString(),
         simulated: session.mock,
+        ...(engineModule ? { engine_module: engineModule } : {}),
         sections,
         notes: [
           ...(session.mock ? [MOCK_NOTE] : []),

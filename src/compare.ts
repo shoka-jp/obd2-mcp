@@ -132,15 +132,18 @@ function carDifferences(earlier: Report, later: Report): string[] {
   return facts.filter(([, read]) => read(a.value) !== null && read(b.value) !== null && read(a.value) !== read(b.value)).map(([name]) => name);
 }
 
-/** Live readings by sensor name: a number, or null when that read failed. Unknown names are dropped. A sensor one report did not read at all is filled in as null by compareReports. */
-function liveValues(report: Report): Record<string, number | null> | null {
+/**
+ * Live readings by sensor name: a number, or null when that read failed, with the control module that gave it if the car has
+ * several. Unknown names are dropped. A sensor one report did not read at all is filled in as null by compareReports.
+ */
+function liveValues(report: Report): Record<string, { value: number | null; module?: unknown }> | null {
   const sections = isObject(report.sections) ? report.sections : {};
   const raw = sections.read_live_data;
   if (!isObject(raw) || !isObject(raw.data) || !isObject(raw.data.live_data)) return null;
-  const out: Record<string, number | null> = {};
+  const out: Record<string, { value: number | null; module?: unknown }> = {};
   for (const [name, entry] of Object.entries(raw.data.live_data)) {
     if (!PID_BY_NAME.has(name)) continue;
-    out[name] = isObject(entry) && typeof entry.value === "number" && Number.isFinite(entry.value) ? entry.value : null;
+    out[name] = isObject(entry) && typeof entry.value === "number" && Number.isFinite(entry.value) ? { value: entry.value, module: entry.module } : { value: null };
   }
   return out;
 }
@@ -230,15 +233,19 @@ export function compareReports(earlierInput: CompareInput, laterInput: CompareIn
 
   const liveE = liveValues(earlier) ?? {};
   const liveL = liveValues(later) ?? {};
-  const liveData: Record<string, { unit: string; earlier: number | null; later: number | null; change: number | null }> = {};
+  const liveData: Record<string, { unit: string; earlier: number | null; later: number | null; change: number | null; note?: string }> = {};
   for (const name of new Set([...Object.keys(liveE), ...Object.keys(liveL)])) {
-    const a = name in liveE ? liveE[name] : null;
-    const b = name in liveL ? liveL[name] : null;
+    const { value: a, module: from } = liveE[name] ?? { value: null };
+    const { value: b, module: to } = liveL[name] ?? { value: null };
+    // When the engine was silent, another module can have given the value. Each one has its own counters, for example of the
+    // distance since the codes were cleared, so the difference says nothing.
+    const others = typeof from === "string" && typeof to === "string" && from !== to;
     liveData[name] = {
       unit: PID_BY_NAME.get(name)!.unit,
       earlier: a,
       later: b,
-      change: a !== null && b !== null ? round(b - a) : null,
+      change: a !== null && b !== null && !others ? round(b - a) : null,
+      ...(others ? { note: "The two values are from different control modules, so their difference is no change." } : {}),
     };
   }
 

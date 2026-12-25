@@ -29,6 +29,12 @@ export function engineOf(modules: string[]): string | undefined {
   return engines.length === 1 ? engines[0] : undefined;
 }
 
+/**
+ * Whether a status (the four bytes of 0101) lists monitors that only an engine has: misfire, fuel system and those in the
+ * third byte. A gearbox has at most "components".
+ */
+export const listsEngineMonitors = (status: number[]) => (status[1] & 0x03) !== 0 || status[2] !== 0;
+
 const plain = (line: string) => line.replace(/\s/g, "").toUpperCase();
 
 /** 7F, the mode, then 11, 12 or 31: the vehicle does not support the request. */

@@ -1,10 +1,7 @@
-import { NoDataError, type Elm327 } from "./elm327.js";
+import { NoDataError, SAME_CAR, type Elm327 } from "./elm327.js";
 import type { ModuleAnswer } from "./modules.js";
 import { decodeSensor, type PidDef } from "./pids.js";
 import { advertises, supportRequest } from "./supported-pids.js";
-
-/** No adapter gets into another car and has that car's answer sooner than this, in milliseconds. */
-const SAME_CAR = 10000;
 
 /** The car has answered, but a number would claim more than is certain. The reason is the message. */
 export class NotShownError extends Error {}
@@ -22,10 +19,11 @@ export interface Reading {
 
 /** Reads single sensors through the adapter in use, which can be another one later in a session. */
 export function sensorReader(adapter: () => Elm327) {
-  let known = { elm: adapter(), used: 0, answers: new Map<string, ModuleAnswer[] | Error>() };
-  const forget = () => { known = { elm: adapter(), used: 0, answers: new Map() }; };
+  let known = { elm: adapter(), cars: adapter().cars, used: 0, answers: new Map<string, ModuleAnswer[] | Error>() };
+  const forget = () => { known = { elm: adapter(), cars: adapter().cars, used: 0, answers: new Map() }; };
   const sameCar = () => {
-    if (known.elm !== adapter() || performance.now() - known.used > SAME_CAR) forget();
+    // They are also used while nothing answers, so having used them just now does not mean that it is still the same car.
+    if (known.elm !== adapter() || known.cars !== adapter().cars || performance.now() - known.used > SAME_CAR) forget();
     return known;
   };
 
