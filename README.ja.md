@@ -32,7 +32,7 @@ Claudeに「エンジン警告灯が点いたのはなぜ？」と聞くと、�
 
 ### インストール
 
-- **Claude Desktop：** [最新リリース](https://github.com/shoka-jp/obd2-mcp/releases/latest)から `obd2-mcp-0.10.0.mcpb` をダウンロードして開きます（[詳しく](#claude-desktop拡張機能としてインストール)）。
+- **Claude Desktop：** [最新リリース](https://github.com/shoka-jp/obd2-mcp/releases/latest)から `obd2-mcp-0.11.0.mcpb` をダウンロードして開きます（[詳しく](#claude-desktop拡張機能としてインストール)）。
 - **Claude Code：** `/plugin install obd2-mcp --marketplace shoka-jp/obd2-mcp` と入力します（[必要なもの](#claude-codeプラグインを入れる)、[ほかのMCPクライアント](#gitもビルドも使わない方法)）。
 
 最初は模擬車両（暖機済みでアイドリング中、P0420を記録したセダン）につながるので、アダプタを買う前にすべて試せます。「模擬車両の故障コードを読んで、お金をかける前に確認すべきことを教えて」と聞いてみてください。実車では、アダプタを挿してイグニッションをONにし、Claudeに接続を頼みます（[方法](#実車への接続)）。
@@ -42,10 +42,10 @@ Claudeに「エンジン警告灯が点いたのはなぜ？」と聞くと、�
 AIクライアントも車も不要です。Node.js 22または24とnpmを用意し、次を実行します。
 
 ```bash
-npm exec --yes --package=https://github.com/shoka-jp/obd2-mcp/releases/download/v0.10.0/obd2-mcp-0.10.0.tgz -- obd2-mcp --demo --summary --lang ja
+npm exec --yes --package=https://github.com/shoka-jp/obd2-mcp/releases/download/v0.11.0/obd2-mcp-0.11.0.tgz -- obd2-mcp --demo --summary --lang ja
 ```
 
-[v0.10.0リリース](https://github.com/shoka-jp/obd2-mcp/releases/tag/v0.10.0)に添付したパッケージを取得し（Gitやビルドは不要）、模擬車両の要約を表示します。記録コードは `P0420`、警告灯は点灯、エンジン回転数は約740 rpmです。ツールの応答全体を見る場合は `--summary --lang ja` を外します（[応答の例](./docs/demo-results.md)）。[車なしで試せるモック体験ガイド](./docs/try-mock.md#日本語)もあります。
+[v0.11.0リリース](https://github.com/shoka-jp/obd2-mcp/releases/tag/v0.11.0)に添付したパッケージを取得し（Gitやビルドは不要）、模擬車両の要約を表示します。記録コードは `P0420`、警告灯は点灯、エンジン回転数は約740 rpmです。ツールの応答全体を見る場合は `--summary --lang ja` を外します（[応答の例](./docs/demo-results.md)）。[車なしで試せるモック体験ガイド](./docs/try-mock.md#日本語)もあります。
 
 ## 始め方を選ぶ
 
@@ -140,12 +140,12 @@ claude plugin install obd2-mcp --marketplace shoka-jp/obd2-mcp
 
 ### Gitもビルドも使わない方法
 
-Node.js 22または24とnpmがあれば、MCPクライアントからv0.10.0のリリースパッケージを直接起動できます。先にこのページ冒頭のデモコマンドを1回実行してください。パッケージがnpmのキャッシュに保存され、クライアントの初回起動でダウンロードを待たずに済みます（Windowsでの確認では約40秒かかりました）。
+Node.js 22または24とnpmがあれば、MCPクライアントからv0.11.0のリリースパッケージを直接起動できます。先にこのページ冒頭のデモコマンドを1回実行してください。パッケージがnpmのキャッシュに保存され、クライアントの初回起動でダウンロードを待たずに済みます（Windowsでの確認では約40秒かかりました）。
 
 **Claude Code（プラグインを使わない場合）：**
 
 ```bash
-claude mcp add obd2 -- npx -y --package=https://github.com/shoka-jp/obd2-mcp/releases/download/v0.10.0/obd2-mcp-0.10.0.tgz obd2-mcp
+claude mcp add obd2 -- npx -y --package=https://github.com/shoka-jp/obd2-mcp/releases/download/v0.11.0/obd2-mcp-0.11.0.tgz obd2-mcp
 ```
 
 Windows（WSLではない環境）では `npx` の前に `cmd /c` を付けます。実車のアダプタを使う場合は、`--` の前に `--env OBD2MCP_CONNECTION=serial:COM3` を付けます。
@@ -157,7 +157,7 @@ Windows（WSLではない環境）では `npx` の前に `cmd /c` を付けま�
   "mcpServers": {
     "obd2": {
       "command": "npx",
-      "args": ["-y", "--package=https://github.com/shoka-jp/obd2-mcp/releases/download/v0.10.0/obd2-mcp-0.10.0.tgz", "obd2-mcp"]
+      "args": ["-y", "--package=https://github.com/shoka-jp/obd2-mcp/releases/download/v0.11.0/obd2-mcp-0.11.0.tgz", "obd2-mcp"]
     }
   }
 }
@@ -165,12 +165,12 @@ Windows（WSLではない環境）では `npx` の前に `cmd /c` を付けま�
 
 このファイルは、Claude Desktopの **Settings > Developer > Edit Config**（英語表示での名称。表示言語によって異なります）から開けます。場所は、macOSでは `~/Library/Application Support/Claude/claude_desktop_config.json`、Windowsでは `%APPDATA%\Claude\claude_desktop_config.json` です。保存したら、Claude Desktopを完全に終了してから起動し直してください。サーバーは起動時にだけ読み込まれます。それでもサーバーが起動しない、ツールが表示されないときは、[トラブルシューティングのClaude Desktopの節](./docs/troubleshooting.md#claude-desktopでサーバーが起動しないツールが表示されない)を参照してください。
 
-Windowsでは `"command": "cmd"` とし、`args` の先頭に `"/c", "npx"` を加えます。実車のアダプタを使う場合は `"env": {"OBD2MCP_CONNECTION": "serial:COM3"}` を追加します。URLはv0.10.0を指しているため、更新するときはURLを変更してください。
+Windowsでは `"command": "cmd"` とし、`args` の先頭に `"/c", "npx"` を加えます。実車のアダプタを使う場合は `"env": {"OBD2MCP_CONNECTION": "serial:COM3"}` を追加します。URLはv0.11.0を指しているため、更新するときはURLを変更してください。
 
 **Codex CLI:**
 
 ```bash
-codex mcp add obd2 -- npx -y --package=https://github.com/shoka-jp/obd2-mcp/releases/download/v0.10.0/obd2-mcp-0.10.0.tgz obd2-mcp
+codex mcp add obd2 -- npx -y --package=https://github.com/shoka-jp/obd2-mcp/releases/download/v0.11.0/obd2-mcp-0.11.0.tgz obd2-mcp
 ```
 
 サーバーが `~/.codex/config.toml` に登録されます。実車のアダプタを使う場合は、Claude Codeと同じように `--env` を付けます。

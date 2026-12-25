@@ -32,7 +32,7 @@ Check [which adapters and cars can work](./docs/adapters.md) before you buy an a
 
 ### Install
 
-- **Claude Desktop:** download `obd2-mcp-0.10.0.mcpb` from the [latest release](https://github.com/shoka-jp/obd2-mcp/releases/latest) and open it ([details](#claude-desktop-install-as-an-extension)).
+- **Claude Desktop:** download `obd2-mcp-0.11.0.mcpb` from the [latest release](https://github.com/shoka-jp/obd2-mcp/releases/latest) and open it ([details](#claude-desktop-install-as-an-extension)).
 - **Claude Code:** type `/plugin install obd2-mcp --marketplace shoka-jp/obd2-mcp` ([what it needs](#claude-code-install-the-plugin), [other MCP clients](#without-git-or-a-build)).
 
 It starts with a simulated car (a warm idling sedan with a stored P0420), so you can try everything before buying an adapter. Ask: *"Read the simulated car's trouble codes and tell me what to check before I spend money."* With a real car, plug in the adapter, turn the ignition on and ask Claude to connect ([how](#connecting-a-real-car)).
@@ -42,10 +42,10 @@ It starts with a simulated car (a warm idling sedan with a stored P0420), so you
 No AI client and no car needed: with Node.js 22 or 24 and npm installed, run
 
 ```bash
-npm exec --yes --package=https://github.com/shoka-jp/obd2-mcp/releases/download/v0.10.0/obd2-mcp-0.10.0.tgz -- obd2-mcp --demo --summary
+npm exec --yes --package=https://github.com/shoka-jp/obd2-mcp/releases/download/v0.11.0/obd2-mcp-0.11.0.tgz -- obd2-mcp --demo --summary
 ```
 
-It downloads the package attached to the [v0.10.0 release](https://github.com/shoka-jp/obd2-mcp/releases/tag/v0.10.0) (no Git or build) and prints a summary of a simulated car: stored code `P0420`, the warning light on, the engine at about 740 rpm. Add `--lang ja` for Japanese, or remove `--summary` for the complete tool responses. [See what they contain](./docs/demo-results.md), or follow the [step-by-step mock demo](./docs/try-mock.md).
+It downloads the package attached to the [v0.11.0 release](https://github.com/shoka-jp/obd2-mcp/releases/tag/v0.11.0) (no Git or build) and prints a summary of a simulated car: stored code `P0420`, the warning light on, the engine at about 740 rpm. Add `--lang ja` for Japanese, or remove `--summary` for the complete tool responses. [See what they contain](./docs/demo-results.md), or follow the [step-by-step mock demo](./docs/try-mock.md).
 
 ## Choose how to start
 
@@ -140,12 +140,12 @@ or, in a session, `/plugin install obd2-mcp --marketplace shoka-jp/obd2-mcp`, wh
 
 ### Without Git or a build
 
-With Node.js 22 or 24 and npm installed, an MCP client can start the v0.10.0 release package directly. First run the demo command near the top of this page once: it downloads the package into npm's cache, so the client's first start does not wait for the download (about 40 seconds in a Windows test).
+With Node.js 22 or 24 and npm installed, an MCP client can start the v0.11.0 release package directly. First run the demo command near the top of this page once: it downloads the package into npm's cache, so the client's first start does not wait for the download (about 40 seconds in a Windows test).
 
 **Claude Code without the plugin:**
 
 ```bash
-claude mcp add obd2 -- npx -y --package=https://github.com/shoka-jp/obd2-mcp/releases/download/v0.10.0/obd2-mcp-0.10.0.tgz obd2-mcp
+claude mcp add obd2 -- npx -y --package=https://github.com/shoka-jp/obd2-mcp/releases/download/v0.11.0/obd2-mcp-0.11.0.tgz obd2-mcp
 ```
 
 On native Windows, put `cmd /c` before `npx`. For a real adapter, put `--env OBD2MCP_CONNECTION=serial:COM3` before the `--`.
@@ -157,7 +157,7 @@ On native Windows, put `cmd /c` before `npx`. For a real adapter, put `--env OBD
   "mcpServers": {
     "obd2": {
       "command": "npx",
-      "args": ["-y", "--package=https://github.com/shoka-jp/obd2-mcp/releases/download/v0.10.0/obd2-mcp-0.10.0.tgz", "obd2-mcp"]
+      "args": ["-y", "--package=https://github.com/shoka-jp/obd2-mcp/releases/download/v0.11.0/obd2-mcp-0.11.0.tgz", "obd2-mcp"]
     }
   }
 }
@@ -165,12 +165,12 @@ On native Windows, put `cmd /c` before `npx`. For a real adapter, put `--env OBD
 
 To open this file, use **Settings > Developer > Edit Config** in Claude Desktop. It is at `~/Library/Application Support/Claude/claude_desktop_config.json` on macOS and `%APPDATA%\Claude\claude_desktop_config.json` on Windows. After saving, quit Claude Desktop completely and start it again; the server is loaded only at startup. If the server still does not start or no tools appear, see [the troubleshooting section for Claude Desktop](./docs/troubleshooting.md#the-server-does-not-start-in-claude-desktop-or-no-tools-appear).
 
-On Windows, use `"command": "cmd"` and start `args` with `"/c", "npx"`. For a real adapter, add `"env": {"OBD2MCP_CONNECTION": "serial:COM3"}`. The release URL always refers to v0.10.0; change it to upgrade.
+On Windows, use `"command": "cmd"` and start `args` with `"/c", "npx"`. For a real adapter, add `"env": {"OBD2MCP_CONNECTION": "serial:COM3"}`. The release URL always refers to v0.11.0; change it to upgrade.
 
 **Codex CLI:**
 
 ```bash
-codex mcp add obd2 -- npx -y --package=https://github.com/shoka-jp/obd2-mcp/releases/download/v0.10.0/obd2-mcp-0.10.0.tgz obd2-mcp
+codex mcp add obd2 -- npx -y --package=https://github.com/shoka-jp/obd2-mcp/releases/download/v0.11.0/obd2-mcp-0.11.0.tgz obd2-mcp
 ```
 
 This adds the server to `~/.codex/config.toml`. For a real adapter, use `--env` as with Claude Code.

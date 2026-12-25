@@ -14,7 +14,7 @@ Everything here only reads. Codes are not cleared, and the VIN or chassis number
 2. At the car, the check runs in a terminal, without Claude. Install obd2-mcp there, too, so that nothing has to be downloaded at the car. You need [Node.js](https://nodejs.org/) 22 or 24. After installing it, open the Terminal, or on Windows the Command Prompt (type `cmd` in the Start menu; PowerShell may refuse the commands), and enter these two lines:
 
    ```bash
-   npm install -g https://github.com/shoka-jp/obd2-mcp/releases/download/v0.10.0/obd2-mcp-0.10.0.tgz
+   npm install -g https://github.com/shoka-jp/obd2-mcp/releases/download/v0.11.0/obd2-mcp-0.11.0.tgz
    obd2-mcp --version
    ```
 
@@ -62,7 +62,7 @@ obd2-mcpは、模擬の車でしか試せていません。実車の報告は、
 2. 車のそばでの確認は、Claudeを使わず、ターミナルで行います。その場でダウンロードしなくて済むように、ターミナル用にもインストールしておきます。[Node.js](https://nodejs.org/) 22または24が必要です。入れたあとで、ターミナル（Windowsではコマンドプロンプト。スタートメニューで `cmd` と入力します。PowerShellでは実行できないことがあります）を開き、次の2行を入力します。
 
    ```bash
-   npm install -g https://github.com/shoka-jp/obd2-mcp/releases/download/v0.10.0/obd2-mcp-0.10.0.tgz
+   npm install -g https://github.com/shoka-jp/obd2-mcp/releases/download/v0.11.0/obd2-mcp-0.11.0.tgz
    obd2-mcp --version
    ```
 
