@@ -130,6 +130,37 @@ test('filler does not make up for data that was lost on the way', async () => {
   await assert.rejects(read('006\r0: 43 02 01 33 01 34\r1: 01 35 00 00 00 00 00\r'), /Incomplete multi-frame/);
 });
 
+/** An adapter whose answers to a request come one after the other; the last one stays. */
+const inTurn = (command, ...answers) => adapter({ get [command]() { return answers.length > 1 ? answers.shift() : answers[0]; } });
+
+test('a frame that lost as many bytes as it had filler ends right where the list ends, so it is read once more', async () => {
+  const read = async (...answers) => {
+    const car = inTurn('03', ...answers);
+    return [parseDtcPayload(await new Elm327(car).obd('03', '43')), requests(car).length];
+  };
+  for (let n = 3; n <= 19; n++) {
+    const codes = manyCodes(n);
+    const { length, rows } = codeRows('43', codes, 'AA');
+    const whole = printed({ length, rows });
+    assert.deepEqual(await read(whole), [codes, 1], `${n} codes: nothing is missing, so nothing is asked twice`);
+    const filler = rows.at(-1).filter(byte => byte === 'AA').length;
+    const without = at => printed({ length, rows: [...rows.slice(0, -1), rows.at(-1).filter((_, k) => k < at || k >= at + filler)] });
+    for (let at = 0; filler > 0 && at + filler <= 7; at++) assert.deepEqual(await read(without(at), whole), [codes, 2], `${n} codes, ${filler} bytes lost at ${at}`);
+  }
+  // Five codes have one byte of filler. A second answer is no proof if it is missing, damaged as well, or differs elsewhere.
+  const [first, second, whole] = ['01 71 03 01 04 55', '01 03 01 04 55 AA', '01 71 03 01 04 55 AA'].map(last => `00C\r0: 43 05 04 20 01 33\r1: ${last}\r`);
+  assert.deepEqual((await read(whole))[0], ['P0420', 'P0133', 'P0171', 'P0301', 'P0455']);
+  for (const again of [second, 'NO DATA\r', '43 00\r', whole.replace('04 20', '04 30')]) await assert.rejects(read(second.replace('AA', '00'), again), /^Error: Incomplete response to "03": a line is not whole, and a second read did not match/, again);
+  // An adapter or a car without filler gives the same answer again. That is asked once for each connection.
+  const car = adapter({ '03': first, '07': first.replace('43', '47'), '0A': first.replace('43', '4A') });
+  const elm = new Elm327(car);
+  for (let i = 0; i < 2; i++) {
+    for (const [command, prefix] of [['03', '43'], ['07', '47'], ['0A', '4A']]) assert.equal((await elm.obd(command, prefix)).length, 11);
+    await elm.reconnect();
+  }
+  assert.deepEqual(requests(car), ['03', '03', '07', '0A', '03', '03', '07', '0A']);
+});
+
 test('the simulated adapter prints whole CAN frames like a real one', async () => {
   const mock = new MockTransport();
   await mock.open();
@@ -595,6 +626,46 @@ test('a second read of trouble codes that does not match the first is an error, 
   await assert.rejects(elm.obd('03', '43'), /Ambiguous or invalid response/);
 });
 
+test('a line of codes of an older car that cannot be whole is read once more', async () => {
+  const read = async (stored, ...pending) => {
+    const car = olderCar({ 10: { '03': stored } });
+    const send = car.sendRaw;
+    car.sendRaw = async command => {
+      const answer = await send(command);
+      return command === '07' ? `${pending.length > 1 ? pending.shift() : pending[0]}\r\r` : answer;
+    };
+    const elm = new Elm327(car);
+    await elm.obd('03', '43');
+    const from = requests(car).length;
+    return [parseDtcPayload(await elm.obd('07', '47'), false), requests(car).slice(from).length];
+  };
+  const none = ['43 00 00 00 00 00 00'];
+  const [whole, codes] = ['47 01 71 03 00 00 00', ['P0171', 'P0300']];
+  assert.deepEqual(await read(none, whole), [codes, 1]);
+  // This car fills up its lines. P0171 and P0300 looked like C3103, like P0171 alone, or like no codes at all.
+  for (const cut of ['47 01 71 03', '47 01 71', '47 00 00 00', '47 00', '47 01 71 03 00 0', '47 01 71 03 00 00']) assert.deepEqual(await read(none, cut, whole), [codes, 2], cut);
+  // No line has more than seven bytes. These two lost the end of the first and the line end: P0447 was never sent.
+  await assert.rejects(read(none, '47 01 71 03 00 04 47 01 28 00 00 00 00', 'NO DATA'), /^Error: Incomplete response to "07"/);
+  // The second answer has to hold all that is left of them, or a code would be gone without a word.
+  await assert.rejects(read(none, '47 01 71 03 00 04 47 01 28 00 00 00 00', whole), /^Error: Incomplete response to "07"/);
+  // A car that does not fill up its lines is asked as often as before, also when three codes make a full one.
+  for (const stored of ['43 01 33', '43 01 33 01 34 01 35']) assert.deepEqual(await read([stored], '47 01 71 03 00'), [codes, 1], stored);
+  // After a new start it can be another car: four bytes are a whole list on CAN.
+  const car = olderCar({ 10: { '03': none, '07': ['47 01 04 20'] } });
+  const elm = new Elm327(car);
+  await elm.obd('03', '43');
+  await elm.reconnect();
+  await elm.obd('07', '47');
+  assert.deepEqual(requests(car), ['03', '07']);
+});
+
+test('codes of two control modules that lost the line end between them are not replaced by the answer of one module', async () => {
+  // 7E9 has P038D and U0191. It does not answer the second time, and 7E8 alone says that there are no codes.
+  for (const first of ['4A 00 4A 02 03 8D C1 91', '4A 0 4A 02 03 8D C1 91', '4A 02 03 8D C1 9 4A 00']) {
+    await assert.rejects(new Elm327(inTurn('0A', `${first}\r`, '4A 00\r')).obd('0A', '4A'), /^Error: Incomplete response to "0A"/, first);
+  }
+});
+
 test('the numbered VIN lines of older protocols are joined only when complete, in order and from one module', async () => {
   const lines = numberedVinLines('1HGFC2F56GA000042'); // fictional test data
   for (const wrong of [
@@ -720,6 +791,7 @@ test('clearing on a real adapter is done only when 44 is the whole answer, and t
       ['BUS INIT: ...OK\r44\rLV RESET', uncertain],
       ['44\r44', uncertain],
       ['44 00 00 00 00 00 00\r44 00 00 00 00 00 00', uncertain], // looks like a code list, but is never read a second time
+      ['0: 44', uncertain], // nor is a line that is not whole
       ['44 <DATA ERROR', uncertain],
       ['STOPPED', uncertain],
       ['NO DATA', uncertain],

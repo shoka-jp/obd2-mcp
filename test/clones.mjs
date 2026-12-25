@@ -6,13 +6,14 @@ import { ElicitRequestSchema } from '@modelcontextprotocol/sdk/types.js';
 import { Elm327 } from '../dist/elm327.js';
 import { protocolNumber } from '../dist/mode09.js';
 import { buildServer } from '../dist/server.js';
-import { StreamTransport } from '../dist/transport.js';
+import { isName, StreamTransport } from '../dist/transport.js';
 
 // Adapters that differ from the ELM327 data sheet. Simulated only: this does not show that a real one works.
 const CAR = {
   '0101': '41018307E504', '03': '4303042001710300', '07': '4700', '0A': '4A010420', '04': '44', '0105': '41057B', '010C': '410C1AF8',
   '0902': '4902013148474643324635364741303030303432', // 1HGFC2F56GA000042, fictional test data
   '0900': '490000400000', '090A': '490A0145434D002D456E67696E65436F6E74726F6C0000',
+  '020200': '4202000420', '020C00': '420C001AF8',
 };
 
 /**
@@ -66,7 +67,7 @@ async function results(adapter) {
   await Promise.all([server.connect(b), client.connect(a)]);
   try {
     const told = {};
-    for (const [name, args] of [['connection_status'], ['read_dtcs'], ['read_permanent_dtcs'], ['read_live_data', { pids: ['rpm', 'coolant_temp', 'maf'] }], ['read_vin'], ['read_ecu_info'], ['clear_dtcs', { confirm: true }]]) {
+    for (const [name, args] of [['connection_status'], ['read_dtcs'], ['read_permanent_dtcs'], ['read_freeze_frame'], ['read_live_data', { pids: ['rpm', 'coolant_temp', 'maf'] }], ['read_vin'], ['read_ecu_info'], ['clear_dtcs', { confirm: true }]]) {
       told[name] = JSON.parse((await client.callTool({ name, arguments: args ?? {} })).content[0].text);
     }
     return { ...told, sent: adapter.sent };
@@ -80,13 +81,68 @@ test('echo, line feeds and spaces make no difference, also if the adapter does n
   assert.deepEqual([wanted.read_dtcs.stored_dtcs, wanted.read_dtcs.pending_dtcs, wanted.read_permanent_dtcs.permanent_dtcs], [['P0420', 'P0171', 'P0300'], [], ['P0420']]);
   assert.deepEqual([wanted.read_live_data.live_data.rpm.value, wanted.read_vin.vin, wanted.read_ecu_info.modules[0].name], [1726, '1HGFC2F56GA000042', 'ECM-EngineControl']);
   assert.deepEqual([wanted.clear_dtcs.cleared, wanted.sent.filter(command => command === '04').length], [true, 1]);
+  assert.deepEqual(wanted.read_freeze_frame.freeze_frame, { dtc: 'P0420', conditions: { rpm: { value: 1726, unit: 'rpm' } } }, 'what the car does not have is left out');
   await Promise.all(Object.entries({
     'ATS0 is not known, as before ELM327 v1.3': { unknown: ['ATS0'] },
     'ATE0 is not known': { unknown: ['ATE0'] },
     'ATL0 is not known, and line feeds are on': { unknown: ['ATL0'], L: true },
     'none of the three is known': { unknown: ['ATE0', 'ATL0', 'ATS0'], L: true },
     'the echo of ATE0 and OK are one line': { text: out => out.replace('ATE0\r', 'ATE0') },
+    'no data is one word': { text: out => out.replace('NO DATA', 'NODATA') },
   }).map(async ([what, quirk]) => assert.deepEqual(await results(new Adapter(quirk)), wanted, what)));
+});
+
+test('messages of the adapter without their spaces are the same messages, and none of them is its name', async () => {
+  for (const text of ['UNABLE TO CONNECT', 'CAN ERROR', 'BUS INIT:...ERROR', 'BUS ERROR', 'BUS BUSY', 'FB ERROR', 'STOPPED', '<DATA ERROR', '<RX ERROR', 'NO DATA', 'BUFFER FULL', 'LV RESET', 'ACT ALERT', 'LP ALERT']) {
+    for (const printed of [text, text.replaceAll(' ', '')]) assert.equal(isName(`${printed}\r\r`), false, printed);
+  }
+  for (const text of ['UNABLE TO CONNECT', 'CAN ERROR', 'BUS INIT:...ERROR', 'BUS ERROR', 'BUS BUSY', 'FB ERROR', '41057B<DATA ERROR']) {
+    const adapter = new Adapter({ text: out => out.replace(/^0105[^]*/, `${text.replaceAll(' ', '')}\r\r>`), unknown: ['ATE0'] });
+    const elm = new Elm327(adapter);
+    await assert.rejects(elm.obd('0105', '4105'), new Error(`Adapter error for "0105": ${text}`));
+    await elm.close();
+  }
+});
+
+/** On an older car with one module, whose lines are not filled up with zeros. */
+class OnOlderCar extends Adapter {
+  answer(command) {
+    const line = { '0101': '41018107E504', '03': '430171', '07': '4701330300' }[command];
+    if (!line || !this.settings.H) return line ? [line] : super.answer(command.startsWith('AT') ? command : 'nothing');
+    const sum = `486B10${line}`.match(/../g).reduce((total, byte) => total + parseInt(byte, 16), 0) & 0xff;
+    return [`486B10${line}${sum.toString(16).padStart(2, '0')}`.toUpperCase()];
+  }
+}
+
+test('an adapter that does not tell the protocol: a list that is only clear with it is read once more, with headers', async () => {
+  const read = async adapter => {
+    const elm = new Elm327(adapter);
+    const server = buildServer(elm, false, { reportDir: null });
+    const client = new Client({ name: 'clones-test', version: '1' });
+    const [a, b] = InMemoryTransport.createLinkedPair();
+    await Promise.all([server.connect(b), client.connect(a)]);
+    try {
+      const { error, stored_dtcs, pending_dtcs } = JSON.parse((await client.callTool({ name: 'read_dtcs', arguments: {} })).content[0].text);
+      return { codes: [stored_dtcs, pending_dtcs], error, sent: adapter.sent.slice(adapter.sent.indexOf('0101')) };
+    } finally { await client.close(); await server.close(); }
+  };
+  const empty = { '0101': '41018107E504', '03': '430104200000' }; // one code and an empty place, on CAN
+  const known = { ...CAR };
+  try {
+    for (const quirk of [{ unknown: ['ATDPN'] }, { text: out => out.replace(/^(ATDPN\r)?A6/, 'A0') }]) {
+      assert.deepEqual(await read(new OnOlderCar(quirk)), { codes: [['P0171'], ['P0133', 'P0300']], error: undefined, sent: ['0101', '03', 'ATDPN', 'ATH1', '03', 'ATH0', '07', 'ATDPN', 'ATH1', '07', 'ATH0'] });
+      Object.assign(CAR, empty);
+      assert.deepEqual(await read(new Adapter(quirk)), { codes: [['P0420'], []], error: undefined, sent: ['0101', '03', 'ATDPN', 'ATH1', '03', 'ATH0', '07'] });
+      // Two codes need no such help, so nothing more is sent than before.
+      CAR['03'] = '430204200171';
+      CAR['0101'] = '41018207E504';
+      assert.deepEqual(await read(new Adapter(quirk)), { codes: [['P0420', 'P0171'], []], error: undefined, sent: ['0101', '03', 'ATDPN', '07'] });
+      Object.assign(CAR, known);
+    }
+    // Without headers as well, it stays an error.
+    Object.assign(CAR, empty);
+    assert.match((await read(new Adapter({ unknown: ['ATDPN', 'ATH1'] }))).error, /^Incomplete DTC response/);
+  } finally { Object.assign(CAR, known); }
 });
 
 test('an adapter that prints a second prompt and does not know ATRV or ATE0 does not start one answer behind', async () => {

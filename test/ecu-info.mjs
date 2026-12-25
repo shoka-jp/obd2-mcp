@@ -6,7 +6,7 @@ import { Elm327 } from '../dist/elm327.js';
 import { MockTransport } from '../dist/mock.js';
 import { buildServer } from '../dist/server.js';
 import {
-  protocolNumber, protocolName, reassembleByHeader, supportedInfoPids,
+  protocolKind, protocolNumber, protocolName, reassembleByHeader, supportedInfoPids,
   calibrationIds, calibrationVerificationNumbers, ecuName, isNegative,
 } from '../dist/mode09.js';
 
@@ -157,6 +157,72 @@ test('older protocols, no mode 09 answer, and no protocol are not supported, nev
   assert.equal(unknown.supported, false);
   assert.match(unknown.note, /has not found the vehicle's protocol/);
   assert.equal(off.commands.at(-1), 'ATH0');
+});
+
+test('an adapter that does not tell the protocol: the headers of the answer to 0100 show the kind, with no request more', async t => {
+  const usual = (await (await session(t)).call('read_ecu_info')).data;
+  for (const answer of ['?\r', 'A0\r', '0\r', 'OK\r']) {
+    const { call, commands } = await session(t, { override: c => (c === 'ATDPN' ? answer : undefined) });
+    const { data } = await call('read_ecu_info');
+    assert.equal(data.protocol, 'ISO 15765-4 CAN (11-bit ID)');
+    assert.deepEqual({ ...data, protocol: usual.protocol }, usual);
+    assert.deepEqual(commands.slice(commands.indexOf('ATH1')), ['ATH1', 'ATDPN', '0100', 'ATDPN', '0900', '090A', '0904', '0906', 'ATH0']);
+  }
+  const older = await session(t, { override: c => ({ ATDPN: '?\r', '0100': '48 6B 10 41 00 BE 3E B8 11 CD\r' })[c] });
+  const { data } = await older.call('read_ecu_info');
+  assert.deepEqual([data.supported, data.protocol], [false, 'older than CAN (ISO 9141-2, ISO 14230-4 KWP or SAE J1850)']);
+  assert(!older.commands.includes('0900'));
+  for (const [lines, kind] of [
+    [['7E8 06 41 00 BE 3E B8 13 00', '7E9 06 41 00 80 00 00 00 00'], '11-bit'], [['18DAF110064100BE3EB813AA'], '29-bit'], [['7E9037F0111AAAAAAAA', '7E8064100BE3EB813AA'], '11-bit'],
+    [['86 F1 10 41 00 BE 3E B8 11 6B'], 'older'], [['416B104100BE3EB81177'], 'older'],
+    [['4100BE3EB813'], null], [['E8064100BE3EB81300'], null], [[], null], // no headers, a damaged line, no answer
+  ]) assert.equal(protocolKind(lines), kind, lines.join());
+});
+
+test('characters lost in the first answer are read again; a car or adapter without filler is asked once more, and only once', async t => {
+  const usual = await session(t);
+  const wanted = (await usual.call('read_ecu_info')).data;
+  // MOCK-ECM-A540 without one byte was MOCK-ECM-A50; other bytes make a module lose all it supports, or its address.
+  for (const [command, from, to] of [['0904', '7E8 22 35 34 30', '7E8 22 35 30'], ['0900', '49 00 54 40', '49 00 40'], ['0900', '7E8', 'E8'], ['0904', '7E8 10', '7E 10']]) {
+    let first = true;
+    const { call, commands } = await session(t, { override: (c, real) => {
+      if (c !== command || !first) return undefined;
+      first = false;
+      assert.ok(real.includes(from));
+      return real.replace(from, to);
+    } });
+    assert.deepEqual((await call('read_ecu_info')).data, wanted, command);
+    assert.equal(commands.filter(c => c === command).length, 2);
+  }
+  // A remark of the adapter beside the first answer, and an adapter that has restarted and forgotten that headers are on.
+  const nameless = '013\r0: 49 04 01 4D 4F 43\r1: 4B 2D 45 43 4D 2D 41\r2: 35 34 30 00 00 00 00\r013\r0: 49 04 01 4D 4F 43\r1: 4B 2D 54 43 4D 2D 41\r2: 31 32 30 00 00 00 00\r';
+  for (const [command, first] of [['090A', real => `LV RESET\r${real}`], ['0904', () => nameless]]) {
+    let read = 0;
+    const { call, commands } = await session(t, { override: (c, real) => (c === command && read++ === 0 ? first(real) : undefined) });
+    assert.deepEqual((await call('read_ecu_info')).data, wanted, command);
+    assert.deepEqual(commands.slice(commands.indexOf(command), commands.indexOf(command) + 3), [command, 'ATH1', command]);
+  }
+  // A second answer without the damaged module, or no second answer, does not hide that something is missing. Nor does one
+  // module alone when the line end between the two was lost.
+  const alone = real => real.slice(real.indexOf('7E9'));
+  for (const [first, second] of [[real => real.replace('49 00 54', '49 00'), alone], [real => real.replace(/\s+7E9/, ' 7E9'), alone], [() => '49 00 54 40 00 00\r', () => 'NO DATA\r']]) {
+    let read = 0;
+    const { call } = await session(t, { override: (c, real) => (c === '0900' ? (read++ === 0 ? first : second)(real) : undefined) });
+    assert.match((await call('read_ecu_info')).data.error, /^Incomplete response to "0900": a line is not whole, and a second read did not match/);
+  }
+  // A remark that comes every time says nothing about the size of the lines: the next loss is still noticed.
+  let read = 0;
+  const noisy = await session(t, { override: (c, real) => {
+    if (c === '0900') return `LV RESET\r${real}`;
+    return c === '03' ? `00C\r0: 43 05 04 20 01 33\r1:${read++ === 0 ? '' : ' 01'} 71 03 01 04 55 00\r` : undefined;
+  } });
+  assert.match((await noisy.call('read_ecu_info')).data.error, /^Unexpected line in a headered response: LV RESET/);
+  assert.deepEqual((await noisy.call('read_dtcs')).data.stored_dtcs, ['P0420', 'P0133', 'P0171', 'P0301', 'P0455']);
+  const bare = row => { const bytes = row.split(' '); const kind = parseInt(bytes[1], 16); return kind < 8 ? bytes.slice(0, kind + 2).join(' ') : row; };
+  const short = await session(t, { override: (c, real) => (/^0[69]/.test(c) ? real.split('\r').map(bare).join('\r') : undefined) });
+  assert.deepEqual((await short.call('read_ecu_info')).data, wanted);
+  await short.call('read_monitor_tests');
+  assert.deepEqual(short.commands.filter(c => /^0[69]/.test(c)).slice(0, 6), ['0900', '0900', '090A', '0904', '0906', '0600']);
 });
 
 test('a module that advertises but does not answer, a negative answer, and a garbled answer', async t => {

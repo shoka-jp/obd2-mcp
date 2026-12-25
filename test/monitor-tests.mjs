@@ -188,6 +188,14 @@ test('two modules: each keeps its own tests and errors', async t => {
   assert.equal('errors' in data.modules[0], false);
 });
 
+test('a module that is silent when it is asked for its other tests is named, also when another one answers', async t => {
+  const { call } = await session(t, { override: c => ({
+    '0600': '7E8 06 46 00 00 00 00 01\r7E9 06 46 00 00 00 00 01\r', '0620': '7E8 06 46 20 80 00 00 00\r', '0621': '7E8 10 0A 46 21 80 06 02 B1\r7E8 21 00 00 08 53 00 00 00\r',
+  })[c] });
+  const { data } = await call();
+  assert.deepEqual(data.modules.map(m => [m.address, m.errors]), [['7E8', undefined], ['7E9', { support_20: 'advertised more monitor tests but did not answer' }]]);
+});
+
 test('a failed test does not turn into a passed one when its answer lost a byte', async t => {
   const read = async answer => {
     const { call } = await session(t, {

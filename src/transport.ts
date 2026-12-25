@@ -25,7 +25,7 @@ const LATE_ANSWER_MS = 2000;
  * What an ELM327 prints besides its name: an echoed command, hex data, a voltage, OK, ? and its messages. This list is
  * short and known. Names are not, because every copy can have its own: any other text counts as one.
  */
-const NOT_A_NAME = /^(?:AT\w*|[\dA-F:\s]*|[\d.]+\s*V?|\?|OK|STOPPED|NO ?DATA|ERR\d+|(?:SEARCHING|BUS ?INIT|BUS BUSY|UNABLE TO|BUFFER FULL|LV RESET|(?:ACT|LP) ALERT).*|.*\b(?:BUS|CAN|DATA|FB|RX) ERROR)$/i;
+const NOT_A_NAME = /^(?:AT\w*|[\dA-F:\s]*|[\d.]+\s*V?|\?|OK|STOPPED|NO ?DATA|ERR\d+|(?:SEARCHING|BUS ?INIT|BUS ?BUSY|UNABLE ?TO|BUFFER ?FULL|LV ?RESET|(?:ACT|LP) ?ALERT).*|.*\b(?:BUS|CAN|DATA|FB|RX) ?ERROR)$/i;
 export const isName = (answer: string) => answer.split(/[\r\n]+/).some(line => !NOT_A_NAME.test(line.trim()));
 
 export abstract class StreamTransport implements Transport {
