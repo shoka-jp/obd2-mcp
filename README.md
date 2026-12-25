@@ -29,7 +29,7 @@ Check [which adapters and cars can work](./docs/adapters.md) before you buy an a
 ### Install
 
 - **Claude Desktop:** download `obd2-mcp-0.10.0.mcpb` from the [latest release](https://github.com/shoka-jp/obd2-mcp/releases/latest) and open it ([details](#claude-desktop-install-as-an-extension)).
-- **Claude Code:** `/plugin install obd2-mcp --marketplace shoka-jp/obd2-mcp` ([what it needs, and other MCP clients](#without-git-or-a-build)).
+- **Claude Code:** type `/plugin install obd2-mcp --marketplace shoka-jp/obd2-mcp` ([what it needs](#claude-code-install-the-plugin), [other MCP clients](#without-git-or-a-build)).
 
 It starts with a simulated car (a warm idling sedan with a stored P0420), so you can try everything before buying an adapter. Ask: *"Read the simulated car's trouble codes and tell me what to check before I spend money."* With a real car, plug in the adapter, turn the ignition on and ask Claude to connect ([how](#connecting-a-real-car)).
 
@@ -49,7 +49,8 @@ It downloads the package attached to the [v0.10.0 release](https://github.com/sh
 |---|---|---|
 | See what it returns, without an AI client or a car | The demo command above | Node.js 22 or 24 |
 | Use it in Claude Desktop | [Install the `.mcpb` extension](#claude-desktop-install-as-an-extension) | Claude Desktop |
-| Use it in Claude Code or another MCP client | [Install the plugin, or register the release package with `npx`](#without-git-or-a-build) | Node.js 22 or 24 |
+| Use it in Claude Code | [Install the plugin](#claude-code-install-the-plugin) | Git, and Node.js 22 or 24 |
+| Use it in another MCP client | [Register the release package with `npx`](#without-git-or-a-build) | Node.js 22 or 24 |
 | Check a used car before buying | [Prepare at home, then use the `used_car_check` prompt at the viewing](./docs/used-car-check.md) | [Computer and adapter](#what-you-need), and the seller's permission |
 | Prepare for the inspection in Japan (車検) | [What you can check yourself some weeks before](./docs/shaken-check.md) | [Computer and adapter](#what-you-need) |
 | Read your own car | Plug in the adapter and ask Claude to connect ([steps](#connecting-a-real-car)), then [troubleshooting](./docs/troubleshooting.md) if needed | [Computer and adapter](#what-you-need) |
@@ -82,7 +83,7 @@ If something fails, see [connection troubleshooting](./docs/troubleshooting.md).
 
 **What happens in step 3:** `find_adapter` opens only ports that look like an adapter (a known USB-serial chip or a Bluetooth serial port; for a WiFi adapter, the usual factory addresses) and asks each to identify itself (`ATZ`), without contacting the vehicle. After asking you, Claude connects this session with `use_adapter`, which first checks that the adapter answers. For safety, it accepts only serial port names, Bluetooth LE device IDs and local-network WiFi addresses, and clearing codes stays disabled unless you have enabled it.
 
-**To keep a connection** after a restart, set it as **Adapter connection** in the extension's settings, or as `OBD2MCP_CONNECTION` or `--connection` in other clients:
+**To keep a connection** after a restart, set it as **Adapter connection** in the settings of the extension or the [plugin](#claude-code-install-the-plugin), or as `OBD2MCP_CONNECTION` or `--connection` in other clients:
 
 | Adapter | Connection |
 |---|---|
@@ -94,7 +95,7 @@ If something fails, see [connection troubleshooting](./docs/troubleshooting.md).
 
 **Port name:** ask Claude to run `list_serial_ports`, or run `obd2-mcp --list-ports` in a terminal. Both show the `serial:` values without opening a port ([which one is the adapter?](./docs/troubleshooting.md#find-the-right-connection-value)).
 
-**Other settings:** `OBD2MCP_BAUD` is the serial baud rate (default 38400; some adapters need 115200). `OBD2MCP_UNITS=imperial` shows °F, mph, miles and psi in answers and the readable report; tool data stays metric. The extension calls them *Serial baud rate* and *Units*.
+**Other settings:** `OBD2MCP_BAUD` is the serial baud rate (default 38400; some adapters need 115200). `OBD2MCP_UNITS=imperial` shows °F, mph, miles and psi in answers and the readable report; tool data stays metric. The extension and the plugin call them *Serial baud rate* and *Units*.
 
 **Can you try it with a real car?** Nobody has reported one yet: [be the first, in 20 minutes](./docs/first-real-car.md). Please [report your setup](https://github.com/shoka-jp/obd2-mcp/issues/new?template=hardware-report.yml), whether it worked or not; the reports are listed in [reported setups](./docs/compatibility.md). `obd2-mcp --check` prints a summary for the report: with the adapter plugged in and the ignition on, it finds the adapter, runs the read-only reads one by one and shows the adapter, the protocol, the voltage and a result for each step, without the VIN or chassis number, port names or addresses. Add `--wifi` or `--ble` for such an adapter, or `--connection serial:COM3`. With `--record my-car.txt` it also writes down what the adapter and the car said, for looking into a problem.
 
@@ -108,7 +109,7 @@ Not sure what to ask? The server provides six ready-made prompts. Claude Desktop
 |---|---|
 | `check_engine_light` | Reads the diagnostic report, explains each code in plain words, keeps the freeze frame separate from live readings, and lists inexpensive checks before a workshop visit. Optional: your symptoms and reply language. |
 | `workshop_handover` | Collects the diagnostic report for a mechanic and puts a short note in front of it: your words, what could not be read, and questions. The VIN or chassis number and personal details are left out. |
-| `inspection_check` | Before an emissions (smog) inspection, or after a repair or battery change: reads the warning light, codes, permanent codes and readiness monitors, explains the typical rules of the country where the car is inspected (it knows those of the US and Japan) rather than a verdict, and what to do if monitors are not ready yet. For the 車検 in Japan it says what the OBD inspection of newer cars looks at, which part of that this tool can read, and what to ask the workshop ([what to do some weeks before](./docs/shaken-check.md)). Never suggests clearing codes. Optional: model year, fuel and region, and reply language. |
+| `inspection_check` | Before an emissions (smog) inspection, or after a repair or battery change: reads the warning light, codes, permanent codes and readiness monitors, explains the typical rules of the country where the car is inspected (it knows those of the US and Japan) rather than a verdict, and what to do if monitors are not ready yet. For the 車検 in Japan it says how to see whether the car gets the OBD inspection, what that looks at, which part of it this tool can read, and what to ask the workshop ([what to do some weeks before](./docs/shaken-check.md)). Never suggests clearing codes. Optional: model year, fuel and region, and reply language. |
 | `after_repair_check` | After a repair or a part replacement: reads codes, permanent codes and readiness monitors, compares with a report from before the repair when there is one (`compare_diagnostic_reports`), and explains whether the fault has shown up again, why a remaining permanent code means the fix is not confirmed yet rather than failed, and what driving is still needed. Does not judge the workshop's work. Optional: what was repaired and reply language. |
 | `used_car_check` | For a used car you are considering: with the seller's permission, reads codes, permanent codes (`read_permanent_dtcs`) and readiness monitors, points out signs that codes were cleared recently as questions rather than proof, suggests reading again after the test drive, and lists questions for the seller and a pre-purchase inspection. Optional: what the seller says and reply language. [Walkthrough](docs/used-car-check.md) |
 | `connect_adapter` | Finds a USB, Bluetooth or WiFi adapter with `find_adapter`, connects with `use_adapter` after asking, checks the connection, and explains how to keep the setting. Written for users who are not technical: it does not ask for a port name. |
@@ -117,17 +118,23 @@ The server also sends usage instructions when a client connects, so Claude knows
 
 ## Other MCP clients, and from source
 
-### Without Git or a build
+### Claude Code: install the plugin
 
-**Claude Code, as a plugin** (Claude Code 2.1.275 or later, with Node.js 22 or 24):
+You need Claude Code 2.1.275 or later, Git, and Node.js 22 or 24. In a terminal, run
 
 ```bash
 claude plugin install obd2-mcp --marketplace shoka-jp/obd2-mcp
 ```
 
-In a session, `/plugin install` does the same. It uses the same file as Claude Desktop, so nothing else has to be downloaded, and the command is the same on Windows. To keep a real adapter, open `/plugin`, choose obd2-mcp under **Installed**, then **Configure**, and set **Adapter connection**, for example to `serial:COM3`. To update, run `claude plugin update obd2-mcp@obd2-mcp`. If you had added obd2-mcp with `claude mcp add` before, remove that entry (`claude mcp remove obd2`), so that Claude does not see every tool twice.
+or, in a session, `/plugin install obd2-mcp --marketplace shoka-jp/obd2-mcp`, which asks first whether you trust it. The first start after an install or update downloads the file that Claude Desktop uses, too, so do that at home. The command is the same on Windows, but so far it was tried on Linux only.
 
-**Every other way below** starts the v0.10.0 release package directly and needs Node.js 22 or 24 and npm. First run the demo command near the top of this page once: it downloads the package into npm's cache, so the client's first start does not wait for the download (about 40 seconds in a Windows test).
+- **Settings:** the same as those of the Claude Desktop extension. Open `/plugin`, choose **OBD-II Car Diagnostics (ELM327)** under **Installed**, then **Configure**. To keep a real adapter, set **Adapter connection**, for example to `serial:COM3`. The variables that this page names for other clients do not change these settings.
+- **Update:** run `claude plugin update obd2-mcp@obd2-mcp`, then start Claude Code again.
+- **Added with `claude mcp add` before?** Remove that entry, in the folder where you added it: `claude mcp remove obd2`. Otherwise Claude sees every tool twice, and one of the two may still read the simulated car.
+
+### Without Git or a build
+
+With Node.js 22 or 24 and npm installed, an MCP client can start the v0.10.0 release package directly. First run the demo command near the top of this page once: it downloads the package into npm's cache, so the client's first start does not wait for the download (about 40 seconds in a Windows test).
 
 **Claude Code without the plugin:**
 
@@ -187,7 +194,7 @@ The last command prints an absolute path. Use it below in place of `/absolute/pa
 
 ### Try another mock scenario
 
-Choose another simulated car with **Mock scenario** in the extension's settings, or with `OBD2MCP_MOCK_SCENARIO` in the configuration of another client, and restart the server. The demo command takes for example `--scenario cleared`.
+Choose another simulated car with **Mock scenario** in the settings of the extension or the plugin, or with `OBD2MCP_MOCK_SCENARIO` in the configuration of another client, and restart the server. The demo command takes for example `--scenario cleared`.
 
 - `catalyst` (default): P0420
 - `healthy`: no codes
@@ -232,7 +239,7 @@ What could not be read stays visible, as `null` or an error. Sensors are read on
 
 To choose the live sensors yourself, name them, for example `{"pids":["rpm","coolant_temp"]}`. Only these are then read, and an unknown name is an error for that sensor alone. Without names, or with an empty list, it reads the default set.
 
-**See what changed.** Collect another report later, for example after a test drive or a repair, and ask *"Compare it with the previous report."* `compare_diagnostic_reports` lists new and gone codes, the warning light, readiness monitors that completed or were reset, and live values side by side, and points out signs that codes were cleared in between ([try it with the simulated car](./docs/try-mock.md#compare-two-reports)). To compare across days, set a **report history folder** (Claude Desktop: *Report history folder* in the extension settings; other clients: `OBD2MCP_REPORT_DIR`): reports from your real car are then saved there as JSON, and the latest ten come back after a restart. Without a folder, save `obd2://report/latest`, and Claude can pass it to the tool as `earlier_report_json`.
+**See what changed.** Collect another report later, for example after a test drive or a repair, and ask *"Compare it with the previous report."* `compare_diagnostic_reports` lists new and gone codes, the warning light, readiness monitors that completed or were reset, and live values side by side, and points out signs that codes were cleared in between ([try it with the simulated car](./docs/try-mock.md#compare-two-reports)). To compare across days, set a **report history folder** (*Report history folder* in the settings of the extension or the plugin; other clients: `OBD2MCP_REPORT_DIR`): reports from your real car are then saved there as JSON, and the latest ten come back after a restart. Without a folder, save `obd2://report/latest`, and Claude can pass it to the tool as `earlier_report_json`.
 
 ## Discover available live sensors
 
@@ -289,21 +296,23 @@ Reference material you can attach to a conversation without asking Claude to cal
 This server is the *tool* layer. The knowledge layer — how to reason from codes to causes, what to test before buying parts, when to see a professional — lives in [automotive-ai-skills](https://github.com/shoka-jp/automotive-ai-skills):
 
 ```text
-/plugin marketplace add shoka-jp/automotive-ai-skills
-/plugin install automotive-ai-skills@automotive-ai-skills
+/plugin install automotive-ai-skills --marketplace shoka-jp/automotive-ai-skills
 ```
 
 With both installed, Claude reads the codes from your car *and* runs the diagnostic workflow on them.
 
 ## Safety and scope
 
-- **Real vehicle code clearing is disabled by default.** To enable mode 04, set `OBD2MCP_ENABLE_CLEAR=1` before starting the server, set the tool's `confirm` argument to true, and approve the separate MCP form confirmation. The Claude Desktop extension has no setting for this, and clients without form elicitation cannot clear real codes. This relies on the client displaying the confirmation to a human; the server cannot verify the identity of the approver. Mock clearing remains available for testing.
+- **Real vehicle code clearing is disabled by default.** To enable mode 04, set `OBD2MCP_ENABLE_CLEAR=1` before starting the server, set the tool's `confirm` argument to true, and approve the separate MCP form confirmation. The Claude Desktop extension and the Claude Code plugin have no setting for this, and clients without form elicitation cannot clear real codes. This relies on the client displaying the confirmation to a human; the server cannot verify the identity of the approver. Mock clearing remains available for testing.
 - **Tool annotations.** The readers are annotated read-only and `clear_dtcs` destructive, so MCP clients can present or confirm them differently. These are hints and do not replace the safeguards above.
 - **Response limitations.** When several control modules answer, for example the engine and an automatic transmission, trouble codes come from all of them and other values from the engine module. If it is not clear who answered or which module is the engine, you get an error instead of a guess ([more on this](./docs/troubleshooting.md#cars-from-before-about-2008-older-protocols)). Diesel engines have their own readiness monitors; those from before about 2007 list them under the names of petrol cars, and `engine_type` is `null` when the car does not show which engine it has. A VIN or chassis number that is not whole is an error that shows the form of the answer, but not the number.
 - **Diagnosis support, not a verdict.** Codes identify failed tests, not failed parts. Verify with physical tests before spending money, and defer safety-critical work (brakes, fuel, SRS, high-voltage) to professionals.
 - Never drive while interacting with an AI assistant. Read with the vehicle parked.
-- **Privacy.** obd2-mcp runs on your computer and sends nothing to its author or to any other server. The AI app that you connect gets the readings that you ask for ([more](./PRIVACY.md)).
 - **Found a safety or security problem?** Report it privately as described in [SECURITY.md](./SECURITY.md), not in a public issue.
+
+## Privacy policy
+
+obd2-mcp runs on your computer and sends nothing to its author or to any other server. The AI app that you connect, for example Claude, gets the readings and sends them to its AI service, like your own messages. Reports are saved only if you choose a folder for them. [What it reads, who gets it and what it stores](./PRIVACY.md).
 
 ## Development
 

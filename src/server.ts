@@ -466,7 +466,7 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
     {
       title: "Connect to my adapter",
       description:
-        "Switch this session to a real adapter, or back to mock, without editing settings or restarting. Use the connection value from find_adapter (serial:... or ble:...) or a WiFi address (tcp:192.168.0.10:35000). The adapter is checked first; if it does not answer, the current connection is kept. Only the adapter is contacted, not the vehicle. The change lasts until the server restarts; to keep it, the user sets Adapter connection in the Claude Desktop extension settings (or OBD2MCP_CONNECTION). Clearing codes on a real vehicle stays disabled unless the user has enabled it. Ask the user before switching.",
+        "Switch this session to a real adapter, or back to mock, without editing settings or restarting. Use the connection value from find_adapter (serial:... or ble:...) or a WiFi address (tcp:192.168.0.10:35000). The adapter is checked first; if it does not answer, the current connection is kept. Only the adapter is contacted, not the vehicle. The change lasts until the server restarts; to keep it, the user sets Adapter connection in the settings of the Claude Desktop extension or the Claude Code plugin (without them, OBD2MCP_CONNECTION). Clearing codes on a real vehicle stays disabled unless the user has enabled it. Ask the user before switching.",
       inputSchema: {
         connection: z.string().min(1).max(300).describe("serial:<port>, tcp:<host>:<port>, ble:<id>, or mock"),
         baud: z.number().int().positive().max(4000000).optional().describe("Serial baud rate, only if find_adapter reported one other than 38400"),
@@ -509,7 +509,7 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
         vehicle_communication: "not_checked",
         note: next.mock
           ? "Switched back to the simulated vehicle."
-          : `This session now reads the real adapter until the server restarts. To keep it, set Adapter connection to ${spec}${baud ? ` and Serial baud rate to ${baud}` : ""} in the settings of the Claude Desktop extension, or OBD2MCP_CONNECTION${baud ? " and OBD2MCP_BAUD" : ""} in other clients. Read-only by default: clearing codes stays disabled unless the user has enabled it.`,
+          : `This session now reads the real adapter until the server restarts. To keep it, set Adapter connection to ${spec}${baud ? ` and Serial baud rate to ${baud}` : ""} in the settings of the Claude Desktop extension or the Claude Code plugin (/plugin, Installed, OBD-II Car Diagnostics, Configure); without them, set OBD2MCP_CONNECTION${baud ? " and OBD2MCP_BAUD" : ""}. Read-only by default: clearing codes stays disabled unless the user has enabled it.`,
       });
     }
   );

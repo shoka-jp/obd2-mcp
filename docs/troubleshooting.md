@@ -65,7 +65,7 @@ Available since v0.10.0, but not in the Claude Desktop extension, and not tested
 - **Linux:** `Permission denied` on `/dev/ttyUSB0` or `/dev/ttyACM0` usually means your user is not in the serial group. On Debian and Ubuntu: `sudo usermod -aG dialout $USER`, then sign out and in again. Other distributions may use a different group, such as `uucp`.
 - **Windows:** `Access denied` or a busy port usually means another program, such as a scanner app, still has the COM port open. Close it and try again.
 - **Windows, and no COM port at all:** the driver for the adapter's USB chip is probably missing. Plug the adapter in while the computer is online, so that Windows can install it, or use the driver that the adapter's manual names.
-- **Garbage or no answer:** the speed may be wrong. `find_adapter` tries 38400, 115200 and 9600 baud by itself. If you set the connection yourself, try them with `OBD2MCP_BAUD` (in the extension **Serial baud rate**); the default is 38400.
+- **Garbage or no answer:** the speed may be wrong. `find_adapter` tries 38400, 115200 and 9600 baud by itself. If you set the connection yourself, try them with `OBD2MCP_BAUD` (in the extension and the plugin **Serial baud rate**); the default is 38400.
 
 ### WiFi adapters
 
@@ -88,7 +88,7 @@ Many Japanese cars from before about 2008 do not use CAN for diagnosis but an ol
 
 - **The first reading can take longer.** The adapter tries one protocol after another, and starting a K-line connection alone takes a few seconds. obd2-mcp waits up to 30 seconds for the car's first answer after connecting; later readings are quick again. Leave the adapter plugged in while it searches: unplugging it or reconnecting starts the search from the beginning.
 - **`BUS INIT: OK` is normal** on these cars. `BUS INIT: ...ERROR` means the connection to the car could not be started; check the ignition first.
-- **What can be read:** trouble codes, the freeze frame, live data and readiness, and the VIN if the car reports one (cars sold in Japan usually have a shorter chassis number instead of a 17-character VIN; versions after v0.10.0 read that one, too). `read_ecu_info` and `read_monitor_tests` work on CAN vehicles only, and most of these cars do not support permanent codes.
+- **What can be read:** trouble codes, the freeze frame, live data and readiness, and the VIN if the car reports one (cars sold in Japan usually have a shorter chassis number instead of a 17-character VIN; since v0.10.0 that one is read, too). `read_ecu_info` and `read_monitor_tests` work on CAN vehicles only, and most of these cars do not support permanent codes.
 - **Several control modules can answer the same request,** for example the engine and an automatic transmission. This also happens on cars that use CAN. Trouble codes are then read from all of them, and `modules` shows which module each code comes from; live values, readiness and the freeze frame are those of the engine module. On older cars whose addresses do not show which module is the engine, the readiness monitors can show it (`engine_module` in the result). If they do not, or the adapter does not show who answered, you get an error that says so instead of a guess.
 - **Some of these cars do not answer generic OBD-II requests at all,** although they have the 16-pin connector, because they only use the manufacturer's own protocol. If you still get `UNABLE TO CONNECT` with the ignition on and the adapter fully seated, this may be the reason. It does not mean that no codes are stored: ask a workshop, or use a diagnostic tool made for that make.
 
@@ -165,7 +165,7 @@ v0.10.0からの機能ですが、Claude Desktopの拡張機能では使えず�
 - **Linux:** `/dev/ttyUSB0` や `/dev/ttyACM0` で `Permission denied` になる場合、多くはユーザーがシリアル用のグループに入っていません。Debian・Ubuntuでは `sudo usermod -aG dialout $USER` を実行し、ログインし直します。ディストリビューションによっては `uucp` など別のグループです。
 - **Windows:** `Access denied` やポート使用中のエラーは、多くの場合ほかのソフト（診断アプリなど）がCOMポートを開いたままです。閉じてから再度お試しください。
 - **WindowsにCOMポートが1つも出ない：** アダプタのUSBチップのドライバーが入っていないと考えられます。パソコンをネットにつないだ状態でアダプタを挿し、Windowsにドライバーを入れさせるか、アダプタの説明書にあるドライバーを使います。
-- **応答が文字化けする、または応答がない：** 通信速度が合っていない可能性があります。`find_adapter` は38400、115200、9600 bpsを自動で試します。接続先を自分で設定した場合は、`OBD2MCP_BAUD`（拡張機能では **Serial baud rate**）で順に試してください。既定は38400です。
+- **応答が文字化けする、または応答がない：** 通信速度が合っていない可能性があります。`find_adapter` は38400、115200、9600 bpsを自動で試します。接続先を自分で設定した場合は、`OBD2MCP_BAUD`（拡張機能とプラグインでは **Serial baud rate**）で順に試してください。既定は38400です。
 
 ### WiFiアダプタ
 
@@ -188,7 +188,7 @@ v0.10.0からの機能ですが、Claude Desktopの拡張機能では使えず�
 
 - **最初の読み取りに時間がかかることがあります。** アダプタは通信規格を1つずつ順番に試し、Kラインは接続を始めるだけで数秒かかります。obd2-mcpは、接続後に車が最初に応答するまで最長30秒待ちます。その後の読み取りは通常の速さに戻ります。探している間はアダプタを挿したままにしてください。抜いたり再接続したりすると、最初から探し直しになります。
 - **`BUS INIT: OK` は正常な表示です。** `BUS INIT: ...ERROR` は車との接続を始められなかったことを示します。まずイグニッションを確認してください。
-- **読み取れるもの：** 故障コード、フリーズフレーム、ライブデータ、レディネスと、車が報告する場合はVINです（日本国内向けの車の多くは17文字のVINではなく、それより短い車台番号を使います。v0.10.0より新しい版はこの番号も読み取ります）。`read_ecu_info` と `read_monitor_tests` はCAN車だけに対応しています。また、これらの車のほとんどは「消去しても残る故障コード」に対応していません。
+- **読み取れるもの：** 故障コード、フリーズフレーム、ライブデータ、レディネスと、車が報告する場合はVINです（日本国内向けの車の多くは17文字のVINではなく、それより短い車台番号を使います。v0.10.0からはこの番号も読み取ります）。`read_ecu_info` と `read_monitor_tests` はCAN車だけに対応しています。また、これらの車のほとんどは「消去しても残る故障コード」に対応していません。
 - **複数の制御ユニットが同じ要求に応答することがあります**（エンジンと自動変速機など）。CANを使う車でも同じです。その場合、故障コードはすべてのユニットから読み取り、どのユニットのコードかを `modules` に示します。ライブデータ、レディネス、フリーズフレームはエンジンのユニットの値です。アドレスからどれがエンジンか分からない古い車でも、レディネスモニターから分かることがあります（結果の `engine_module`）。それでも分からない場合や、どのユニットの応答かをアダプタが示さない場合は、推測せずその旨のエラーを返します。
 - **一般的なOBD-IIの要求にまったく応答しない車もあります。** 16ピンのコネクタがあっても、メーカー独自の通信規格しか使わない車です。イグニッションがONで、アダプタが奥まで挿さっているのに `UNABLE TO CONNECT` になる場合は、これが理由かもしれません。コードが記録されていないという意味ではありません。整備工場に相談するか、そのメーカーに対応した診断機を使ってください。
 

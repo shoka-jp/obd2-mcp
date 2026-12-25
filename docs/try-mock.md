@@ -72,7 +72,7 @@ Or use the server's guided prompt `check_engine_light` (in Claude Code: `/mcp__o
 
 The documented mock scenario is a warm idling sedan with a stored P0420 and the malfunction indicator on. A successful demo means the tools return simulated diagnostic data. It does not establish the cause of a real fault or prove adapter compatibility.
 
-To explore other simulated cases, choose `healthy`, `misfire`, `lean`, `evap`, `cleared`, `partial` or `diesel` as **Mock scenario** in the Claude Desktop extension or as `OBD2MCP_MOCK_SCENARIO` in other clients ([setup and limitations](../README.md#try-another-mock-scenario)).
+To explore other simulated cases, choose `healthy`, `misfire`, `lean`, `evap`, `cleared`, `partial` or `diesel` as **Mock scenario** in the settings of the Claude Desktop extension or the Claude Code plugin, or as `OBD2MCP_MOCK_SCENARIO` in other clients ([setup and limitations](../README.md#try-another-mock-scenario)).
 
 ### A question to try in each scenario
 
@@ -171,7 +171,7 @@ claude mcp add obd2 --env OBD2MCP_CONNECTION=mock -- node "/absolute/path/to/obd
 
 モックは暖機済みのセダンで、P0420が記録され警告灯が点いた想定です。模擬データの取得を体験するもので、実車の故障原因やアダプタの適合を証明するものではありません。
 
-別の模擬例を試すには、`healthy`、`misfire`、`lean`、`evap`、`cleared`、`partial`、`diesel` のいずれかを、Claude Desktopの拡張機能では **Mock scenario** に、ほかのクライアントでは `OBD2MCP_MOCK_SCENARIO` に指定します（[設定方法と注意点](../README.ja.md#別のモックシナリオを試す)）。
+別の模擬例を試すには、`healthy`、`misfire`、`lean`、`evap`、`cleared`、`partial`、`diesel` のいずれかを、Claude Desktopの拡張機能やClaude Codeのプラグインの設定では **Mock scenario** に、ほかのクライアントでは `OBD2MCP_MOCK_SCENARIO` に指定します（[設定方法と注意点](../README.ja.md#別のモックシナリオを試す)）。
 
 #### シナリオごとの質問例
 
