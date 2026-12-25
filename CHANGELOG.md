@@ -2,8 +2,14 @@
 
 ## [Unreleased]
 
+### Added
+
+- A reminder to take the adapter out before you drive: it can get in the way of your feet and, left in, drain the battery. The prompts that read a car end with it, `used_car_check` says it before the test drive, and `obd2-mcp --report` shows it as its last line, in English or Japanese. It comes for a real car only, and never in the report itself, because a workshop gets that and you may read it again weeks later.
+
 ### Changed
 
+- The readable report says at its top when a part of it is missing, for example "Only 2 of the 5 parts of this report could be read; what is missing is unknown, not all right." Before, a report that broke off after the trouble codes began with "light off, none, none", and the gaps showed only further down. A car that never answers for permanent codes or a freeze frame gets no such line; their place in the report says so, as before.
+- Where the readable report lists no codes, it now says that no code does not mean no fault, and that brakes, airbags, tires and steering were not looked at.
 - For developers: the readings of a car (codes, freeze frame, live data, readiness and the report) stand in a module of their own, `src/readings.ts`, which needs neither the MCP library nor Node.js. So a page in a browser can use the same code as the server. The version of the program stands in `src/version.ts`, too; `npm test` compares it with `package.json`. Nothing changes for users.
 
 ## [0.10.0] - 2026-12-25

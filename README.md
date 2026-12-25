@@ -212,7 +212,7 @@ The mock walkthrough shows [what each one contains, with a question to try](./do
 
 Ask *"Make a report for my mechanic"*, or use the `workshop_handover` prompt. `read_diagnostic_report` collects stored, pending and permanent codes, the freeze frame, live sensors and readiness, with times. `format_diagnostic_report` turns that into a readable version, in English or Japanese, to print or send; you can also attach it as `obd2://report/latest.md`.
 
-What could not be read stays visible, as `null` or an error. Sensors are read one after another, so their values can come from different moments. The report does not read the VIN or chassis number, leaves out the adapter's port and address, and clears no codes. Still, read it before you share it: an adapter's error text can contain device details. It is a record to discuss with a workshop, not a diagnosis.
+What could not be read stays visible, as `null` or an error. The readable version says at its top when a part is missing, and where it lists no codes, that this does not mean no fault. Sensors are read one after another, so their values can come from different moments. The report does not read the VIN or chassis number, leaves out the adapter's port and address, and clears no codes. Still, read it before you share it: an adapter's error text can contain device details. It is a record to discuss with a workshop, not a diagnosis.
 
 **No AI app or no internet at the car?** In a terminal, `obd2-mcp --report` reads and shows the same report, and you ask about it later ([how](./docs/adapters.md#without-internet-at-the-car)).
 

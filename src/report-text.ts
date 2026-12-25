@@ -152,6 +152,7 @@ const T = {
   en: {
     title: "Vehicle diagnostic report",
     simulated: "> **Simulated data.** No real car was connected; these values come from the obd2-mcp mock vehicle.",
+    missing: (read: number, all: number) => `> **${read ? `Only ${read}` : "None"} of the ${all} parts of this report could be read; what is missing is unknown, not all right.**`,
     collected: (time: string, number?: number) => `Collected ${time}${number !== undefined ? ` (report ${number} of this session)` : ""} through a generic OBD-II adapter.`,
     disclaimer: "These are readings, not a diagnosis: a trouble code shows which test failed, not which part is faulty. The VIN or chassis number is not included.",
     codesHeading: "Warning light and trouble codes",
@@ -165,6 +166,7 @@ const T = {
     noneCounted: "none (the car itself counts 0 codes; an older car may send no list when there are none)",
     notWhole: (codes: string, sent: number, count: number | null) =>
       `**not complete** (${count === null ? "a control module counts more codes than it sent" : `the car counts ${count}, but sent ${sent ? `only ${sent}` : "none"}`})${sent ? `: ${codes}` : ""}`,
+    noCodes: "No code does not mean no fault. This looks mainly at the engine. It has not looked at brakes, airbags, tires or steering.",
     unavailable: "not available",
     noAnswer: "no answer from the car",
     notAll: "unknown, because not every control module answered",
@@ -215,6 +217,7 @@ const T = {
   ja: {
     title: "車両診断レポート",
     simulated: "> **模擬データです。** 実車には接続しておらず、obd2-mcpの模擬車両の値です。",
+    missing: (read: number, all: number) => `> **このレポートの${all}つの部分のうち、${read ? `${read}つしか` : "1つも"}読めていません。読めなかった所は「異常なし」ではありません。**`,
     collected: (time: string, number?: number) => `取得日時：${time}${number !== undefined ? `（このセッションのレポート${number}）` : ""}。汎用のOBD-IIアダプタで読み取りました。`,
     disclaimer: "これは読み取り結果であり、診断ではありません。故障コードは失敗した検査を示すもので、故障した部品を示すものではありません。車台番号（VIN）は含めていません。",
     codesHeading: "警告灯と故障コード",
@@ -228,6 +231,7 @@ const T = {
     noneCounted: "なし（車自身が数えているコードは0件です。古い車は、コードがないときに一覧を送らないことがあります）",
     notWhole: (codes: string, sent: number, count: number | null) =>
       `**一覧は不完全です**（${count === null ? "数えている件数より少ないコードしか送ってこない制御ユニットがあります" : `車が数えているのは${count}件、送られてきたのは${sent}件`}）${sent ? `：${codes}` : ""}`,
+    noCodes: "コードがなくても、故障がないとは言えません。ここで分かるのは、おもにエンジンのことです。ブレーキ、エアバッグ、タイヤ、ハンドルは見ていません。",
     unavailable: "取得できず",
     noAnswer: "車から応答なし",
     notAll: "不明（応答しなかった制御ユニットがあります）",
@@ -301,6 +305,34 @@ function section(report: Record<string, unknown>, name: string): { ok: true; dat
   return { ok: true, data: raw.data };
 }
 
+/**
+ * What became of each part of a report. "silent" is no failure: many cars never answer for permanent codes or a freeze frame,
+ * and their line says so. Reports of older versions have fewer parts.
+ */
+export function partsOf(report: Record<string, unknown>): Array<"read" | "silent" | "failed"> {
+  const sections = isObject(report.sections) ? report.sections : {};
+  return ["read_dtcs", "read_permanent_dtcs", "read_freeze_frame", "read_live_data", "read_readiness"].filter(name => name in sections).map(name => {
+    const part = section(report, name);
+    if (!part.ok) return "failed";
+    const { permanent_dtcs, modules, freeze_frame, note, live_data } = part.data;
+    if (name === "read_permanent_dtcs") return Array.isArray(permanent_dtcs) || Array.isArray(modules) ? "read" : "silent";
+    if (name === "read_freeze_frame") return isObject(freeze_frame) || String(note).startsWith("No freeze frame stored") ? "read" : "silent";
+    if (name === "read_live_data") return Object.values(isObject(live_data) ? live_data : {}).some(sensor => isObject(sensor) && "value" in sensor) ? "read" : "failed";
+    return "read";
+  });
+}
+
+/** The car was asked for its codes and named none, and it counts none either. */
+function withoutCodes(report: Record<string, unknown>): boolean {
+  const said = ["read_dtcs", "read_permanent_dtcs"].flatMap(name => {
+    const part = section(report, name);
+    return [...(part.ok ? [part.data] : []), ...rowsOf(report, name, "modules")];
+  });
+  if (said.some(({ dtc_count: count }) => Number(count) > 0)) return false;
+  const lists = said.flatMap(({ stored_dtcs, pending_dtcs, permanent_dtcs }) => [stored_dtcs, pending_dtcs, permanent_dtcs]).filter(Array.isArray);
+  return lists.length > 0 && lists.every(list => list.length === 0);
+}
+
 /** The time on the clock of this computer: whoever gets the report does not think in UTC. In Japan even the date would be wrong until nine. */
 export function formatTime(value: unknown): string | null {
   const at = new Date(typeof value === "string" && ISO_TIME.test(value) ? value : NaN);
@@ -328,6 +360,10 @@ export function renderReport(report: Record<string, unknown>, lang: ReportLangua
   const t = T[lang];
   const lines: string[] = [`# ${t.title}`, ""];
   if (report.simulated === true) lines.push(t.simulated, "");
+  // Before any value, because a healthy car and one that was hardly read look alike further down. A silent part counts only
+  // beside a failed one, as when the ignition is switched off meanwhile.
+  const parts = partsOf(report);
+  if (parts.includes("failed")) lines.push(t.missing(parts.filter(part => part === "read").length, parts.length), "");
   // One from the report folder is no report "of this session".
   const number = typeof report.session_report_number === "number" && report.loaded_from === undefined ? report.session_report_number : undefined;
   lines.push(t.collected(formatTime(report.started_at) ?? t.unavailable, number), "", t.disclaimer, "");
@@ -372,8 +408,10 @@ export function renderReport(report: Record<string, unknown>, lang: ReportLangua
   if (permanent.ok || permanent.error !== null) {
     lines.push(`- ${t.permanent}${sep}${permanent.ok ? codes(permanent.data.permanent_dtcs, permanent.data) : failure(permanent)}`);
   }
+  const clean = withoutCodes(report);
+  if (clean) lines.push("", t.noCodes);
   const modules = moduleLines(report, lang);
-  if (modules.length > 0) lines.push(`- ${t.modules}${sep.trimEnd()}`, ...modules);
+  if (modules.length > 0) lines.push(...(clean ? [""] : []), `- ${t.modules}${sep.trimEnd()}`, ...modules);
   const engine = isObject(report.engine_module) ? report.engine_module.address : undefined;
   if (modules.length > 0 && typeof engine === "string" && ADDRESS.test(engine)) lines.push(t.engineByMonitors(engine));
   lines.push("");

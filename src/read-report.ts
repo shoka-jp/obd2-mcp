@@ -4,7 +4,7 @@ import { PATIENCE, type CheckTarget } from "./check.js";
 import { Elm327 } from "./elm327.js";
 import { atTerminal } from "./hints.js";
 import { saveReport } from "./history.js";
-import { renderReport, type ReportLanguage } from "./report-text.js";
+import { partsOf, renderReport, type ReportLanguage } from "./report-text.js";
 import { buildServer } from "./server.js";
 import { unitSystem } from "./units.js";
 import { VERSION } from "./version.js";
@@ -24,8 +24,11 @@ export interface ReadReport {
   problem?: string;
 }
 
-/** What stands below the report, in its language. Errors and their next steps come from the server, in English. */
-export const BELOW: Record<ReportLanguage, { nothing: string; check: string; kept: (folder: string, text: string, data: string) => string; attach: string; copy: string; save: string; simulated: string }> = {
+/**
+ * What stands below the report, in its language. Errors and their next steps come from the server, in English. "unplug" is for
+ * whoever sits in the car now. The report itself does not say it: a workshop gets it, and it is read again weeks later.
+ */
+export const BELOW: Record<ReportLanguage, { nothing: string; check: string; kept: (folder: string, text: string, data: string) => string; attach: string; copy: string; save: string; simulated: string; unplug: string }> = {
   en: {
     nothing: "Nothing could be read, so there is no report.",
     check: "If that does not help, obd2-mcp --check shows which step fails, and what can be said about the adapter.",
@@ -34,6 +37,7 @@ export const BELOW: Record<ReportLanguage, { nothing: string; check: string; kep
     copy: "To ask about it later, copy this text into a chat with Claude or another AI app.",
     save: "With --save car-reports it is also kept as a file.",
     simulated: "The report of a simulated car is not kept.",
+    unplug: "When you are done, switch off and unplug the adapter before you drive. It can get in the way of your feet and, left in, drain the battery.",
   },
   ja: {
     nothing: "何も読み取れなかったため、レポートはありません。アダプタが奥まで挿さっているか、イグニッションがONになっているかを確かめて、もう一度実行してください。くわしい理由（英語）：",
@@ -43,18 +47,12 @@ export const BELOW: Record<ReportLanguage, { nothing: string; check: string; kep
     copy: "後で聞くときは、この文章をコピーして、ClaudeなどのAIアプリのチャットに貼り付けてください。",
     save: "--save car-reports を付けると、ファイルにも残ります。",
     simulated: "模擬の車のレポートは保存しません。",
+    unplug: "終わったら電源を切り、走る前にアダプタを抜いてください。足もとのじゃまになり、挿したままだとバッテリーが上がることもあります。",
   },
 };
 
 type Data = Record<string, unknown> & { error?: string; hint?: string };
 type Section = { is_error?: boolean; data?: Data };
-
-/** These sections are no error when the car stays silent, but then they hold nothing. */
-const HOLDS_SOMETHING: Record<string, (data: Data) => boolean> = {
-  read_permanent_dtcs: data => Array.isArray(data.permanent_dtcs),
-  read_freeze_frame: data => Boolean(data.freeze_frame) || String(data.note).startsWith("No freeze frame stored"),
-  read_live_data: data => Object.values((data.live_data ?? {}) as Record<string, object>).some(sensor => "value" in sensor),
-};
 
 export async function readReport(target: CheckTarget, language: ReportLanguage, folder: string | undefined, tell: (step: string) => void = () => {}): Promise<ReadReport> {
   // The folder is not for the server: it would also keep a report in which nothing could be read.
@@ -70,9 +68,8 @@ export async function readReport(target: CheckTarget, language: ReportLanguage, 
     await client.close();
     await server.close();
   }
-  const sections = Object.entries((report.sections ?? {}) as Record<string, Section>);
-  if (!sections.some(([name, { is_error, data = {} }]) => !is_error && (HOLDS_SOMETHING[name]?.(data) ?? true))) {
-    const { error, hint } = sections.find(([, { is_error }]) => is_error)?.[1].data ?? (report as Data);
+  if (!partsOf(report).includes("read")) {
+    const { error, hint } = Object.values((report.sections ?? {}) as Record<string, Section>).find(({ is_error }) => is_error)?.data ?? (report as Data);
     return { saved: [], problem: [error ?? "The car did not answer.", ...(hint ? [atTerminal(hint)] : [])].join("\n") };
   }
   delete report.session_report_number; // it is the only one

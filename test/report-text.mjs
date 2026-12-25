@@ -5,8 +5,10 @@ import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { Elm327 } from '../dist/elm327.js';
 import { MockTransport } from '../dist/mock.js';
 import { buildServer } from '../dist/server.js';
+import { carReader } from '../dist/readings.js';
 import { renderReport } from '../dist/report-text.js';
 import { VERSION } from '../dist/version.js';
+import { carWith, ENGINE, GEARBOX, says } from './car-fakes.mjs';
 
 async function session(t, scenario = 'catalyst') {
   const mock = new MockTransport(scenario);
@@ -393,4 +395,89 @@ test('bank 2 fuel trims added because of a misfire code are explained without th
   const silent = renderReport(data, 'en');
   assert.match(silent, /- Asked for because of P0301, but the car did not answer \(many cars do not report it\): Short term fuel trim, bank 2, Long term fuel trim, bank 2\./);
   assert.doesNotMatch(silent, /Read in addition|which cylinder misfires/);
+});
+
+/** The report of a real car behind this transport. */
+async function reportOf(transport) {
+  const { report } = await carReader({ elm: new Elm327(transport), mock: false }, { remember() {} }).collectReport();
+  return report;
+}
+
+const TITLE = { en: '# Vehicle diagnostic report', ja: '# 車両診断レポート' };
+const NO_CODES = {
+  en: 'No code does not mean no fault. This looks mainly at the engine. It has not looked at brakes, airbags, tires or steering.',
+  ja: 'コードがなくても、故障がないとは言えません。ここで分かるのは、おもにエンジンのことです。ブレーキ、エアバッグ、タイヤ、ハンドルは見ていません。',
+};
+
+test('a report that could not be read as a whole says so before any value, wherever the reading broke off', async () => {
+  // A healthy car showed "off, none, none" while three of the five parts were missing.
+  const top = {
+    en: n => `> **${n ? `Only ${n}` : 'None'} of the 5 parts of this report could be read; what is missing is unknown, not all right.**`,
+    ja: n => `> **このレポートの5つの部分のうち、${n ? `${n}つしか` : '1つも'}読めていません。読めなかった所は「異常なし」ではありません。**`,
+  };
+  const faults = {
+    'the adapter is gone': command => { throw new Error(`Timeout waiting for adapter response to "${command}" (8000 ms)`); },
+    'the ignition is off': () => 'NO DATA\r\r',
+  };
+  for (const [fault, answer] of Object.entries(faults)) for (const scenario of ['catalyst', 'healthy']) {
+    const seen = new Set();
+    for (let last = 0, asked = 0; asked >= last; last++) { // up to the report in which every request was answered
+      const car = new MockTransport(scenario);
+      asked = 0;
+      const report = await reportOf({
+        describe: () => 'tcp:192.168.0.10:35000', open: () => car.open(), close: () => car.close(),
+        sendRaw: async command => (command.startsWith('AT') || ++asked <= last ? car.sendRaw(command) : answer(command)),
+      });
+      const { read_dtcs, read_permanent_dtcs, read_freeze_frame, read_live_data, read_readiness } = report.sections;
+      const read = [
+        !read_dtcs.is_error, Array.isArray(read_permanent_dtcs.data.permanent_dtcs), Boolean(read_freeze_frame.data.freeze_frame),
+        Object.values(read_live_data.data.live_data ?? {}).some(sensor => 'value' in sensor), !read_readiness.is_error,
+      ].filter(Boolean).length;
+      const whole = !read_live_data.is_error && read >= 4 && !read_readiness.is_error;
+      seen.add(whole ? 'whole' : read);
+      for (const lang of ['en', 'ja']) {
+        const text = renderReport(report, lang);
+        const [title, , first] = text.split('\n');
+        assert.equal(title, TITLE[lang]);
+        if (whole) assert.match(first, /^(?:Collected|取得日時)/, `${fault}, ${scenario}, ${last}`);
+        else assert.equal(first, top[lang](read), `${fault}, ${scenario}, ${last}`);
+        const none = lang === 'en' ? /: none$/ : /：なし$/;
+        for (const [label, list] of [[/^- (?:Stored|記録)/, read_dtcs.data.stored_dtcs], [/^- (?:Pending|保留)/, read_dtcs.data.pending_dtcs], [/^- (?:Permanent|消去)/, read_permanent_dtcs.data.permanent_dtcs]]) {
+          const line = text.split('\n').find(row => label.test(row));
+          assert.equal(none.test(line), Array.isArray(list) && list.length === 0, `"none" only for what was read: ${line}`);
+        }
+      }
+    }
+    assert.deepEqual([...seen], [0, 1, 2, 3, ...(scenario === 'healthy' ? [] : [4]), 'whole'], `${fault}, ${scenario}: the reading broke off in every part`);
+  }
+});
+
+test('a car that never answers for permanent codes or a freeze frame gets no warning on top: its line says so', async () => {
+  const text = renderReport(await reportOf(carWith({ '7E8': { ...ENGINE, ...says({ stored: ['P0420'] }) } })), 'en');
+  assert.match(text, /^# Vehicle diagnostic report\n\nCollected /);
+  assert.match(text, /- Permanent codes \(stay until the car confirms a repair\): no answer from the car\n/);
+  assert.match(text, /Not available: the car did not answer, which does not confirm that no freeze frame is stored\./);
+  // A report of 0.7.x has four parts.
+  const old = { started_at: '2026-07-01T02:15:00.000Z', sections: { read_dtcs: { is_error: false, data: { stored_dtcs: [], pending_dtcs: [] } }, read_freeze_frame: { is_error: true, data: { error: 'x' } }, read_live_data: { is_error: true, data: { error: 'x' } }, read_readiness: { is_error: true, data: { error: 'x' } } } };
+  assert.match(renderReport(old, 'en'), /\n> \*\*Only 1 of the 4 parts of this report could be read;/);
+});
+
+test('no code is no all-clear: this stands directly below "none", and only there', async () => {
+  const engine = more => ({ '7E8': { ...ENGINE, ...says(more) } });
+  for (const lang of ['en', 'ja']) {
+    const none = lang === 'en' ? 'none' : 'なし';
+    const textOf = async modules => renderReport(await reportOf(carWith(modules)), lang);
+    const directlyBelow = new RegExp(`[:：] ?${none}\n\n${NO_CODES[lang]}\n\n`);
+    assert.match(await textOf(engine({ permanent: [] })), directlyBelow);
+    assert.ok((await textOf(engine({ light: true }))).includes(NO_CODES[lang]), 'a light without a code, no answer for permanent codes');
+    const two = await textOf({ ...engine({ permanent: [] }), '7E9': { ...GEARBOX, ...says({ permanent: [] }) } });
+    assert.match(two, directlyBelow);
+    assert.match(two, lang === 'en' ? /steering\.\n\n- What each control module said:\n {2}- 7E8/ : /見ていません。\n\n- 制御ユニットごとの応答：\n {2}- 7E8/);
+    for (const [why, modules] of [
+      ['a stored code', engine({ stored: ['P0420'], permanent: [] })], ['a pending code', engine({ pending: ['P0420'], permanent: [] })], ['a permanent code', engine({ permanent: ['P0420'] })],
+      ['a code of one module, while another could not be read', { ...engine({ pending: ['P0420'], permanent: [] }), '7E9': { ...GEARBOX, ...says({ permanent: [] }), '03': '7F0378' } }],
+      ['a car that counts a code but sends none', engine({ '0101': '410181076504', permanent: [] })],
+      ['nothing was read', { '7E8': {} }],
+    ]) assert.ok(!(await textOf(modules)).includes(NO_CODES[lang]), why);
+  }
 });

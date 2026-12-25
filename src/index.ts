@@ -137,26 +137,30 @@ async function readFrom(target: CheckTarget, command: "--check" | "--report"): P
   const path = recordingFile();
   const recording = path === undefined ? undefined : new RecordingTransport(target, path, command);
   const used = recording ? { ...target, transport: recording } : target;
+  let last: string | undefined;
   if (command === "--check") stdout.log(await runCheck(used));
-  else await report(used);
-  if (!recording) return;
-  const problem = recording.end();
-  if (problem) process.exitCode = 1;
-  console.error(problem ? `The recording in ${path} is not complete: ${problem}` : `Recorded in ${path}. Read it before you share it, for example with a setup report.`);
+  else last = await report(used);
+  if (recording) {
+    const problem = recording.end();
+    if (problem) process.exitCode = 1;
+    console.error(problem ? `The recording in ${path} is not complete: ${problem}` : `Recorded in ${path}. Read it before you share it, for example with a setup report.`);
+  }
+  if (last) console.error(last);
 }
 
-/** obd2-mcp --report: print the readable report, keep it if there is a folder, and say what to do with it. */
-async function report(target: CheckTarget): Promise<void> {
+/** obd2-mcp --report: print the readable report, keep it if there is a folder, and say what to do with it. Returns what is to be said at the very end. */
+async function report(target: CheckTarget): Promise<string | undefined> {
   const folder = reportFolder();
   const say = BELOW[language()];
   const { text, saved: [readable, data], problem } = await readReport(target, language(), folder, step => console.error(`${step}…`));
   if (problem) process.exitCode = 1;
-  if (text === undefined) return console.error(`${say.nothing}\n${problem}\n${say.check}`);
+  if (text === undefined) return void console.error(`${say.nothing}\n${problem}\n${say.check}`);
   stdout.log(text);
   if (problem) console.error(problem);
   if (folder && readable) console.error(say.kept(folder, readable, data));
   else if (folder && target.mock) console.error(say.simulated);
   console.error(readable ? say.attach : folder ? say.copy : `${say.copy} ${say.save}`);
+  return target.mock ? undefined : say.unplug;
 }
 
 /** obd2-mcp --check or --report: use the given connection, or find the adapter, then read. */
