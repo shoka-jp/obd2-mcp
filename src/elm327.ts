@@ -1,6 +1,6 @@
 import { needsTime } from "./mode09.js";
 import { answerSizes, CAN_SENDER, engineOf, isOlderCodeLine, isPending, isRefusal, listsEngineMonitors, refusing, splitByModule, splitPending, type ModuleAnswer } from "./modules.js";
-import { DEFAULT_TIMEOUT, type Transport } from "./transport.js";
+import { DEFAULT_TIMEOUT, type Transport } from "./stream.js";
 
 export class NoDataError extends Error {
   constructor(cmd: string, from = "Vehicle") {
