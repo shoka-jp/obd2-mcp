@@ -14,7 +14,7 @@ export function unknownArguments(args: readonly string[]): string[] {
   for (let i = 0; i < args.length; i++) {
     const arg = args[i];
     if (VALUE_OPTIONS.has(arg)) {
-      i++; // its value is validated where it is used
+      if (!args[i + 1]?.startsWith("--")) i++; // its value is validated where it is used; another option is no value
       continue;
     }
     if (!FLAGS.has(arg)) unknown.push(arg);

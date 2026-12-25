@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { Console } from "node:console";
 import { existsSync } from "node:fs";
+import { dirname } from "node:path";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { Elm327 } from "./elm327.js";
 import { parseConnection } from "./connection.js";
@@ -28,7 +29,7 @@ async function main(): Promise<void> {
   const unknown = unknownArguments(args);
   if (unknown.length) throw unknownArgumentError(unknown);
   if (process.argv.includes("--list-ports")) {
-    const others = ["--demo", "--summary", "--lang", "--connection", "--scenario"].filter(flag => process.argv.includes(flag));
+    const others = args.filter(arg => arg.startsWith("--") && arg !== "--list-ports");
     if (others.length) throw new Error(`--list-ports cannot be combined with ${others.join(", ")}`);
     console.log(formatPortList(await listSerialPorts()));
     return;
@@ -101,19 +102,23 @@ function connectionIsBle(): boolean {
 function recordingFile(): string | undefined {
   const index = process.argv.indexOf("--record");
   if (index === -1) return undefined;
+  if (process.argv.includes("--record", index + 1)) throw new Error("Specify --record only once");
   const path = process.argv[index + 1];
   if (!path || path.startsWith("--")) throw new Error("--record needs the name of a new file, for example --record my-car.txt");
   if (existsSync(path)) throw new Error(`${path} is there already. Choose another name, so that no recording is lost.`);
+  if (!existsSync(dirname(path))) throw new Error(`There is no folder ${dirname(path)} for the recording.`);
   return path;
 }
 
 /** Run the check, with a recording if one is wanted. */
 async function checkWith(target: CheckTarget): Promise<void> {
   const path = recordingFile();
-  const recording = path === undefined ? undefined : new RecordingTransport(target.transport, path);
+  const recording = path === undefined ? undefined : new RecordingTransport(target, path);
   console.log(await runCheck(recording ? { ...target, transport: recording } : target));
-  recording?.end();
-  if (recording) console.error(`Recorded in ${path}. Read it before you share it; you can attach it to your report.`);
+  if (!recording) return;
+  const problem = recording.end();
+  if (problem) process.exitCode = 1;
+  console.error(problem ? `The recording in ${path} is not complete: ${problem}` : `Recorded in ${path}. Read it before you share it; you can attach it to your report.`);
 }
 
 /** obd2-mcp --check: use the given connection, or find the adapter, then run the read-only check. */
@@ -154,6 +159,8 @@ async function check(): Promise<void> {
 }
 
 main().catch(err => {
-  console.error("obd2-mcp failed to start:", err);
+  // A wrong option or a missing file is said in one sentence. The place in the program only helps when the program itself is wrong.
+  const expected = err instanceof Error && err.constructor === Error;
+  console.error("obd2-mcp failed to start:", expected ? err.message : err);
   process.exit(1);
 });
