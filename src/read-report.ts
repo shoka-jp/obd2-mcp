@@ -65,12 +65,12 @@ export function notFound(command: string, lang: ReportLanguage, like?: { connect
     "- Bluetooth LE only (often sold for iPhone): add --ble (experimental; needs an extra package, see docs/adapters.md).",
     `- Or give the connection: obd2-mcp ${command} --connection serial:COM3 (see obd2-mcp --list-ports).`,
   ] : [
-    ...(like ? [`${like.connection} はELM327アダプタのように応答しましたが、名前（${like.adapter}）は知られていないものです。ご自分のアダプタなら、${speed ? `環境変数 ${speed} を設定して、` : ""}obd2-mcp ${command} --connection ${like.connection} を実行してください。`] : []),
+    ...(like ? [`${like.connection} はELM327アダプタのように応答しましたが、obd2-mcpの知らない名前（${like.adapter}）です。ご自分のアダプタなら、${speed ? `環境変数 ${speed} を設定して、` : ""}obd2-mcp ${command} --lang ja --connection ${like.connection} を実行してください。`] : []),
     like ? "ほかに応答したアダプタはありません。" : "アダプタが見つかりませんでした。",
     "- アダプタを車に挿し、イグニッションをONにしてください。",
     "- Bluetooth：先にパソコンの設定でペアリングします。WiFi：アダプタのWiFiにつなぎ、--wifi を付けます。",
     "- Bluetooth LEだけのアダプタ（iPhone向けに多い）：--ble を付けます（実験的。追加のパッケージが必要です。docs/adapters.md 参照）。",
-    `- または、つなぐ先を指定します：obd2-mcp ${command} --connection serial:COM3（名前は obd2-mcp --list-ports で分かります）。`,
+    `- または、つなぐ先を指定します：obd2-mcp ${command} --lang ja --connection serial:COM3（名前は obd2-mcp --list-ports で分かります）。`,
   ]).join("\n");
 }
 

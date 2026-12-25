@@ -189,10 +189,14 @@ export function carReader(session: Session, { remember = () => {}, now = () => p
 
   const wrap = (data: Record<string, unknown>) => {
     const engine = session.elm.engineByMonitors();
+    const text = JSON.stringify(data);
     // Only beside something that this module said: the battery voltage, for example, is what the adapter measures.
-    const said = engine !== undefined && JSON.stringify(data).includes(`"${engine}"`);
+    const said = engine !== undefined && text.includes(`"${engine}"`);
+    // The link broke in the middle: what was read stays, and the next step comes with it.
+    const lost = data.hint === undefined && /Adapter connection is unusable: [^"\\]*/.exec(text)?.[0];
     const payload = {
       ...data,
+      ...(lost ? { hint: errorHint(lost, session.elm.describe()) } : {}),
       ...(said ? { engine_module: { address: engine, known_by: ENGINE_BY_MONITORS } } : {}),
       source: session.elm.describe(),
       ...(session.mock ? { simulated: true, note: data.note ?? MOCK_NOTE } : {}),
@@ -426,10 +430,9 @@ export function carReader(session: Session, { remember = () => {}, now = () => p
         values[name] = { error: err instanceof NoDataError ? "No data: the PID may be unsupported, the ignition may be off, or the vehicle may not have responded." : String(err instanceof Error ? err.message : err) };
       }
     }
-    // When no value could be read, the first error is the cause of all. A link that broke in the middle needs a next step, too.
+    // When no value could be read, the first error is the cause of all.
     const errors = Object.values(values).map(v => ("error" in v ? v.error : undefined));
-    const cause = errors.every(error => error !== undefined) ? errors[0] : errors.find(error => error?.startsWith("Adapter connection is unusable"));
-    const hint = cause && errorHint(cause, session.elm.describe());
+    const hint = errors.every(error => error !== undefined) && errorHint(errors[0]!, session.elm.describe());
     return wrap({ live_data: values, ...(hint ? { hint } : {}), ...(Object.keys(renamed).length ? { names_used: renamed } : {}) });
   };
 

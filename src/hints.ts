@@ -32,16 +32,16 @@ const BLE_STOPPED: Step = {
   ja: chat => `Bluetooth LEのアダプタが応答しなくなりました。イグニッションがONか、アダプタがパソコンの近くにあるか、スマートフォンのアプリがつながっていないかを確かめてください。Bluetoothの設定ではペアリングしないでください。${RECONNECT.ja(chat)}`,
   page: {
     en: "The adapter stopped answering. Check that the ignition is on, that the adapter is close by, and that no other app is connected to it. Then connect again. Do not pair it in the Bluetooth settings. While it reads, keep this page open and the screen on.",
-    ja: "アダプタが応答しなくなりました。イグニッションがONか、アダプタが近くにあるか、ほかのアプリがつながっていないかを確かめて、もう一度つないでください。Bluetoothの設定ではペアリングしません。読み取りの間は、このページを開いたまま、画面を消さないでください。",
+    ja: "アダプタが応答しなくなりました。イグニッションがONか、アダプタが近くにあるか、ほかのアプリがつながっていないかを確かめて、もう一度つないでください。Bluetoothの設定ではペアリングしないでください。読み取りの間は、このページを開いたまま、画面を消さないでください。",
   },
 };
 
 const PART_LOST: Omit<Step, "when"> = {
   en: "A part of the car's answer was lost on the way to this computer, so it is not shown. This says nothing about the car. Read again. If it keeps happening, push the adapter in fully and, with Bluetooth, move the computer closer to it.",
-  ja: "車の答えの一部が、このパソコンに届く途中で失われたため、表示しません。車の状態とは関係ありません。もう一度読んでください。くり返すときは、アダプタを奥まで挿し、Bluetoothならパソコンをアダプタに近づけてください。",
+  ja: "車の答えの一部が、このパソコンに届く途中で失われたため、表示しません。車の状態とは関係ありません。もう一度読んでください。同じことが続くときは、アダプタを奥まで挿し、Bluetoothならパソコンをアダプタに近づけてください。",
   page: {
     en: "A part of the car's answer was lost on the way, so it is not shown. This says nothing about the car. Try again. If it keeps happening, push the adapter in fully and stay close to it.",
-    ja: "車の答えの一部が途中で失われたため、表示しません。車の状態とは関係ありません。もう一度試してください。くり返すときは、アダプタを奥まで挿し、近くで読み取ってください。",
+    ja: "車の答えの一部が途中で失われたため、表示しません。車の状態とは関係ありません。もう一度試してください。同じことが続くときは、アダプタを奥まで挿し、近くで読み取ってください。",
   },
 };
 
@@ -54,7 +54,7 @@ export const STEPS: Step[] = [
   {
     when: /asked for more time/i,
     en: "A control module of the car was still working on its answer when the adapter stopped waiting for it. This is not a fault, and it says nothing about the codes. Leave the ignition ON, wait a few seconds and read again. If it always happens, this adapter does not wait long enough for this car: try another one, or ask a workshop.",
-    ja: "車の制御ユニットがまだ答えを用意しているうちに、アダプタが待つのをやめました。故障ではなく、コードがあるかどうかも分かりません。イグニッションをONにしたまま数秒待って、もう一度読んでください。いつもこうなるときは、このアダプタの待ち時間がこの車には短すぎます。別のアダプタを試すか、整備工場に相談してください。",
+    ja: "車の制御ユニットがまだ答えを用意しているうちに、アダプタが待つのをやめました。故障ではありません。コードがあるかどうかは、これでは分かりません。イグニッションをONにしたまま数秒待って、もう一度読んでください。いつもこうなるときは、このアダプタの待ち時間がこの車には短すぎます。別のアダプタを試すか、整備工場に相談してください。",
     page: {
       en: "The car was still working on its answer when the adapter stopped waiting. That is no fault. Leave the ignition on, wait a few seconds and try again. If it always happens, this adapter does not suit this car.",
       ja: "車が答えを用意しているうちに、アダプタが待つのをやめました。故障ではありません。イグニッションをONにしたまま数秒待って、もう一度試してください。いつもこうなるときは、このアダプタはこの車に合っていません。",
@@ -66,7 +66,7 @@ export const STEPS: Step[] = [
     ja: "アダプタは動いていますが、車と通信できませんでした。イグニッションをONにし（エンジンは止めたまま、または屋外でアイドリング）、アダプタをOBD-IIポートの奥まで挿し、数秒待って、もう一度試してください。それでもだめなら、このアダプタと車の組み合わせが合わないのかもしれません。普通の問い合わせに答えない車もあります。多くの電気自動車、一部の最新の車（新しい規格のSAE J1979-2には未対応です）、おおむね2008年より前の国内向けの車の一部です。それでもコードが記録されていることがあり、整備工場なら読めます。",
     page: {
       en: "The adapter works, but it hears no car. Switch the ignition on, push the adapter in fully and try again. With a start button: press it without touching the brake until the warning lights come on. Some cars never answer, such as many electric cars and some older ones sold in Japan. A workshop can still read those.",
-      ja: "アダプタは動いていますが、車から返事がありません。イグニッションをONにし、アダプタを奥まで挿して、数秒待ってからもう一度試してください。スタートボタンの車は、ブレーキを踏まずにボタンを押し、警告灯がつけばONです。多くの電気自動車や、古い国内向けの車の一部のように、答えない車もあります。その場合も、整備工場なら読めます。",
+      ja: "アダプタは動いていますが、車から返事がありません。イグニッションをONにし、アダプタを奥まで挿して、数秒待ってからもう一度試してください。スタートボタンの車は、ブレーキを踏まずに、警告灯がつくまでボタンを押します（1〜2回）。多くの電気自動車や、古い国内向けの車の一部のように、答えない車もあります。その場合も、整備工場なら読めます。",
     },
   },
   {
@@ -79,18 +79,18 @@ export const STEPS: Step[] = [
     },
   },
   {
-    when: /\bSTOPPED\b/,
+    when: /STOPPED/, // in capitals: "The report was stopped" is something else
     en: "The adapter was interrupted before the car had answered. Just try again.",
-    ja: "車が答える前に、アダプタが中断されました。もう一度試してください。",
-    page: { en: "The adapter was interrupted before the car had answered. Just try again.", ja: "車が答える前に、アダプタが中断されました。もう一度試してください。" },
+    ja: "車が答える前に、読み取りが中断されました。もう一度試してください。",
+    page: { en: "The adapter was interrupted before the car had answered. Just try again.", ja: "車が答える前に、読み取りが中断されました。もう一度試してください。" },
   },
   {
     when: /(?:CAN|BUS|DATA|FB|RX) ERROR|BUS BUSY/i,
     en: chat => `The adapter and the car could not exchange clean data. Make sure the ignition is ON and try again. If it keeps happening, unplug the adapter, push it back in fully and ${chat ? "ask Claude to reconnect" : "run the command again"}; after that, try another adapter.`,
-    ja: chat => `アダプタと車の間で、データを正しくやり取りできませんでした。イグニッションがONになっているか確かめて、もう一度試してください。くり返すときは、アダプタを抜いて奥まで挿し直し、${chat ? "Claudeに再接続を頼んでください" : "もう一度コマンドを実行してください"}。それでもだめなら、別のアダプタを試してください。`,
+    ja: chat => `アダプタと車の間で、データを正しくやり取りできませんでした。イグニッションがONになっているか確かめて、もう一度試してください。同じことが続くときは、アダプタを抜いて奥まで挿し直し、${chat ? "Claudeに再接続を頼んでください" : "もう一度コマンドを実行してください"}。それでもだめなら、別のアダプタを試してください。`,
     page: {
       en: "The adapter and the car could not understand each other. Make sure the ignition is on and try again. If it keeps happening, unplug the adapter, push it back in fully and try once more.",
-      ja: "アダプタと車の間で、データを正しくやり取りできませんでした。イグニッションがONになっているか確かめて、もう一度試してください。くり返すときは、アダプタを抜いて奥まで挿し直してから試してください。",
+      ja: "アダプタと車の間で、データを正しくやり取りできませんでした。イグニッションがONになっているか確かめて、もう一度試してください。同じことが続くときは、アダプタを抜いて奥まで挿し直してから試してください。",
     },
   },
   {
@@ -123,7 +123,7 @@ export const STEPS: Step[] = [
   {
     when: /Adapter rejected AT\w+: \?/i,
     en: "The adapter does not know a command that obd2-mcp needs for this, as some low-cost copies do not, or the command was damaged on the way. Try once more. If it happens again, the reason is the adapter and not the car: this does not work with it, and searching for the adapter again does not help.",
-    ja: "obd2-mcpに必要なコマンドをアダプタが知らないか（安い互換品の一部がそうです）、コマンドが途中で壊れました。もう一度試してください。また同じなら、原因は車ではなくアダプタです。このアダプタではこの読み取りはできず、アダプタを探し直しても変わりません。",
+    ja: "obd2-mcpに必要なコマンドをアダプタが知らないか（安い互換品の一部がそうです）、コマンドが正しく届きませんでした。もう一度試してください。また同じなら、原因は車ではなくアダプタです。このアダプタではこの読み取りはできず、アダプタを探し直しても変わりません。",
     page: {
       en: "This adapter does not seem to have everything that is needed here, like some low-cost copies. Try once more. If it happens again, the reason is the adapter and not the car.",
       ja: "このアダプタには、ここで必要な機能が足りないようです。安い互換品の一部がそうです。もう一度試してください。また同じなら、原因は車ではなくアダプタです。",
@@ -167,7 +167,7 @@ export const STEPS: Step[] = [
     ja: "エンジンと自動変速機など、車の複数の制御ユニットがこの問い合わせに答えましたが、どの行がどのユニットのものか分からないため、obd2-mcpは混ぜて表示しません。車の故障ではありません。エンジンだけが答える項目、たとえば回転数（read_live_data）は読めます。ほかの項目は、別のアダプタを使うか、整備工場に相談してください。",
     page: {
       en: "Several control units of the car answered at once, and this adapter does not show which answer is whose. That is no fault of the car. Use another adapter, or ask a workshop.",
-      ja: "車の複数の制御ユニットが同時に答え、このアダプタでは、どれがどのユニットの答えか分かりません。車の故障ではありません。別のアダプタを使うか、整備工場に相談してください。",
+      ja: "車の複数の制御ユニット（エンジンや変速機など）が同時に答え、このアダプタでは、どれがどのユニットの答えか分かりません。車の故障ではありません。別のアダプタを使うか、整備工場に相談してください。",
     },
   },
   {
@@ -180,7 +180,7 @@ export const STEPS: Step[] = [
     ja: chat => `車の複数の制御ユニットがこの問い合わせに答えましたが、アドレスと答えからは、どれがエンジンか分かりません。そのためobd2-mcpは選びません。車やアダプタの故障ではありません。${chat ? "このアダプタを別の車で使ったあとなら、reconnectで再接続して、もう一度読んでください。すべてのユニットのコードは、read_dtcsで読めます。" : "すべてのユニットのコードは、それでも読めます。"}ほかの項目は、別の診断機を使うか、整備工場に相談してください。`,
     page: {
       en: "Several control units of the car answered, and nothing shows which one is the engine. That is no fault. The trouble codes of all of them can still be read. For the other values, ask a workshop.",
-      ja: "車の複数の制御ユニットが答え、どれがエンジンか分かりません。故障ではありません。故障コードは、すべてのユニットの分を読めます。ほかの値は、整備工場に相談してください。",
+      ja: "車の複数の制御ユニット（エンジンや変速機など）が答え、どれがエンジンか分かりません。故障ではありません。故障コードは、すべてのユニットの分を読めます。ほかの値は、整備工場に相談してください。",
     },
   },
   {
@@ -189,14 +189,14 @@ export const STEPS: Step[] = [
     ja: chat => `制御ユニットの1つの答えが使えないため、この車のコードは一部が欠けています。もう一度読んでください。ほかのユニットの答えは、${chat ? "modules" : "レポートの「制御ユニットごとの応答」"}にあります。`,
     page: {
       en: "One control unit of the car gave no usable answer, so the trouble codes are not complete. Try again. What the others said is in the report.",
-      ja: "車の制御ユニットの1つの答えが使えないため、故障コードは一部が欠けています。もう一度試してください。ほかのユニットの答えは、レポートにあります。",
+      ja: "車の制御ユニット（エンジンや変速機など）の1つの答えが使えないため、故障コードは一部が欠けています。もう一度試してください。ほかのユニットの答えは、レポートにあります。",
     },
   },
   {
     when: /a second read (?:with headers )?did not match/i,
     en: "The car did not give the same answer twice, for example because one control module stayed silent. Read again.",
-    ja: "たとえば制御ユニットの1つが答えなかったために、車が2回とも同じ答えを返しませんでした。もう一度読んでください。",
-    page: { en: "The car did not give the same answer twice. Try again.", ja: "車が2回とも同じ答えを返しませんでした。もう一度試してください。" },
+    ja: "2回たずねましたが、車の答えが同じではありませんでした。たとえば、制御ユニットの1つが答えなかったのかもしれません。もう一度読んでください。",
+    page: { en: "The car did not give the same answer twice. Try again.", ja: "2回たずねましたが、車の答えが同じではありませんでした。もう一度試してください。" },
   },
   // The answer to 0105 begins with 4105: then only its end is missing. And 1057B or 41057 is no whole answer to any request.
   { when: /Unexpected response to "0([\dA-F]+)": 4\1/i, ...PART_LOST },
@@ -206,10 +206,10 @@ export const STEPS: Step[] = [
     // A refusal (7F...) is an answer to the request itself.
     when: /Unexpected (?:response|answer) (?:to|from) [^:]*: (?!7F|\(empty)/i,
     en: chat => `The adapter's answer does not fit the request, so it is not used. Perhaps its answers have got out of step. ${chat ? "Ask Claude to reconnect (the reconnect tool), then read again" : "Run the command again"}. If it keeps happening, try another adapter.`,
-    ja: chat => `アダプタの答えが問い合わせと合わないため、使いません。答えの順番がずれたのかもしれません。${chat ? "Claudeに再接続を頼み（reconnectツール）、もう一度読んでください" : "もう一度コマンドを実行してください"}。くり返すときは、別のアダプタを試してください。`,
+    ja: chat => `アダプタの答えが問い合わせと合わないため、表示しません。答えの順番がずれたのかもしれません。${chat ? "Claudeに再接続を頼み（reconnectツール）、もう一度読んでください" : "もう一度コマンドを実行してください"}。同じことが続くときは、別のアダプタを試してください。`,
     page: {
       en: "The adapter's answer does not fit the question, so it is not used. Connect again. If it keeps happening, try another adapter.",
-      ja: "アダプタの答えが問い合わせと合わないため、使いません。もう一度つないでください。くり返すときは、別のアダプタを試してください。",
+      ja: "アダプタの答えが問い合わせと合わないため、表示しません。もう一度つないでください。同じことが続くときは、別のアダプタを試してください。",
     },
   },
 ];
@@ -220,12 +220,12 @@ const UNKNOWN: Step["page"] = {
   ja: "うまくいきませんでした。アダプタを抜いて挿し直し、このページを読み込み直して、もう一度試してください。",
 };
 const CANNOT_OPEN: Step["page"] = {
-  en: "The adapter could not be opened. Perhaps another app or another page is using it, or it is not plugged in. Close the others, check the adapter and the ignition, and connect again.",
-  ja: "アダプタを開けませんでした。ほかのアプリやページが使っているか、アダプタが挿さっていないのかもしれません。ほかを閉じ、アダプタとイグニッションを確かめて、もう一度つないでください。",
+  en: "Could not connect to the adapter. Perhaps another app or another page is using it, or it is not plugged in. Close the others, check the adapter and the ignition, and connect again.",
+  ja: "アダプタにつながりませんでした。ほかのアプリやページが使っているか、アダプタが挿さっていないのかもしれません。ほかのアプリやページを閉じ、アダプタとイグニッションを確かめて、もう一度つないでください。",
 };
 const BLE_NOT_REACHED: Step["page"] = {
   en: "The adapter could not be reached. Check that it is plugged in, that the ignition is on, and that no other app is connected to it. Stay close to it and connect again. Do not pair it in the Bluetooth settings.",
-  ja: "アダプタにつながりませんでした。アダプタが挿さっているか、イグニッションがONか、ほかのアプリがつながっていないかを確かめ、近くでもう一度つないでください。Bluetoothの設定ではペアリングしません。",
+  ja: "アダプタにつながりませんでした。アダプタが挿さっているか、イグニッションがONか、ほかのアプリがつながっていないかを確かめ、近くでもう一度つないでください。Bluetoothの設定ではペアリングしないでください。",
 };
 
 /** These errors say in English what to do (serial and Bluetooth LE connections, missing packages). */
@@ -284,13 +284,13 @@ export const ON_A_PAGE: Array<Pick<Step, "when" | "page">> = [
   {
     when: /No port selected|User cancelled the requestDevice/i,
     page: {
-      en: "No adapter was chosen. Connect again and choose yours: it is often called OBDII or V-LINK. If it is not in the list, plug it in and switch the ignition on. An adapter with classic Bluetooth has to be paired in the settings first, one with Bluetooth LE must not be.",
-      ja: "アダプタが選ばれませんでした。もう一度つないで、アダプタを選んでください。名前は「OBDII」や「V-LINK」が多いです。一覧にないときは、アダプタを挿して、イグニッションをONにしてください。Bluetooth（クラシック）のアダプタは先に設定でペアリングし、Bluetooth LEのアダプタはペアリングしません。",
+      en: "No adapter was chosen. Connect again and choose yours: it is often called OBDII or V-LINK. If it is not in the list, plug it in and switch the ignition on. An adapter with classic Bluetooth has to be paired in the settings first, one with Bluetooth LE (often sold for iPhones) must not be.",
+      ja: "アダプタが選ばれませんでした。もう一度つないで、アダプタを選んでください。名前は「OBDII」や「V-LINK」が多いです。一覧にないときは、アダプタを挿して、イグニッションをONにしてください。Bluetooth（クラシック）のアダプタは、先に設定でペアリングします。Bluetooth LEのアダプタ（iPhone対応のものに多い）は、ペアリングしないでください。",
     },
   },
   {
     when: /Bluetooth (?:adapter|Low Energy) (?:is )?not available/i,
-    page: { en: "Bluetooth is off, or this device has none. Switch Bluetooth on and connect again.", ja: "Bluetoothがオフか、この端末にありません。Bluetoothをオンにして、もう一度つないでください。" },
+    page: { en: "Bluetooth is off, or this device has none. Switch Bluetooth on and connect again.", ja: "Bluetoothがオフか、この端末では使えません。Bluetoothをオンにして、もう一度つないでください。" },
   },
   {
     when: /denied|disallowed|not allowed|permission|policy|globally disabled/i,

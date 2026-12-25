@@ -89,9 +89,9 @@ test('when the search finds no adapter, the steps are there in both languages', 
   const like = { connection: 'serial:COM5', adapter: 'ACME 9', baud: 115200 };
   const en = notFound('--report', 'en', like), ja = notFound('--report', 'ja', like);
   assert.match(en, /^serial:COM5 answers like an ELM327 adapter, but its name is not known: ACME 9\. If it is yours, run obd2-mcp --report --connection serial:COM5 with the environment variable OBD2MCP_BAUD=115200\nOtherwise no adapter answered\.\n- Plug/);
-  assert.match(ja, /^serial:COM5 はELM327アダプタのように応答しましたが、名前（ACME 9）は知られていないものです。ご自分のアダプタなら、環境変数 OBD2MCP_BAUD=115200 を設定して、obd2-mcp --report --connection serial:COM5 を実行してください。\nほかに応答したアダプタはありません。\n- /);
+  assert.match(ja, /^serial:COM5 はELM327アダプタのように応答しましたが、obd2-mcpの知らない名前（ACME 9）です。ご自分のアダプタなら、環境変数 OBD2MCP_BAUD=115200 を設定して、obd2-mcp --report --lang ja --connection serial:COM5 を実行してください。\nほかに応答したアダプタはありません。\n- /);
   assert.match(notFound('--check', 'en'), /^No adapter answered\.\n- Plug the adapter into the car[^]*obd2-mcp --check --connection serial:COM3/);
-  assert.match(notFound('--report', 'ja'), /^アダプタが見つかりませんでした。\n- アダプタを車に挿し[^]*--wifi[^]*--ble[^]*obd2-mcp --report --connection serial:COM3/);
+  assert.match(notFound('--report', 'ja'), /^アダプタが見つかりませんでした。\n- アダプタを車に挿し[^]*--wifi[^]*--ble[^]*obd2-mcp --report --lang ja --connection serial:COM3/);
   for (const text of [en, ja]) assert.equal(text.split('\n').length, 6);
 });
 

@@ -32,7 +32,7 @@ const OF_THE_BROWSER = [
   ['Could not connect to the Bluetooth LE adapter: No known serial layout on this Bluetooth LE device, so nothing was sent to it', /nothing was sent to it.*choose another device/, /何も送っていません.*別の機器を選んで/],
   ['Failed to open serial port', /another app or another page is using it, or it is not plugged in/, /ほかのアプリやページが使っているか/],
   ['No connection within 20 seconds', /Unplug it, plug it back in, load this page again/, /抜いて挿し直し、このページを読み込み直して/], ["Failed to execute 'open' on 'SerialPort': A call to open() is already in progress.", /load this page again/, /読み込み直して/],
-  ['Could not connect to the Bluetooth LE adapter: Connection Error: Connection attempt failed', /ignition is on.*no other app is connected.*Do not pair/, /ほかのアプリがつながっていない.*ペアリングしません/],
+  ['Could not connect to the Bluetooth LE adapter: Connection Error: Connection attempt failed', /ignition is on.*no other app is connected.*Do not pair/, /ほかのアプリがつながっていない.*ペアリングしないでください/],
   ['Could not connect to the Bluetooth LE adapter: No connection within 20 seconds', /no other app is connected/, /ほかのアプリがつながっていない/],
   ['Serial adapter connection closed: The device has been lost', /^The adapter stopped answering.*connect again.*keep this page open/, /応答しなくなりました.*もう一度つないで.*画面を消さない/],
   ['Bluetooth LE adapter did not accept the data: GATT Server is disconnected. Cannot perform GATT operations. (Re)connect first with `device.gatt.connect`', /^The adapter stopped answering.*Do not pair/, /応答しなくなりました/],
@@ -94,7 +94,7 @@ test('at a terminal, no next step speaks of a chat or its tools, in either langu
 test('Bluetooth LE: never "still paired", in both languages and all places', () => {
   for (const where of PLACES) for (const connection of ['ble:d2e2f3010203', 'ble:browser']) {
     assert.match(nextStep(TIMEOUT, connection, { where }), /Do not pair it/);
-    assert.match(nextStep(TIMEOUT, connection, { where, lang: 'ja' }), /ペアリングし(?:ないでください|ません)/);
+    assert.match(nextStep(TIMEOUT, connection, { where, lang: 'ja' }), /ペアリングしないでください/);
   }
   assert.match(nextStep(TIMEOUT, 'serial:COM5@38400', { lang: 'ja' }), /ペアリングされていて/);
 });
