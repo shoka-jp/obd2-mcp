@@ -44,7 +44,7 @@ The OBD-II port is a 16-pin socket, usually **under the dashboard on the driver'
 
 ### Without internet at the car
 
-Claude cannot answer without internet, but obd2-mcp can read without it. So read the car first, and ask later. This needs [Node.js](https://nodejs.org/) 22 or 24. While you are still online, open the Terminal, or on Windows the Command Prompt (type `cmd` in the Start menu; PowerShell may refuse the commands), and install the command:
+Claude cannot answer without internet, but obd2-mcp can read without it. So read the car first, and ask later. This needs [Node.js](https://nodejs.org/) 22 or 24. After installing it, and while you are still online, open the Terminal, or on Windows the Command Prompt (type `cmd` in the Start menu; PowerShell may refuse the commands), and install the command:
 
 ```bash
 npm install -g https://github.com/shoka-jp/obd2-mcp/releases/download/v0.10.0/obd2-mcp-0.10.0.tgz
@@ -117,7 +117,7 @@ OBD-IIポートは16ピンのコネクタで、多くは**運転席側のダッ�
 
 ### 車のそばでネットが使えないとき
 
-Claudeはネットがないと答えられませんが、obd2-mcpはネットがなくても車を読めます。先に読んでおいて、後で聞きましょう。[Node.js](https://nodejs.org/) 22または24が必要です。ネットにつながっているうちに、ターミナル（Windowsではコマンドプロンプト。スタートメニューで `cmd` と入力します。PowerShellでは実行できないことがあります）を開き、コマンドをインストールしておきます。
+Claudeはネットがないと答えられませんが、obd2-mcpはネットがなくても車を読めます。先に読んでおいて、後で聞きましょう。[Node.js](https://nodejs.org/) 22または24が必要です。入れたあと、ネットにつながっているうちに、ターミナル（Windowsではコマンドプロンプト。スタートメニューで `cmd` と入力します。PowerShellでは実行できないことがあります）を開き、コマンドをインストールしておきます。
 
 ```bash
 npm install -g https://github.com/shoka-jp/obd2-mcp/releases/download/v0.10.0/obd2-mcp-0.10.0.tgz
