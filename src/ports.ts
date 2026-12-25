@@ -167,7 +167,7 @@ export function formatPortList(ports: SerialPortSummary[]): string {
   lines.push(
     "",
     "Ask Claude to connect to the adapter's value above (for example serial:COM3); no restart is needed.",
-    "To keep it, set it as OBD2MCP_CONNECTION, or as Adapter connection in the settings of the Claude Desktop extension.",
+    "To keep it, set it as OBD2MCP_CONNECTION, or as Adapter connection in the settings of the Claude Desktop extension or the Claude Code plugin.",
     "A listed port is not necessarily an OBD-II adapter; unplug the adapter and list again to see which entry disappears."
   );
   return lines.join("\n");
