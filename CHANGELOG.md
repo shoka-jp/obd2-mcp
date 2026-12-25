@@ -10,6 +10,10 @@ Within each part newer entries stand above older ones, so one further down can d
 
 ### Added
 
+- `obd2-mcp --report`: reads a diagnostic report without an AI app, for example where there is no internet, and shows it as text in English or Japanese (`--lang ja`). With `--save <folder>` it keeps the text (`.txt`) and the data (`.json`) in a folder. Later, attach the text to a chat, or choose the folder as **Report history folder**, and ask Claude about it. This is also a way to use a WiFi adapter, whose network usually has no internet ([how](./docs/adapters.md#without-internet-at-the-car)). It takes the same readings as `read_diagnostic_report`, without the VIN or chassis number, and does not stop after 45 seconds. When nothing can be read, it says why and keeps nothing. `--record` works here, too.
+  - Claude now knows about saved reports: `connection_status` mentions them, `format_diagnostic_report` shows them, and one that is saved while Claude is open is found without a restart.
+  - The files in the report folder leave out the adapter's port and address also where an error names them.
+
 - `obd2-mcp --check --record <file>` also writes down what was sent to the adapter and what came back, as readable text: trouble codes, sensor values, names and software numbers of the control modules, but not the VIN or chassis number, a port or an address. With such a file a problem with a real car can be looked into, and tried again (`node test/replay.mjs <file>`), without that car. Nothing more is sent for it, an old file is never overwritten, and a full disk does not disturb the check.
 
 - `obd2-mcp --check` has a line for live values, too (the default sensors of `read_live_data`).

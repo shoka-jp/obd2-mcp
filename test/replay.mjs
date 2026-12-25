@@ -1,8 +1,9 @@
-// Plays back what `obd2-mcp --check --record <file>` has written down, in place of an adapter and a car.
+// Plays back what `obd2-mcp --check --record <file>`, or the same with --report, has written down, in place of an adapter and a car.
 // To look at a recording that somebody has sent: npm run build && node test/replay.mjs <file>
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { runCheck } from '../dist/check.js';
+import { readReport } from '../dist/read-report.js';
 
 const plain = text => text.replace(/\\(r|n|\\|x[0-9a-f]{2})/g, (_, c) => ({ r: '\r', n: '\n', '\\': '\\' })[c] ?? String.fromCharCode(parseInt(c.slice(1), 16)));
 /** An answer of the car looks different with headers (ATH1), so it only counts for the same request with the same setting. */
@@ -56,19 +57,23 @@ export class Replay {
   }
 }
 
-/** The check with these answers. Its clock runs ahead by the time that each one took, because the program goes by that: after a long search in vain, for example, it sends nothing for a moment. */
-export async function play(replay) {
+/** The check, or the report, with these answers. Its clock runs ahead by the time that each one took, because the program goes by that: after a long search in vain, for example, it sends nothing for a moment. */
+export async function play(replay, command = '--check') {
+  const target = { transport: replay, mock: false, kind: 'replay', how: 'from a recording' };
   const { now } = performance;
   performance.now = () => now.call(performance) + replay.passed;
   try {
-    return await runCheck({ transport: replay, mock: false, kind: 'replay', how: 'from a recording' }, () => performance.now());
+    if (command === '--check') return await runCheck(target, () => performance.now());
+    const { text, problem } = await readReport(target, 'en');
+    return text ?? problem;
   } finally { performance.now = now; }
 }
 
 if (process.argv[2] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const text = readFileSync(process.argv[2], 'utf8');
   const replay = new Replay(text);
-  console.log(`${await play(replay)}\n\nRecorded with: ${text.split(/\r?\n/)[0].slice(2)}`);
+  const [first] = text.split(/\r?\n/);
+  console.log(`${await play(replay, / recording of --report /.test(first) ? '--report' : '--check')}\n\nRecorded with: ${first.slice(2)}`);
   if (!/^# end$/m.test(text)) console.log('The recording breaks off: the program was stopped, or could not write any more.');
   if (replay.missing.length) console.log(`Not in the recording, so that the steps with them failed or are incomplete: ${[...new Set(replay.missing)].join(', ')}`);
 }

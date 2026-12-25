@@ -32,8 +32,8 @@ Everything here only reads. Codes are not cleared, and the VIN or chassis number
    obd2-mcp --check --record my-car.txt
    ```
 
-3. Start the engine, outdoors only. Ask Claude *"Connect to my car's adapter"* and then *"Read a diagnostic report"*.
-4. **Compare with the dashboard while the engine is running:** is the engine warning light on or off, as Claude says? Do engine speed and coolant temperature fit? Only this shows that the values are right, not just that something was read. (Before the engine starts, this light is normally on in any car, to show that the lamp works.)
+3. Start the engine, outdoors only. Ask Claude *"Connect to my car's adapter"* and then *"Read a diagnostic report"*. No Claude or no internet there, or a WiFi adapter (its network usually has none)? Then enter `obd2-mcp --report` instead, for WiFi with `--wifi`: it shows the same readings in the terminal.
+4. **Compare with the dashboard while the engine is running:** is the engine warning light on or off, as Claude or the report says? Do engine speed and coolant temperature fit? Only this shows that the values are right, not just that something was read. (Before the engine starts, this light is normally on in any car, to show that the lamp works.)
 5. Switch off and unplug the adapter. Left in for days, it can drain the battery.
 
 ### If something does not work
@@ -80,8 +80,8 @@ obd2-mcpは、模擬の車でしか試せていません。実車の報告は、
    obd2-mcp --check --record my-car.txt
    ```
 
-3. 必ず屋外で、エンジンをかけます。Claudeに「車のアダプタにつないで」、続けて「診断レポートを読んで」と頼みます。
-4. **エンジンをかけたまま、メーターと比べます。** エンジン警告灯は、Claudeの言うとおり点いて（消えて）いますか？エンジン回転数と水温は合っていますか？何かが読めただけでなく、値が正しいことは、これでしか分かりません。（エンジンをかける前は、ふつうどの車でも警告灯が点きます。ランプが切れていないことを示すためです。）
+3. 必ず屋外で、エンジンをかけます。Claudeに「車のアダプタにつないで」、続けて「診断レポートを読んで」と頼みます。Claudeを使わないとき、ネットが使えないとき、WiFiのアダプタのとき（つなぐと、多くの場合ネットが使えなくなります）は、代わりに `obd2-mcp --report --lang ja` を実行します。WiFiでは `--wifi` も付けます。同じ内容がターミナルに表示されます。
+4. **エンジンをかけたまま、メーターと比べます。** エンジン警告灯は、Claudeやレポートの言うとおり点いて（消えて）いますか？エンジン回転数と水温は合っていますか？何かが読めただけでなく、値が正しいことは、これでしか分かりません。（エンジンをかける前は、ふつうどの車でも警告灯が点きます。ランプが切れていないことを示すためです。）
 5. エンジンを切り、アダプタを抜きます。何日も挿したままだと、バッテリーが上がることがあります。
 
 ### うまくいかないとき

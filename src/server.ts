@@ -13,7 +13,7 @@ import { listSerialPorts } from "./ports.js";
 import { registerPrompts } from "./prompts.js";
 import { registerResources, KEPT_REPORTS, type SessionRecord } from "./resources.js";
 import { compareReports, parseSavedReport, MAX_SAVED_REPORT_CHARS } from "./compare.js";
-import { renderReport } from "./report-text.js";
+import { formatTime, renderReport } from "./report-text.js";
 import { loadReports, reportDir, saveReport } from "./history.js";
 import {
   CAN_PROTOCOLS,
@@ -29,7 +29,7 @@ import {
 } from "./mode09.js";
 import { SUPPORT_MIDS, supportedMids, isNegative06, describeMid, parseMonitorTests, MONITOR_GROUPS, type MonitorTest } from "./mode06.js";
 import { VERSION } from "./version.js";
-import { SERVER_INSTRUCTIONS, WIFI_FIRST } from "./instructions.js";
+import { SERVER_INSTRUCTIONS, WIFI_FIRST, WITHOUT_INTERNET } from "./instructions.js";
 import { IMPERIAL_INSTRUCTION, unitSystem, type UnitSystem } from "./units.js";
 import { clearingHint, errorHint } from "./hints.js";
 import { findAdapters, NOT_CHECKED, type FindAdapterResult, type ProbeResult } from "./discover.js";
@@ -95,6 +95,8 @@ export interface ServerDeps {
   now?: () => number;
   /** Report history folder; undefined reads OBD2MCP_REPORT_DIR, null turns history off. */
   reportDir?: string | null;
+  /** Instead of REPORT_SECONDS. In a terminal nobody gives up, so obd2-mcp --report reads everything. */
+  reportSeconds?: number;
   /** Display units; undefined reads OBD2MCP_UNITS. */
   units?: UnitSystem;
 }
@@ -249,15 +251,25 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
   // The active connection. use_adapter can replace it during a session, so
   // every tool reads it here instead of capturing the original values.
   const session = { elm, mock };
-  // Remembered for the MCP resources (latest report, codes read this session); never sent anywhere.
-  const record: SessionRecord = { latestReport: null, reports: [], seenCodes: new Set() };
-  // Optional history folder: earlier real-vehicle reports come back as reports 1, 2, … so they can be compared.
+  // Optional history folder: earlier real-vehicle reports come back as reports 1, 2, … so they can be shown and compared.
   const historyDir = deps.reportDir === undefined ? reportDir(process.env) : deps.reportDir ?? undefined;
-  if (historyDir) {
-    for (const [i, { file, report }] of loadReports(historyDir, KEPT_REPORTS).entries()) {
-      record.reports.push({ number: i + 1, report: { ...report, session_report_number: i + 1, loaded_from: file } });
-    }
-  }
+  const reports: SessionRecord["reports"] = [];
+  let newestFile = "";
+  // Remembered for the MCP resources (latest report, codes read this session); never sent anywhere.
+  const record: SessionRecord = {
+    latestReport: null,
+    seenCodes: new Set(),
+    /** Looks into the folder each time, because obd2-mcp --report can put a report there while this server is running. */
+    get reports() {
+      for (const { file, report } of historyDir ? loadReports(historyDir, KEPT_REPORTS, newestFile) : []) {
+        const number = (reports.at(-1)?.number ?? 0) + 1;
+        reports.push({ number, report: { ...report, session_report_number: number, loaded_from: file } });
+        if (reports.length > KEPT_REPORTS) reports.shift();
+        newestFile = file;
+      }
+      return reports;
+    },
+  };
   const remember = (codes: Array<string | null | undefined>) => { for (const code of codes) if (code) record.seenCodes.add(code); };
   const units = deps.units ?? unitSystem(process.env);
   const instructions = units === "imperial" ? `${SERVER_INSTRUCTIONS}\n${IMPERIAL_INSTRUCTION}` : SERVER_INSTRUCTIONS;
@@ -354,12 +366,14 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
           throw new Error(`Invalid adapter identity: ${identity || "(empty)"}`);
         }
         const voltageValid = /^\d+(?:\.\d+)?\s*V$/i.test(voltage);
+        const saved = record.reports.filter(({ report }) => "loaded_from" in report);
         return wrap({
           connected: true,
           adapter: identity,
           vehicle_communication: "not_checked",
           battery_voltage: voltageValid ? voltage : null,
           ...(!voltageValid ? { battery_voltage_note: "Voltage unavailable or unsupported by this adapter." } : {}),
+          ...(saved.length ? { saved_reports: `Reports of a real car from earlier: ${saved.length}, the latest from ${formatTime(saved.at(-1)!.report.started_at) ?? "an unknown time"}. If the user asks about those readings, call format_diagnostic_report. That needs no connection.` } : {}),
         });
       } catch (err) {
         return fail(err);
@@ -452,7 +466,7 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
             ? `Found ${result.found.length} adapter(s). Ask the user, then ${connect(first)}`
             : result.checked.length > 0
               ? `${failed}${like ? `${like.connection} answers like an ELM327 adapter, but under a name that is not known (adapter in checked). Ask the user whether it is theirs; if so, ${connect(like)} Otherwise no` : "No"} adapter answered. Check that it is plugged into the car, the ignition is ON, and (for ${ble ? "classic " : ""}Bluetooth) that it is paired and nearby${wifi ? "; for WiFi, that this computer is on the adapter's network and the address is in its manual" : ""}; then try again.${lateStep}${bleStep}`
-              : `${failed}No port looks like an OBD-II adapter. Plug in the USB adapter, or pair the Bluetooth adapter in the operating system settings, then try again. ${WIFI_FIRST} Once they have joined it, call find_adapter with include_wifi true.${bleStep || " A Bluetooth LE-only adapter (often sold for iPhone) never appears as a port on a computer: call find_adapter with include_ble true (experimental; needs an extra package, which the Claude Desktop extension cannot use; see docs/adapters.md)."}`;
+              : `${failed}No port looks like an OBD-II adapter. Plug in the USB adapter, or pair the Bluetooth adapter in the operating system settings, then try again. ${WIFI_FIRST} ${WITHOUT_INTERNET} Once they have joined it, call find_adapter with include_wifi true.${bleStep || " A Bluetooth LE-only adapter (often sold for iPhone) never appears as a port on a computer: call find_adapter with include_ble true (experimental; needs an extra package, which the Claude Desktop extension cannot use; see docs/adapters.md)."}`;
         const payload = { ...result, current_connection: session.elm.describe(), next_step };
         return { content: [asText(payload)] };
       } catch (err) {
@@ -1036,7 +1050,7 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
       const { elm } = session;
       const now = deps.now ?? (() => performance.now()); // the time of day can jump when the computer sets its clock
       const begun = now();
-      const late = () => now() - begun > REPORT_SECONDS * 1000;
+      const late = () => now() - begun > (deps.reportSeconds ?? REPORT_SECONDS) * 1000;
       const startedAt = new Date().toISOString();
       const sections: Record<string, {
         collected_at: string;
@@ -1133,6 +1147,7 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
       if (historyDir && !session.mock) {
         const saved = saveReport(historyDir, report);
         Object.assign(report, "file" in saved ? { saved_as: saved.file } : { history_error: saved.error });
+        if ("file" in saved) newestFile = saved.file;
       }
       record.latestReport = report;
       record.reports.push({ number, report });
@@ -1195,7 +1210,7 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
     "format_diagnostic_report",
     {
       title: "Format a diagnostic report to share",
-      description: `Turn a read_diagnostic_report from this session into readable Markdown, in English or Japanese, for the user to save, print or send to a workshop: warning light, stored, pending and permanent codes, the freeze frame kept apart from live data, and readiness monitors, with unavailable values and errors shown as such. No VIN or chassis number and no adapter port or address. Does not contact the vehicle. Show the text to the user as it is; add symptoms or questions outside it, not inside. Defaults to the latest report; report_number selects another (the last ${KEPT_REPORTS} are kept).`,
+      description: `Turn a diagnostic report into readable Markdown, in English or Japanese, for the user to read, save, print or send to a workshop: warning light, stored, pending and permanent codes, the freeze frame kept apart from live data, and readiness monitors, with unavailable values and errors shown as such. The report is one of this session, or one saved earlier in the report history folder, also by obd2-mcp --report without an AI app. No VIN or chassis number and no adapter port or address. Does not contact the vehicle. Show the text to the user as it is; add symptoms or questions outside it, not inside. Defaults to the latest report; report_number selects another (the last ${KEPT_REPORTS} are kept).`,
       inputSchema: {
         report_number: z.number().int().min(1).optional().describe("session_report_number; default: the latest report"),
         language: z.enum(["en", "ja"]).optional().describe("en (default) or ja"),

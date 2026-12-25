@@ -90,7 +90,7 @@ test('errors, line ends, NUL and unusual characters come back as they were', asy
   };
   const file = join(folder(t), 'car.txt');
   let time = 5000;
-  const recording = new RecordingTransport(target(adapter), file, () => time);
+  const recording = new RecordingTransport(target(adapter), file, '--check', () => time);
   assert.equal(await recording.sendRaw('ATZ'), answers.ATZ);
   time += 1250;
   assert.equal(await recording.sendRaw('0100'), answers['0100']);

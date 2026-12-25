@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { Console } from "node:console";
-import { existsSync } from "node:fs";
+import { existsSync, statSync } from "node:fs";
 import { dirname } from "node:path";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { Elm327 } from "./elm327.js";
@@ -12,6 +12,8 @@ import { MOCK_SCENARIOS, type MockScenario } from "./mock.js";
 import { formatPortList, listSerialPorts } from "./ports.js";
 import { runCheck, type CheckTarget } from "./check.js";
 import { findAdapters } from "./discover.js";
+import { reportDir } from "./history.js";
+import { BELOW, readReport } from "./read-report.js";
 import { RecordingTransport } from "./record.js";
 import { helpText, unknownArgumentError, unknownArguments } from "./cli.js";
 import { VERSION } from "./version.js";
@@ -34,26 +36,20 @@ async function main(): Promise<void> {
     console.log(formatPortList(await listSerialPorts()));
     return;
   }
-  if (process.argv.includes("--check")) {
-    const others = ["--demo", "--summary", "--lang", "--scenario"].filter(flag => process.argv.includes(flag));
-    if (others.length) throw new Error(`--check cannot be combined with ${others.join(", ")}`);
-    await check();
+  const command = process.argv.includes("--check") ? "--check" : process.argv.includes("--report") ? "--report" : undefined;
+  if (command) {
+    const others = ["--demo", "--summary", "--scenario", ...(command === "--check" ? ["--report", "--lang", "--save"] : [])].filter(flag => process.argv.includes(flag));
+    if (others.length) throw new Error(`${command} cannot be combined with ${others.join(", ")}`);
+    globalThis.console = new Console(process.stderr); // what is read goes to stdout, without the warnings of the Bluetooth library
+    await readWithout(command);
     // The Bluetooth library keeps the process running after the adapter is closed.
     if (process.argv.includes("--ble") || connectionIsBle()) exit();
     return;
   }
-  if (process.argv.includes("--record")) throw new Error("--record requires --check");
-  if (process.argv.includes("--wifi")) throw new Error("--wifi requires --check");
-  if (process.argv.includes("--ble")) throw new Error("--ble requires --check");
-  const langIndex = process.argv.indexOf("--lang");
-  let lang: "en" | "ja" = "en";
-  if (langIndex !== -1) {
-    if (!process.argv.includes("--demo") || !process.argv.includes("--summary")) throw new Error("--lang requires --demo --summary");
-    if (process.argv.indexOf("--lang", langIndex + 1) !== -1) throw new Error("Specify --lang only once");
-    const value = process.argv[langIndex + 1];
-    if (value !== "en" && value !== "ja") throw new Error("--lang requires en or ja");
-    lang = value;
-  }
+  for (const flag of ["--record", "--wifi", "--ble"]) if (process.argv.includes(flag)) throw new Error(`${flag} requires --check or --report`);
+  if (process.argv.includes("--save")) throw new Error("--save requires --report");
+  if (process.argv.includes("--lang") && !(process.argv.includes("--demo") && process.argv.includes("--summary"))) throw new Error("--lang requires --demo --summary or --report");
+  const lang = language();
   const scenarioIndex = process.argv.indexOf("--scenario");
   let scenario: MockScenario = "catalyst";
   if (scenarioIndex !== -1) {
@@ -87,6 +83,9 @@ async function main(): Promise<void> {
   exit();
 }
 
+/** For what a command has read; console then writes to stderr. */
+const stdout = new Console(process.stdout);
+
 /** Exit after everything written to stdout has been handed over. */
 function exit(): void {
   process.stdout.write("", () => process.exit());
@@ -98,38 +97,79 @@ function connectionIsBle(): boolean {
   return spec?.startsWith("ble:") ?? false;
 }
 
-/** --record <file>: a new file for what the check sends and receives. Undefined without the option. */
-function recordingFile(): string | undefined {
-  const index = process.argv.indexOf("--record");
+function language(): "en" | "ja" {
+  const index = process.argv.indexOf("--lang");
+  if (index === -1) return "en";
+  if (process.argv.indexOf("--lang", index + 1) !== -1) throw new Error("Specify --lang only once");
+  const value = process.argv[index + 1];
+  if (value !== "en" && value !== "ja") throw new Error("--lang requires en or ja");
+  return value;
+}
+
+/** The value of an option that names a file or a folder. Undefined without the option. */
+function named(option: string, example: string): string | undefined {
+  const index = process.argv.indexOf(option);
   if (index === -1) return undefined;
-  if (process.argv.includes("--record", index + 1)) throw new Error("Specify --record only once");
+  if (process.argv.includes(option, index + 1)) throw new Error(`Specify ${option} only once`);
   const path = process.argv[index + 1];
-  if (!path || path.startsWith("--")) throw new Error("--record needs the name of a new file, for example --record my-car.txt");
+  if (!path || path.startsWith("--")) throw new Error(`${option} needs the name of ${example}`);
+  return path;
+}
+
+/** --record <file>: a new file for what is sent and received. */
+function recordingFile(): string | undefined {
+  const path = named("--record", "a new file, for example --record my-car.txt");
+  if (path === undefined) return undefined;
   if (existsSync(path)) throw new Error(`${path} is there already. Choose another name, so that no recording is lost.`);
   if (!existsSync(dirname(path))) throw new Error(`There is no folder ${dirname(path)} for the recording.`);
   return path;
 }
 
-/** Run the check, with a recording if one is wanted. */
-async function checkWith(target: CheckTarget): Promise<void> {
+/** Where --report keeps the report: --save <folder>, or the report folder of the settings. It is made when there is something to keep. */
+function reportFolder(): string | undefined {
+  const folder = named("--save", "a folder, for example --save car-reports") ?? reportDir(process.env);
+  if (folder !== undefined && existsSync(folder) && !statSync(folder).isDirectory()) throw new Error(`${folder} is a file, not a folder for reports.`);
+  return folder;
+}
+
+/** Run the check or read the report, with a recording if one is wanted. */
+async function readFrom(target: CheckTarget, command: "--check" | "--report"): Promise<void> {
   const path = recordingFile();
-  const recording = path === undefined ? undefined : new RecordingTransport(target, path);
-  console.log(await runCheck(recording ? { ...target, transport: recording } : target));
+  const recording = path === undefined ? undefined : new RecordingTransport(target, path, command);
+  const used = recording ? { ...target, transport: recording } : target;
+  if (command === "--check") stdout.log(await runCheck(used));
+  else await report(used);
   if (!recording) return;
   const problem = recording.end();
   if (problem) process.exitCode = 1;
-  console.error(problem ? `The recording in ${path} is not complete: ${problem}` : `Recorded in ${path}. Read it before you share it; you can attach it to your report.`);
+  console.error(problem ? `The recording in ${path} is not complete: ${problem}` : `Recorded in ${path}. Read it before you share it, for example with a setup report.`);
 }
 
-/** obd2-mcp --check: use the given connection, or find the adapter, then run the read-only check. */
-async function check(): Promise<void> {
-  recordingFile(); // a mistake in the name shows before the search for the adapter
+/** obd2-mcp --report: print the readable report, keep it if there is a folder, and say what to do with it. */
+async function report(target: CheckTarget): Promise<void> {
+  const folder = reportFolder();
+  const say = BELOW[language()];
+  const { text, saved: [readable, data], problem } = await readReport(target, language(), folder, step => console.error(`${step}…`));
+  if (problem) process.exitCode = 1;
+  if (text === undefined) return console.error(`${say.nothing}\n${problem}`);
+  stdout.log(text);
+  if (problem) console.error(problem);
+  if (folder && readable) console.error(say.kept(folder, readable, data));
+  else if (folder && target.mock) console.error(say.simulated);
+  console.error(readable ? say.attach : folder ? say.copy : `${say.copy} ${say.save}`);
+}
+
+/** obd2-mcp --check or --report: use the given connection, or find the adapter, then read. */
+async function readWithout(command: "--check" | "--report"): Promise<void> {
+  recordingFile(); // a mistake in a name shows before the search for the adapter
+  if (command === "--report") [language(), reportFolder()];
+  const doing = command === "--check" ? "Checking the adapter" : "Reading the car";
   const given = process.argv.includes("--connection") || (process.env.OBD2MCP_CONNECTION?.trim() ?? "") !== "";
   if (given) {
     const { transport, mock } = parseConnection(process.argv, process.env);
     const kind = transport.describe().split(":")[0];
-    console.error("Checking the adapter (read-only; no VIN or chassis number, no clearing)…");
-    await checkWith({ transport, mock, kind, how: process.argv.includes("--connection") ? "--connection" : "OBD2MCP_CONNECTION" });
+    console.error(`${doing} (read-only; no VIN or chassis number, no clearing)…`);
+    await readFrom({ transport, mock, kind, how: process.argv.includes("--connection") ? "--connection" : "OBD2MCP_CONNECTION" }, command);
     return;
   }
   const wifi = process.argv.includes("--wifi");
@@ -141,21 +181,21 @@ async function check(): Promise<void> {
   const found = result.found[0];
   if (!found) {
     const like = result.checked.find(r => r.status === "elm327_like");
-    console.log([
-      ...(like ? [`${like.connection} answers like an ELM327 adapter, but its name is not known: ${like.adapter}. If it is yours, run obd2-mcp --check --connection ${like.connection}${like.baud && like.baud !== 38400 ? ` with the environment variable OBD2MCP_BAUD=${like.baud}` : ""}`] : []),
+    stdout.log([
+      ...(like ? [`${like.connection} answers like an ELM327 adapter, but its name is not known: ${like.adapter}. If it is yours, run obd2-mcp ${command} --connection ${like.connection}${like.baud && like.baud !== 38400 ? ` with the environment variable OBD2MCP_BAUD=${like.baud}` : ""}`] : []),
       like ? "Otherwise no adapter answered." : "No adapter answered.",
       "- Plug the adapter into the car and turn the ignition on.",
       "- Bluetooth: pair it in the operating system settings first. WiFi: join its network and add --wifi.",
       "- Bluetooth LE only (often sold for iPhone): add --ble (experimental; needs an extra package, see docs/adapters.md).",
-      "- Or give the connection: obd2-mcp --check --connection serial:COM3 (see obd2-mcp --list-ports).",
+      `- Or give the connection: obd2-mcp ${command} --connection serial:COM3 (see obd2-mcp --list-ports).`,
     ].join("\n"));
     process.exitCode = 1;
     return;
   }
   const env = { ...process.env, ...(found.baud ? { OBD2MCP_BAUD: String(found.baud) } : {}) };
   const { transport, mock } = parseConnection(["--connection", found.connection], env);
-  console.error("Found an adapter. Checking it (read-only; no VIN or chassis number, no clearing)…");
-  await checkWith({ transport, mock, kind: found.connection.split(":")[0], how: "found automatically" });
+  console.error(`Found an adapter. ${doing} (read-only; no VIN or chassis number, no clearing)…`);
+  await readFrom({ transport, mock, kind: found.connection.split(":")[0], how: "found automatically" }, command);
 }
 
 main().catch(err => {
