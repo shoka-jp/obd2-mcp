@@ -21,7 +21,7 @@ async function session(t, { scenario = 'catalyst', failAfter, search = 0, read =
       if (failAfter !== undefined && commands.length > failAfter) throw new Error('Connection closed.');
       if (!command.startsWith('AT')) {
         clock += found ? read : search;
-        found = true;
+        found ||= answers[command] !== 'NO DATA\r';
       }
       return answers[command] ?? mock.sendRaw(command);
     },
@@ -50,7 +50,7 @@ test('watch_live_data samples each sensor at the interval and summarises it', as
   assert.deepEqual(sleeps, [2000, 2000, 2000]);
   assert.deepEqual(commands.filter(c => c === '010C').length, 4);
   assert.deepEqual(commands.filter(c => c === '0105').length, 4);
-  assert(commands.filter(c => !/^AT/i.test(c)).every(c => /^01(0C|05)$/.test(c)), 'only the requested Mode 01 reads reach the vehicle');
+  assert.deepEqual([...new Set(commands.filter(c => !/^AT/i.test(c)))], ['0100', '010C', '0105'], 'only the requested Mode 01 reads reach the vehicle, after the 0100 with which the adapter finds it');
   const { rpm, coolant_temp } = data.summary;
   assert.equal(rpm.unit, 'rpm');
   assert.equal(rpm.readings, 4);
@@ -110,7 +110,7 @@ test('a lost connection stops watching and returns what was read', async t => {
   assert(!response.isError);
   assert.match(data.stopped_early, /Connection closed/);
   assert.equal(data.samples.length, 1);
-  assert.equal(commands.length, 1);
+  assert.equal(commands.length, 2, 'once to find the car, and once for the first sample');
 });
 
 test('reports MCP progress for each sample when the client asks for it', async t => {
@@ -135,7 +135,7 @@ test('a sensor that depends on the oxygen sensor numbering is refused before sam
   const { response, data } = await call({ pids: ['rpm', 'o2_b2s1_voltage_pid16'], seconds: 6, interval_seconds: 2 });
   assert.equal(response.isError, true);
   assert.match(JSON.stringify(data), /PID 13, where PID 16 is a different sensor/);
-  assert.deepEqual(commands.filter(c => !/^AT/i.test(c)), ['0113']);
+  assert.deepEqual(commands.filter(c => !/^AT/i.test(c)), ['0100', '0113']);
   assert.equal(sleeps.length, 0);
 });
 
@@ -145,16 +145,20 @@ test('the matching bank 2 name is watched; on the one-bank simulated car it stay
   assert.notEqual(response.isError, true);
   assert.equal(data.summary.o2_b2s1_voltage.readings, 0);
   assert.equal(data.summary.o2_b2s1_voltage.failed, 2);
-  assert.deepEqual(commands.filter(c => !/^AT/i.test(c)), ['0113', '0118', '0118']);
+  assert.deepEqual(commands.filter(c => !/^AT/i.test(c)), ['0100', '0113', '0118', '0118']);
 });
 
-test('the search for the vehicle in the first reading is not counted as watching time', async t => {
-  for (const [scenario, pid] of [['catalyst', 'rpm'], ['partial', 'maf']]) { // the partial car does not answer maf
-    const { call } = await session(t, { scenario, search: 25000, read: 250 });
+test('the search for the vehicle is not counted as watching time, before the first reading or in it', async t => {
+  for (const [scenario, pid, search, answers, seconds] of [
+    ['catalyst', 'rpm', 25000, {}, 45.25],
+    ['partial', 'maf', 25000, {}, 45.25], // the partial car does not answer maf
+    ['catalyst', 'rpm', 12000, { '0100': 'NO DATA\r' }, 44.25], // the adapter searches again with the first reading
+  ]) {
+    const { call } = await session(t, { scenario, search, read: 250, answers });
     const { data, took } = await call({ pids: [pid] });
     assert.deepEqual(data.samples.map(s => s.t), [0, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20], pid);
     assert.equal('stopped_early' in data, false);
-    assert.equal(took, pid === 'maf' ? 45500 : 45250, 'without maf, the car is asked once whether it has the newer PID for it');
+    assert.equal(took, seconds * 1000, `${scenario} ${search}`);
   }
 });
 

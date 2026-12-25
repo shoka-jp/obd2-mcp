@@ -164,6 +164,13 @@ test('the check names the engine only as far as the car does', async () => {
   }
 });
 
+test('the check does not count an incomplete list of stored codes as a whole one', async () => {
+  const mock = new MockTransport('catalyst');
+  const answers = { '0101': '41 01 82 07 65 04', '03': '43 01 04 20' };
+  const transport = { describe: () => 'serial:COM5@38400', open: () => mock.open(), close: () => mock.close(), sendRaw: async c => (c in answers ? `${answers[c]}\r` : mock.sendRaw(c)) };
+  assert.match(await runCheck({ transport, mock: false, kind: 'serial', how: 'test' }), /\| Trouble codes \(03, 07\) \| OK: 1 of 2 stored, 0 pending, warning light on \|/);
+});
+
 test('a check with no failed step adds no next-step line', async () => {
   const text = await runCheck({ transport: new MockTransport('healthy'), mock: true, kind: 'mock', how: 'test' });
   assert.doesNotMatch(text, /What to try/);

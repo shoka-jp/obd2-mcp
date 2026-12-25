@@ -1,7 +1,7 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { Elm327, NoDataError, NotSupportedError } from "./elm327.js";
-import { parseDtcPayload, decodeDtcPair } from "./dtc.js";
+import { decodeDtcPair, isFilledUp, needsProtocol, parseDtcPayload } from "./dtc.js";
 import { codeInfo } from "./dtc-info.js";
 import { PIDS, PID_BY_NAME, DEFAULT_PIDS, FREEZE_PIDS, oxygenLayoutError, resolvePidName, unknownPidMessage } from "./pids.js";
 import { NotShownError, requireBytes, sensorReader, type Reading } from "./sensors.js";
@@ -486,20 +486,26 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
     const { elm } = session;
     const answers = await elm.answers(mode, answer);
     const decode = (lists: ModuleAnswer[], can?: boolean) => decodeAnswers(lists, (bytes, module) => parseDtcPayload(bytes, module === null ? can : module.length > 2));
-    // Lists of these lengths can be whole or have lost a byte, depending on the car's protocol. The address of a module
-    // shows it, and for a car with one module the adapter knows it.
-    const doubtful = answers.some(({ module, bytes }) => module === null && [2, 4, 5].includes(bytes.length));
-    const protocol = doubtful ? protocolNumber([await elm.at("ATDPN")]) : null;
-    if (protocol !== null) return decode(answers, protocol > "5"); // 1 to 5 are the older ones
-    try {
-      return decode(answers);
-    } catch (err) {
-      if (!doubtful) throw err;
-      // This adapter does not tell the protocol, and without it the list is not clear. The address of the module shows it, too.
-      const [named, ...others] = await elm.withAddresses(mode, answer).catch(() => []);
-      if (!named?.module || named.error || others.length > 0) throw err;
-      return decode([{ module: null, bytes: named.bytes }], named.module.length > 2);
+    // The address of a module shows how its list is to be read. For a car with one module the adapter knows it.
+    const list = answers.find(({ module }) => module === null)?.bytes;
+    if (!list || !needsProtocol(list)) return decode(answers);
+    const protocol = protocolNumber([await elm.at("ATDPN")]);
+    const can = protocol === null ? undefined : protocol > "5"; // 1 to 5 are the older ones
+    // A CAN list has an odd number of bytes and an older one an even number. If the adapter says otherwise, the car fills its
+    // list up, a byte is lost, or the adapter is wrong. Then the address of the module decides, and also if it says nothing.
+    if (can === (list.length % 2 === 1)) return decode(answers, can);
+    if (can === undefined && !isFilledUp(list)) {
+      try { return decode(answers); } catch { /* not clear */ }
     }
+    const [named, ...others] = await elm.withAddresses(mode, answer).catch((err): ModuleAnswer[] => {
+      if (/^Adapter rejected ATH1/.test(err.message)) return [];
+      throw new Error(`Incomplete response to "${mode}": the list is not clear, and a second read failed (${err.message})`);
+    });
+    // There is no address. If the adapter does not tell the protocol either, a list that both kinds of car can send is read
+    // as that of an older one, where every single code from P0100 to P02FF looks like this.
+    if (!named?.module) return decode(answers, can);
+    if (named.error || others.length > 0) throw new Error(`Incomplete response to "${mode}": the list is not clear, and a second read did not match (${named.error ?? "several control modules answered"})`);
+    return decode([{ module: null, bytes: named.bytes }], named.module.length > 2);
   };
 
   const readDtcs = async () => {
@@ -518,6 +524,20 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
       const unnamed = (values: ModuleValue<unknown>[]) => session.elm.modules.length > 0 && values.some(v => v.module === null);
       if (unnamed(stored)) stored = await readList("03", "43");
       if (unnamed(status)) status = await readStatus();
+      // A module can count more codes than it sends. If a line was lost, the next list is whole. The same list twice is all
+      // that this car sends: its codes are shown then, but never in the place of a whole list.
+      const tooShort = () => status.flatMap(({ module, value }) => {
+        const list = stored.find(v => v.module === module);
+        const codes = list?.value ?? [];
+        return value && !list?.error && codes.length < value.dtc_count ? [{ module, count: value.dtc_count, codes }] : [];
+      });
+      const before = tooShort();
+      if (before.length > 0) {
+        stored = await readList("03", "43");
+        if (unnamed(status)) status = await readStatus();
+      }
+      const short = before.length > 0 ? tooShort().map(s => ({ ...s, first: before.find(b => b.module === s.module)?.codes })) : [];
+      const incomplete = short.filter(({ codes, first }) => first?.join() === codes.join());
       // On J1850 and ISO 9141-2 (protocols 1 to 3), a module without codes need not answer 03. Its own status can then say
       // that there are none, if nothing in it speaks against that: a light that is on belongs to a code, and a status that
       // names no monitor may not be filled in at all. To refuse 03 is not silence. And the engine has to be among the modules
@@ -528,28 +548,36 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
       const modules = modulesIn(status, stored, pending).map(module => {
         const of = <T>(values: ModuleValue<T>[]) => values.find(v => v.module === module);
         const [light, codes, early] = [of(status), of(stored), of(pending)];
-        const count = light?.value?.dtc_count ?? null;
-        const received = codes?.value?.length ?? 0;
-        const missing = count !== null && received < count ? `Incomplete stored DTC response: vehicle reports ${count} code(s), received ${received}` : undefined;
+        const partly = incomplete.find(s => s.module === module);
+        const lost = partly ? undefined : short.find(s => s.module === module);
+        const missing = lost && `Incomplete stored DTC response: vehicle reports ${lost.count} code(s), received ${lost.first?.length ?? "all"}, then ${lost.codes.length}`;
         if (missing && module === null) throw new Error(missing);
         return {
           ...moduleName(module),
           mil_on: light?.value?.mil_on ?? null,
-          dtc_count: count,
-          stored_dtcs: codes?.value ?? (silent.includes(module) ? [] : null),
+          dtc_count: light?.value?.dtc_count ?? null,
+          stored_dtcs: partly ? null : codes?.value ?? (silent.includes(module) ? [] : null),
+          ...(partly ? { stored_dtcs_incomplete: partly.codes } : {}),
           pending_dtcs: early?.value ?? null,
           ...errorsOf({ mil_on: light?.error, stored_dtcs: codes?.error ?? missing, pending_dtcs: early?.error }),
         };
       });
       const counts = modules.map(m => m.dtc_count);
-      const [all, allPending] = [allCodes(modules.map(m => m.stored_dtcs)), allCodes(modules.map(m => m.pending_dtcs))];
+      const sent = allCodes(modules.map(m => m.stored_dtcs_incomplete ?? m.stored_dtcs));
+      const allPending = allCodes(modules.map(m => m.pending_dtcs));
+      const notes = [
+        ...(silent.length ? [`${silent.map(module => module ?? "The car").join(", ")} sent no list of stored codes (03), as older cars may do when there are none. The status (0101) of the same control module shows that there are none: its count is 0 and it does not turn the warning light on.`] : []),
+        ...incomplete.map(({ module, count, codes }) => `${module ?? "The car"} counts ${count} stored code${count === 1 ? "" : "s"} (0101), but sent ${codes.length ? `only ${codes.length}` : "none"} (03), twice the same.`),
+        ...(incomplete.length ? ["So stored_dtcs_incomplete is not the whole list. Say that the car counts more codes than it names, and that another scan tool or a workshop may be able to read the others."] : []),
+      ];
       return wrapModules({
         mil_on: anyOn(modules.map(m => m.mil_on)),
         dtc_count: counts.includes(null) ? null : counts.reduce((sum: number, count) => sum + count!, 0),
-        stored_dtcs: all,
-        ...(silent.length ? { stored_dtcs_note: `${silent.map(module => module ?? "The car").join(", ")} sent no list of stored codes (03), as older cars may do when there are none. The status (0101) of the same control module shows that there are none: its count is 0 and it does not turn the warning light on.` } : {}),
+        stored_dtcs: incomplete.length ? null : sent,
+        ...(incomplete.length ? { stored_dtcs_incomplete: sent ?? [] } : {}),
+        ...(notes.length ? { stored_dtcs_note: notes.join(" ") } : {}),
         pending_dtcs: allPending,
-      }, modules, [...(all ?? []), ...(allPending ?? [])], modules.some(m => !m.errors && [m.mil_on, m.stored_dtcs, m.pending_dtcs].every(said => said === null)) ? SILENT_MODULE : "");
+      }, modules, [...(sent ?? []), ...(allPending ?? [])], modules.some(m => !m.errors && [m.mil_on, m.stored_dtcs, m.pending_dtcs].every(said => said === null)) ? SILENT_MODULE : "");
     } catch (err) {
       return fail(err);
     }
@@ -559,7 +587,7 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
     "read_dtcs",
     {
       title: "Read trouble codes",
-      description: "Read diagnostic trouble codes: stored (confirmed) DTCs, pending DTCs, MIL (check-engine light) state, and DTC count. A null code list means the adapter returned no data, not that there are no codes. code_info tells, for each code, its system, whether SAE or the manufacturer defines its meaning and, where known, the area its range covers; do not state the meaning of a manufacturer-defined code from memory. For a warning light, read_diagnostic_report returns this together with the freeze frame, live data and readiness.",
+      description: "Read diagnostic trouble codes: stored (confirmed) DTCs, pending DTCs, MIL (check-engine light) state, and DTC count. A null code list means the adapter returned no data, not that there are no codes. If the car counts more stored codes than it sends, stored_dtcs is null too, and stored_dtcs_incomplete holds the ones it sent: never present them as all codes. code_info tells, for each code, its system, whether SAE or the manufacturer defines its meaning and, where known, the area its range covers; do not state the meaning of a manufacturer-defined code from memory. For a warning light, read_diagnostic_report returns this together with the freeze frame, live data and readiness.",
       inputSchema: {},
       annotations: READ_ONLY,
     },
@@ -570,6 +598,7 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
     try {
       let permanent: ModuleValue<string[]>[] = [];
       let note: string | undefined;
+      await session.elm.findCar();
       try {
         permanent = await readCodes("0A", "4A");
       } catch (e) {
@@ -642,7 +671,9 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
     const renamed: Record<string, string> = {};
     // Asked at most once per call, and only when a requested sensor depends on it.
     let oxygenLayout: "13" | "1D" | null | undefined;
-    for (const input of pids && pids.length > 0 ? pids : DEFAULT_PIDS) {
+    const wanted = pids && pids.length > 0 ? pids : DEFAULT_PIDS;
+    if (wanted.some(input => "name" in resolvePidName(input))) await session.elm.findCar();
+    for (const input of wanted) {
       const resolved = resolvePidName(input);
       if (!("name" in resolved)) {
         values[input] = { error: unknownPidMessage(input, resolved.suggestions) };
@@ -705,6 +736,7 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
       const sleep = deps.sleep ?? ((ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms)));
       const now = deps.now ?? (() => Date.now());
       const called = now();
+      await session.elm.findCar();
       // A sensor whose PID depends on the oxygen sensor numbering is watched only when the vehicle confirms it.
       if (names.some(name => PID_BY_NAME.get(name)!.layout)) {
         const answered = (await readOxygenSensors())?.pid ?? null;
@@ -794,6 +826,7 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
     const more = () => (others.length ? { other_modules: others } : {});
     try {
       const { elm } = session;
+      await elm.findCar();
       const frameCode = (b: number[]) => {
         requireBytes(b, 2, "020200");
         return decodeDtcPair(b[0], b[1]);
@@ -814,14 +847,15 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
           const { value, unit } = await sensors.read(PID_BY_NAME.get(name)!, "02");
           conditions[name] = { value, unit };
         } catch (err) {
-          if (err instanceof NotShownError) conditions[name] = { error: err.message };
-          else if (!(err instanceof NoDataError)) throw err;
+          // A value that the car gives no data for is left out. One that could not be read costs only itself and stays visible.
+          if (!(err instanceof NoDataError)) conditions[name] = { error: String(err instanceof Error ? err.message : err) };
         }
       }
       const codes = [dtc, ...others.flatMap(f => f.dtc ?? [])];
       remember(codes);
       const info = codeInfo(codes);
-      return wrap({ freeze_frame: { dtc, conditions }, ...from, ...more(), ...(info ? { code_info: info } : {}) });
+      const [hint] = Object.values(conditions).flatMap(v => ("error" in v ? errorHint(v.error, elm.describe()) ?? [] : []));
+      return wrap({ freeze_frame: { dtc, conditions }, ...(hint ? { hint } : {}), ...from, ...more(), ...(info ? { code_info: info } : {}) });
     } catch (err) {
       if (err instanceof NoDataError) return wrap({ freeze_frame: null, ...more(), note: "Freeze frame unavailable: the vehicle returned no data; this does not confirm that no frame is stored." });
       return fail(err, more());
@@ -832,7 +866,7 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
     "read_freeze_frame",
     {
       title: "Read freeze frame",
-      description: "Read the freeze frame (frame 0): the DTC that froze it plus engine conditions captured at the moment the fault set. Keep these values separate from live readings. Read this BEFORE clearing codes — clearing erases it.",
+      description: "Read the freeze frame (frame 0): the DTC that froze it plus engine conditions captured at the moment the fault set. A condition with an error could not be read: say so, and read again. One that is missing: the car gave no data for it. Keep these values separate from live readings. Read this BEFORE clearing codes — clearing erases it.",
       inputSchema: {},
       annotations: READ_ONLY,
     },
@@ -1005,7 +1039,7 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
         engineModule ??= data.engine_module; // the same in every section, so the report says this once, too
         delete data.engine_module;
         if (usesDefaults && (name === "read_dtcs" || name === "read_permanent_dtcs")) {
-          for (const key of ["stored_dtcs", "pending_dtcs", "permanent_dtcs"]) {
+          for (const key of ["stored_dtcs", "stored_dtcs_incomplete", "pending_dtcs", "permanent_dtcs"]) {
             const list = data[key];
             if (!Array.isArray(list)) continue;
             for (const code of list) {
@@ -1176,6 +1210,7 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
     async () => {
       try {
         const { elm } = session;
+        await elm.findCar();
         const answers = await elm.answers("0902", "4902");
         const { module, bytes } = elm.engineAnswer("0902", answers, true);
         requireBytes(bytes, 18, "0902");

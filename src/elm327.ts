@@ -75,6 +75,8 @@ export class Elm327 {
   private retired = false;
   /** Until this is true, a request can include a search through all protocols. */
   private vehicleAnswered = false;
+  /** Calls at the same time look for the car together (findCar). */
+  private finding: Promise<unknown> | null = null;
   /** Time spent on failed requests and searches in a row since the vehicle last answered, and when the last one ended. */
   private unanswered = { ms: 0, ended: 0 };
   private pause: { until: number; text: string } | null = null;
@@ -310,8 +312,9 @@ export class Elm327 {
       const before = sent - this.unanswered.ended > FAILURE_GAP ? 0 : this.unanswered.ms;
       this.unanswered = { ms: before + ms, ended: sent + ms };
       // When that is not certain, this search may still have found the vehicle. The next request will show it, so
-      // for now only the time before this request counts.
-      if ((lost ? this.unanswered.ms : before) > DEFAULT_TIMEOUT) {
+      // for now only the time before this request counts. When a search with 0100, which every car answers, was in vain,
+      // or a K-line could not be started for it, the next request would only repeat it.
+      if ((lost ? this.unanswered.ms : before) > DEFAULT_TIMEOUT || (cmd === "0100" && /UNABLE TO CONNECT|BUS INIT/.test(failure ?? ""))) {
         this.pause = { until: performance.now() + SEARCH_PAUSE, text: failure ?? lines.join(" | ") };
         this.unanswered.ms = 0;
       }
@@ -346,7 +349,9 @@ export class Elm327 {
     const standsIn = !engine || (orOther && !this.seen.get(engine)?.has(cmd));
     // The codes of one module are never passed off as those of the car.
     const own = single || !CODE_REQUESTS.includes(cmd) ? answers.find(({ module }) => module === engine) : undefined;
-    const answer = own ?? (standsIn ? single : undefined);
+    // A damaged line can seem to come from a module that the car does not have. It may be the engine's, so it is not "no data".
+    const stray = single?.error !== undefined && !this.seen.has(single.module ?? "");
+    const answer = own ?? (standsIn || stray ? single : undefined);
     if (!answer && engine && single) throw new NoDataError(cmd, `Engine module ${engine}`);
     if (!answer) throw new Error(`Ambiguous response to "${cmd}": ${names.length} control modules answered (${names.join(", ")})`);
     if (answer.error) throw new Error(`Invalid response to "${cmd}": ${answer.error}`);
@@ -384,6 +389,18 @@ export class Elm327 {
       }
       return answers;
     });
+  }
+
+  /**
+   * Let the adapter find the car, if the car has not answered yet, with a request that every car answers (0100). An adapter
+   * looks for the car with the request that it gets, and a protocol counts as found only when a control module answers. So
+   * a car that does not know a request, for example the one for permanent codes, was not found at all. Whether it worked
+   * shows in the next request.
+   */
+  async findCar(): Promise<void> {
+    if (this.initialized && this.vehicleAnswered) return;
+    this.finding ??= this.answers("0100", "4100").catch(() => undefined).finally(() => { this.finding = null; });
+    await this.finding;
   }
 
   /** The same, but with headers also when only one module answers: its address shows whether the car uses CAN. */
@@ -608,6 +625,7 @@ const isFailure = (line: string) => FATAL_PATTERNS.some(p => line.includes(p));
  * Whether a line has the size of a whole one. With headers: eight bytes behind a CAN address; on the older protocols three
  * header bytes in front of the answer. Without headers: six bytes after "0:" and seven after the other frame numbers. A list
  * of trouble codes in one line has at most seven bytes, and always seven when the car fills up its lines (`filled`).
+ * Otherwise an even number of bytes is a CAN list, whose second byte is the number of codes that follow.
  */
 function hasWholeSize(line: string, cmd: string, headers: boolean, filled: boolean): boolean {
   const plain = compact(line);
@@ -616,7 +634,10 @@ function hasWholeSize(line: string, cmd: string, headers: boolean, filled: boole
   // Only cars with CAN are asked for module information (09) and monitor tests (06) with headers.
   if (headers) return address ? plain.length === address.length + 16 : !/^0[69]/.test(cmd) && (plain.startsWith(answer, 6) || plain.startsWith("7F", 6));
   if (/^[0-9A-F]:/.test(plain)) return plain.length === 16 || (plain.startsWith("0") && plain.length === 14);
-  if (CODE_REQUESTS.includes(cmd) && plain.startsWith(answer)) return plain.length === 14 || (!filled && plain.length < 14 && plain.length % 2 === 0);
+  if (CODE_REQUESTS.includes(cmd) && plain.startsWith(answer)) {
+    const even = plain.length % 4 === 0;
+    return plain.length === 14 || (!filled && (even ? plain.length === 4 + 4 * parseInt(plain.slice(2, 4), 16) : plain.length < 14 && plain.length % 2 === 0));
+  }
   return true;
 }
 

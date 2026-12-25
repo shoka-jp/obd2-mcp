@@ -104,44 +104,92 @@ test('messages of the adapter without their spaces are the same messages, and no
   }
 });
 
-/** On an older car with one module, whose lines are not filled up with zeros. */
+/** On an older car with one module, whose lines are not filled up with zeros unless a test says so. */
 class OnOlderCar extends Adapter {
+  codes = { '0101': '41018107E504', '03': '430171', '07': '4701330300' };
   answer(command) {
-    const line = { '0101': '41018107E504', '03': '430171', '07': '4701330300' }[command];
+    const line = this.codes[command];
     if (!line || !this.settings.H) return line ? [line] : super.answer(command.startsWith('AT') ? command : 'nothing');
     const sum = `486B10${line}`.match(/../g).reduce((total, byte) => total + parseInt(byte, 16), 0) & 0xff;
     return [`486B10${line}${sum.toString(16).padStart(2, '0')}`.toUpperCase()];
   }
 }
 
+/** The codes that read_dtcs shows, and what was sent for them. */
+const read = async adapter => {
+  const elm = new Elm327(adapter);
+  const server = buildServer(elm, false, { reportDir: null });
+  const client = new Client({ name: 'clones-test', version: '1' });
+  const [a, b] = InMemoryTransport.createLinkedPair();
+  await Promise.all([server.connect(b), client.connect(a)]);
+  try {
+    const { error, stored_dtcs, pending_dtcs } = JSON.parse((await client.callTool({ name: 'read_dtcs', arguments: {} })).content[0].text);
+    return { codes: [stored_dtcs, pending_dtcs], error, sent: adapter.sent.slice(adapter.sent.indexOf('0101')) };
+  } finally { await client.close(); await server.close(); }
+};
+
 test('an adapter that does not tell the protocol: a list that is only clear with it is read once more, with headers', async () => {
-  const read = async adapter => {
-    const elm = new Elm327(adapter);
-    const server = buildServer(elm, false, { reportDir: null });
-    const client = new Client({ name: 'clones-test', version: '1' });
-    const [a, b] = InMemoryTransport.createLinkedPair();
-    await Promise.all([server.connect(b), client.connect(a)]);
-    try {
-      const { error, stored_dtcs, pending_dtcs } = JSON.parse((await client.callTool({ name: 'read_dtcs', arguments: {} })).content[0].text);
-      return { codes: [stored_dtcs, pending_dtcs], error, sent: adapter.sent.slice(adapter.sent.indexOf('0101')) };
-    } finally { await client.close(); await server.close(); }
-  };
   const empty = { '0101': '41018107E504', '03': '430104200000' }; // one code and an empty place, on CAN
   const known = { ...CAR };
   try {
     for (const quirk of [{ unknown: ['ATDPN'] }, { text: out => out.replace(/^(ATDPN\r)?A6/, 'A0') }]) {
       assert.deepEqual(await read(new OnOlderCar(quirk)), { codes: [['P0171'], ['P0133', 'P0300']], error: undefined, sent: ['0101', '03', 'ATDPN', 'ATH1', '03', 'ATH0', '07', 'ATDPN', 'ATH1', '07', 'ATH0'] });
       Object.assign(CAR, empty);
-      assert.deepEqual(await read(new Adapter(quirk)), { codes: [['P0420'], []], error: undefined, sent: ['0101', '03', 'ATDPN', 'ATH1', '03', 'ATH0', '07'] });
+      // The list is longer than its count says, so it is read twice.
+      assert.deepEqual(await read(new Adapter(quirk)), { codes: [['P0420'], []], error: undefined, sent: ['0101', '03', '03', 'ATDPN', 'ATH1', '03', 'ATH0', '07'] });
       // Two codes need no such help, so nothing more is sent than before.
       CAR['03'] = '430204200171';
       CAR['0101'] = '41018207E504';
       assert.deepEqual(await read(new Adapter(quirk)), { codes: [['P0420', 'P0171'], []], error: undefined, sent: ['0101', '03', 'ATDPN', '07'] });
       Object.assign(CAR, known);
     }
-    // Without headers as well, it stays an error.
+    // Without headers as well, it stays an error. So does a second read that fails or is damaged.
     Object.assign(CAR, empty);
     assert.match((await read(new Adapter({ unknown: ['ATDPN', 'ATH1'] }))).error, /^Incomplete DTC response/);
+    for (const second of ['NO DATA', 'BUS ERROR', '7E8 06 43 01 04 20 00', '7E8 07 43 01 04 20 00 00 00\r7E9 02 43 00 AA AA AA AA AA']) {
+      for (const list of [empty['03'], '43010420000000']) {
+        CAR['03'] = list;
+        const { error, codes } = await read(new Adapter({ unknown: ['ATDPN'], text: out => out.replace(/^(03\r)?7E8[^>]*/, `${second}\r\r`) }));
+        assert.match(error ?? '', /^Incomplete response to "03": the list is not clear, and a second read (?:failed|did not match) \(/, `${list}, then ${second}: ${codes}`);
+      }
+    }
+  } finally { Object.assign(CAR, known); }
+});
+
+test('a list that the car fills up with zeros is P0420 on CAN, but P0104 and P2000 on an older car: the protocol or an address decides', async () => {
+  const filled = (code, count = 1) => ({ '0101': `41018${count}07E504`, '03': `43${code}`.padEnd(14, '0'), '07': '47000000000000' });
+  const known = { ...CAR };
+  Object.assign(CAR, filled('010420'));
+  try {
+    for (const [unknown, asked, codes, onOlder = asked] of [
+      // Such a list does not fit a car with CAN, so there the address has to confirm what the adapter says.
+      [[], ['ATDPN', 'ATH1', '03', 'ATH0'], ['P0420'], ['ATDPN']],
+      [['ATDPN'], ['ATDPN', 'ATH1', '03', 'ATH0'], ['P0420']],
+      // Nothing tells it: read as before, because on an older car every single code from P0100 to P02FF looks like this.
+      [['ATDPN', 'ATH1'], ['ATDPN', 'ATH1'], ['P0104', 'P2000']],
+    ]) {
+      assert.deepEqual(await read(new Adapter({ unknown })), { codes: [codes, []], error: undefined, sent: ['0101', '03', ...asked, '07'] });
+      const sent = ['0101', '03', ...onOlder, '07'];
+      const older = list => read(Object.assign(new OnOlderCar({ unknown, text: out => out.replace(/^(ATDPN\r)?A6/, 'A3') }), { codes: list }));
+      assert.deepEqual(await older(filled('0171')), { codes: [['P0171'], []], error: undefined, sent });
+      assert.deepEqual(await older(filled('010420', 2)), { codes: [['P0104', 'P2000'], []], error: undefined, sent });
+    }
+  } finally { Object.assign(CAR, known); }
+});
+
+test('an adapter that names the wrong kind of protocol does not turn codes into others, or into an error', async () => {
+  // P0171 as the only code of an older car is P7100 with CAN.
+  for (const [list, codes] of [['430171', ['P0171']], ['4301710174', ['P0171', 'P0174']], ['430299', ['P0299']]]) {
+    const status = `41018${codes.length}07E504`, car = new OnOlderCar(); // it says A6
+    car.codes = { '0101': status, '03': list.padEnd(14, '0'), '07': '47000000000000' };
+    const { codes: shown, error } = await read(car);
+    assert.deepEqual([shown, error], [[codes, []], undefined], list);
+  }
+  const known = { ...CAR };
+  Object.assign(CAR, { '0101': '41018207E504', '03': '430204200171' });
+  try {
+    const { codes, error } = await read(new Adapter({ text: out => out.replace(/^(ATDPN\r)?A6/, 'A3') }));
+    assert.deepEqual([codes, error], [[['P0420', 'P0171'], []], undefined]);
   } finally { Object.assign(CAR, known); }
 });
 

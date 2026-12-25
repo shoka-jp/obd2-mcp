@@ -231,7 +231,7 @@ test('bank 2 upstream oxygen sensors are read only under the numbering the vehic
     assert.match(live.o2_b2s1_voltage_pid16.error, /PID 13, where PID 16 is a different sensor\. Use o2_b2s1_voltage /);
     assert.match(live.o2_b2s1_lambda_pid26.error, /Use o2_b2s1_lambda /);
     // The layout is asked once, and the PIDs that would be another sensor never reach the vehicle. 0140 shows whether lambda has the usual scale.
-    assert.deepEqual(commands, ['0113', '0118', '0128', '0140']);
+    assert.deepEqual(commands, ['0100', '0113', '0118', '0128', '0140']);
   });
 
   await t.test('PID 1D numbering: PID 16 and 26 are read, PID 18 and 28 are not sent', async t2 => {
@@ -240,13 +240,13 @@ test('bank 2 upstream oxygen sensors are read only under the numbering the vehic
     assert.equal(live.o2_b2s1_lambda_pid26.value, 1);
     assert.match(live.o2_b2s1_voltage.error, /PID 1D, where PID 18 is a different sensor\. Use o2_b2s1_voltage_pid16 /);
     assert.match(live.o2_b2s1_lambda.error, /Use o2_b2s1_lambda_pid26 /);
-    assert.deepEqual(commands, ['0113', '011D', '0116', '0126', '0140']);
+    assert.deepEqual(commands, ['0100', '0113', '011D', '0116', '0126', '0140']);
   });
 
   await t.test('numbering unknown: nothing is read and nothing is guessed', async t2 => {
     const { live, commands } = await read(t2, { '0113': 'NO DATA', '011D': 'NO DATA' });
     for (const name of names) assert.match(live[name].error, /did not answer PID 13 or 1D/);
-    assert.deepEqual(commands, ['0113', '011D']);
+    assert.deepEqual(commands, ['0100', '0113', '011D']);
   });
 
   await t.test('the simulated car has one bank, so bank 2 is unavailable and other sensors are unaffected', async t2 => {
@@ -255,7 +255,7 @@ test('bank 2 upstream oxygen sensors are read only under the numbering the vehic
     const live = JSON.parse(result.content[0].text).live_data;
     assert(Number.isFinite(live.rpm.value));
     assert.match(live.o2_b2s1_voltage.error, /^No data/);
-    assert.deepEqual(commands.filter(c => !/^AT/i.test(c)), ['010C', '0113', '0118']);
+    assert.deepEqual(commands.filter(c => !/^AT/i.test(c)), ['0100', '010C', '0113', '0118']);
   });
 
   await t.test('a read without these sensors does not ask for the numbering', async t2 => {
@@ -280,20 +280,20 @@ test('bank 2 downstream oxygen sensors are read only under the numbering the veh
     const { live, commands } = await read(t2, { '0113': '41 13 33', '011D': 'NO DATA' });
     assert.deepEqual(live.o2_b2s2_voltage, { value: 0.7, unit: 'V' });
     assert.match(live.o2_b2s2_voltage_pid17.error, /PID 13, where PID 17 is a different sensor\. Use o2_b2s2_voltage /);
-    assert.deepEqual(commands, ['0113', '0119']);
+    assert.deepEqual(commands, ['0100', '0113', '0119']);
   });
 
   await t.test('PID 1D numbering: PID 17 is read, PID 19 is not sent', async t2 => {
     const { live, commands } = await read(t2, { '0113': 'NO DATA', '011D': '41 1D 0F' });
     assert.deepEqual(live.o2_b2s2_voltage_pid17, { value: 0.45, unit: 'V' });
     assert.match(live.o2_b2s2_voltage.error, /PID 1D, where PID 19 is a different sensor\. Use o2_b2s2_voltage_pid17 /);
-    assert.deepEqual(commands, ['0113', '011D', '0117']);
+    assert.deepEqual(commands, ['0100', '0113', '011D', '0117']);
   });
 
   await t.test('numbering unknown: nothing is read and nothing is guessed', async t2 => {
     const { live, commands } = await read(t2, { '0113': 'NO DATA', '011D': 'NO DATA' });
     for (const name of names) assert.match(live[name].error, /did not answer PID 13 or 1D/);
-    assert.deepEqual(commands, ['0113', '011D']);
+    assert.deepEqual(commands, ['0100', '0113', '011D']);
   });
 });
 
@@ -314,20 +314,20 @@ test('bank 2 upstream lambda from the current-type PIDs is read only under the n
     assert(Math.abs(live.o2_b2s1_lambda_pid38.value - 1.06) < 0.001);
     // The suggestion is the current-type name for this location, not the voltage-type PID 28 name.
     assert.match(live.o2_b2s1_lambda_pid36.error, /PID 13, where PID 36 is a different sensor\. Use o2_b2s1_lambda_pid38 /);
-    assert.deepEqual(commands, ['0113', '0138', '0140']);
+    assert.deepEqual(commands, ['0100', '0113', '0138', '0140']);
   });
 
   await t.test('PID 1D numbering: PID 36 is read, PID 38 is not sent', async t2 => {
     const { live, commands } = await read(t2, { '0113': 'NO DATA', '011D': '41 1D 0F' });
     assert(Math.abs(live.o2_b2s1_lambda_pid36.value - 0.96) < 0.001);
     assert.match(live.o2_b2s1_lambda_pid38.error, /PID 1D, where PID 38 is a different sensor\. Use o2_b2s1_lambda_pid36 /);
-    assert.deepEqual(commands, ['0113', '011D', '0136', '0140']);
+    assert.deepEqual(commands, ['0100', '0113', '011D', '0136', '0140']);
   });
 
   await t.test('numbering unknown: nothing is read and nothing is guessed', async t2 => {
     const { live, commands } = await read(t2, { '0113': 'NO DATA', '011D': 'NO DATA' });
     for (const name of names) assert.match(live[name].error, /did not answer PID 13 or 1D/);
-    assert.deepEqual(commands, ['0113', '011D']);
+    assert.deepEqual(commands, ['0100', '0113', '011D']);
   });
 
   await t.test('the simulated cars do not answer these PIDs', async t2 => {
@@ -369,8 +369,8 @@ async function readScaled(t, answers, pids = SCALED) {
 
 test('a car that states its own scale for pressure, air flow and lambda is read with it, and asked for it only once', async t => {
   const { read } = await readScaled(t, OWN_SCALE);
-  // 0100 shows once that no other module can have given the scale.
-  assert.deepEqual(await read(), { values: [137.25, 62.5, 1, 1, 1], sent: ['010B', '0140', '014F', '0100', '0110', '0150', '0144', '0124', '0134'] });
+  // The adapter finds the car with the first 0100. The second one shows once that no other module can have given the scale.
+  assert.deepEqual(await read(), { values: [137.25, 62.5, 1, 1, 1], sent: ['0100', '010B', '0140', '014F', '0100', '0110', '0150', '0144', '0124', '0134'] });
   assert.deepEqual((await read()).sent, ['010B', '0110', '0144', '0124', '0134']);
 });
 
@@ -385,11 +385,11 @@ test('the usual scale applies when the car states none, and only a car that adve
   ]) {
     const { values, sent } = await (await readScaled(t, answers)).read();
     assert.deepEqual(values, USUAL, label);
-    assert.deepEqual(sent.filter(command => !(command in RAW)), ['0140', ...asked], label);
+    assert.deepEqual(sent.filter(command => !(command in RAW)), ['0100', '0140', ...asked], label);
   }
   // Values that never have another scale cost no extra request, and neither does one that the car does not answer.
   const { read } = await readScaled(t, { ...OWN_SCALE, '010B': 'NO DATA' }, ['rpm', 'baro', 'intake_map']);
-  assert.deepEqual((await read()).sent, ['010C', '0133', '010B']);
+  assert.deepEqual((await read()).sent, ['0100', '010C', '0133', '010B']);
 });
 
 test('no value is shown when the scale of the car cannot be read: the number could be wrong', async t => {

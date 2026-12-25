@@ -4,6 +4,8 @@ export interface PidDef {
   name: string;
   desc: string;
   bytes: number;
+  /** Cars with three or four banks of cylinders add a byte for bank 3 or 4, behind that of bank 1 or 2. It is not shown. */
+  otherBank?: true;
   unit: string;
   parse: (b: number[]) => number;
   /** Inverse of parse — used by the mock vehicle. */
@@ -60,10 +62,10 @@ const lambdaEnc = (v: number, rest: number[]) => [...wordEnc(Math.min(0xffff, Ma
 export const PIDS: PidDef[] = [
   { pid: "04", name: "engine_load", desc: "Calculated engine load", bytes: 1, unit: "%", parse: b => pct(b[0]), encode: pctEnc },
   { pid: "05", name: "coolant_temp", desc: "Engine coolant temperature", bytes: 1, unit: "degC", parse: b => temp(b[0]), encode: tempEnc, newer: { pid: "67", sizes: [3], parse: firstTemp } },
-  { pid: "06", name: "stft_b1", desc: "Short term fuel trim, bank 1", bytes: 1, unit: "%", parse: b => trim(b[0]), encode: trimEnc },
-  { pid: "07", name: "ltft_b1", desc: "Long term fuel trim, bank 1", bytes: 1, unit: "%", parse: b => trim(b[0]), encode: trimEnc },
-  { pid: "08", name: "stft_b2", desc: "Short term fuel trim, bank 2", bytes: 1, unit: "%", parse: b => trim(b[0]), encode: trimEnc },
-  { pid: "09", name: "ltft_b2", desc: "Long term fuel trim, bank 2", bytes: 1, unit: "%", parse: b => trim(b[0]), encode: trimEnc },
+  { pid: "06", name: "stft_b1", desc: "Short term fuel trim, bank 1", bytes: 1, otherBank: true, unit: "%", parse: b => trim(b[0]), encode: trimEnc },
+  { pid: "07", name: "ltft_b1", desc: "Long term fuel trim, bank 1", bytes: 1, otherBank: true, unit: "%", parse: b => trim(b[0]), encode: trimEnc },
+  { pid: "08", name: "stft_b2", desc: "Short term fuel trim, bank 2", bytes: 1, otherBank: true, unit: "%", parse: b => trim(b[0]), encode: trimEnc },
+  { pid: "09", name: "ltft_b2", desc: "Long term fuel trim, bank 2", bytes: 1, otherBank: true, unit: "%", parse: b => trim(b[0]), encode: trimEnc },
   { pid: "0A", name: "fuel_pressure", desc: "Fuel pressure (gauge)", bytes: 1, unit: "kPa", parse: b => b[0] * 3, encode: v => [Math.round(v / 3)] },
   { pid: "0B", name: "intake_map", desc: "Intake manifold absolute pressure", bytes: 1, unit: "kPa", parse: b => b[0], encode: v => [Math.round(v)], max: MAX_INTAKE_PRESSURE },
   { pid: "0C", name: "rpm", desc: "Engine RPM", bytes: 2, unit: "rpm", parse: b => word(b) / 4, encode: v => wordEnc(Math.round(v * 4)) },

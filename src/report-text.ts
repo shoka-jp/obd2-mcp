@@ -159,6 +159,8 @@ const T = {
     permanent: "Permanent codes (stay until the car confirms a repair)",
     none: "none",
     noneCounted: "none (the car itself counts 0 codes; an older car may send no list when there are none)",
+    notWhole: (codes: string, sent: number, count: number | null) =>
+      `**not complete** (${count === null ? "a control module counts more codes than it sent" : `the car counts ${count}, but sent ${sent ? `only ${sent}` : "none"}`})${sent ? `: ${codes}` : ""}`,
     unavailable: "not available",
     noAnswer: "no answer from the car",
     notAll: "unknown, because not every control module answered",
@@ -167,6 +169,7 @@ const T = {
     engineByMonitors: (module: string) => `  - ${module} is taken as the engine: no other module lists monitors of an engine.`,
     moduleNames: { mil_on: "light", stored_dtcs: "stored", pending_dtcs: "pending", permanent_dtcs: "permanent" },
     moduleSilent: "no answer",
+    partOf: (codes: string, sent: number, count: number | string) => (sent ? `${codes} (only ${sent} of ${count})` : `not sent (it counts ${count})`),
     definedBy: { sae: "SAE", manufacturer: "manufacturer-defined", varies: "definition varies" } as Record<string, string>,
     freezeHeading: "Freeze frame (conditions when the code was stored)",
     freezeNone: "No freeze frame stored.",
@@ -219,6 +222,8 @@ const T = {
     permanent: "消去しても残るコード（車が修理を確認するまで残る）",
     none: "なし",
     noneCounted: "なし（車自身が数えているコードは0件です。古い車は、コードがないときに一覧を送らないことがあります）",
+    notWhole: (codes: string, sent: number, count: number | null) =>
+      `**一覧は不完全です**（${count === null ? "数えている件数より少ないコードしか送ってこない制御ユニットがあります" : `車が数えているのは${count}件、送られてきたのは${sent}件`}）${sent ? `：${codes}` : ""}`,
     unavailable: "取得できず",
     noAnswer: "車から応答なし",
     notAll: "不明（応答しなかった制御ユニットがあります）",
@@ -227,6 +232,7 @@ const T = {
     engineByMonitors: (module: string) => `  - ${module}をエンジンとみなしています（エンジンのモニターがあるのは、このユニットだけです）。`,
     moduleNames: { mil_on: "警告灯", stored_dtcs: "記録", pending_dtcs: "保留中", permanent_dtcs: "消去しても残る" },
     moduleSilent: "応答なし",
+    partOf: (codes: string, sent: number, count: number | string) => (sent ? `${codes}（${count}件中${sent}件のみ）` : `送信なし（${count}件と数えています）`),
     definedBy: { sae: "SAE定義", manufacturer: "メーカー定義", varies: "定義は車種による" } as Record<string, string>,
     freezeHeading: "フリーズフレーム（コードが記録されたときの状態）",
     freezeNone: "フリーズフレームは記録されていません。",
@@ -326,8 +332,14 @@ export function renderReport(report: Record<string, unknown>, lang: ReportLangua
   const readiness = section(report, "read_readiness");
   const mil = dtcs.ok && typeof dtcs.data.mil_on === "boolean" ? dtcs.data.mil_on : readiness.ok && typeof readiness.data.mil_on === "boolean" ? readiness.data.mil_on : null;
   lines.push(`- ${t.mil}${sep}${mil === null ? t.unavailable : mil ? `**${t.on}**` : t.off}`);
-  const stored = dtcs.ok ? codes(dtcs.data.stored_dtcs, dtcs.data) : failure(dtcs);
-  lines.push(`- ${t.stored}${sep}${stored === t.none && dtcs.ok && dtcs.data.stored_dtcs_note ? t.noneCounted : stored}`);
+  const storedCodes = (data: Record<string, unknown>) => {
+    // The car counts more codes than it sent. What it sent is never printed as if it were all.
+    const { stored_dtcs_incomplete: part, dtc_count: count } = data;
+    if (Array.isArray(part)) return t.notWhole(codes(part, data), part.length, !Array.isArray(data.modules) && typeof count === "number" ? count : null);
+    const all = codes(data.stored_dtcs, data);
+    return all === t.none && data.stored_dtcs_note ? t.noneCounted : all;
+  };
+  lines.push(`- ${t.stored}${sep}${dtcs.ok ? storedCodes(dtcs.data) : failure(dtcs)}`);
   lines.push(`- ${t.pending}${sep}${dtcs.ok ? codes(dtcs.data.pending_dtcs, dtcs.data) : failure(dtcs)}`);
   const permanent = section(report, "read_permanent_dtcs");
   if (permanent.ok || permanent.error !== null) {
@@ -416,13 +428,18 @@ const notEngine = (module: unknown) => (typeof module === "string" && ADDRESS.te
 function moduleLines(report: Record<string, unknown>, lang: ReportLanguage): string[] {
   const t = T[lang];
   const rows = [...rowsOf(report, "read_dtcs", "modules"), ...rowsOf(report, "read_permanent_dtcs", "modules")];
+  const names = (said: unknown) => {
+    if (!Array.isArray(said) || !said.every(c => typeof c === "string" && CODE.test(c))) return t.unavailable;
+    return said.length ? said.join(lang === "ja" ? "、" : ", ") : t.none;
+  };
   const shown = (row: ModuleRow, key: string) => {
     const said = row[key];
     if (isObject(row.errors) && key in row.errors) return t.unavailable;
+    const part = row.stored_dtcs_incomplete;
+    if (key === "stored_dtcs" && Array.isArray(part)) return t.partOf(names(part), part.length, typeof row.dtc_count === "number" ? row.dtc_count : "?");
     if (said === null) return t.moduleSilent;
     if (typeof said === "boolean") return said ? t.on : t.off;
-    if (!Array.isArray(said) || !said.every(c => typeof c === "string" && CODE.test(c))) return t.unavailable;
-    return said.length ? said.join(lang === "ja" ? "、" : ", ") : t.none;
+    return names(said);
   };
   return [...new Set(rows.map(row => row.address))].map(address => {
     const said = Object.entries(t.moduleNames).flatMap(([key, name]) => rows.filter(row => row.address === address && key in row).map(row => `${name} ${shown(row, key)}`));

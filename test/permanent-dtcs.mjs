@@ -28,7 +28,7 @@ async function session(t, { scenario = 'catalyst', responses = {} } = {}) {
   return { client, commands, call };
 }
 
-test('read_permanent_dtcs is read-only and sends only Mode 0A', async t => {
+test('read_permanent_dtcs is read-only and sends only Mode 0A, after the 0100 with which the adapter finds the car', async t => {
   const { client, commands, call } = await session(t);
   const tool = (await client.listTools()).tools.find(tool => tool.name === 'read_permanent_dtcs');
   assert.equal(tool.annotations.readOnlyHint, true);
@@ -37,7 +37,7 @@ test('read_permanent_dtcs is read-only and sends only Mode 0A', async t => {
   assert(!response.isError);
   assert.deepEqual(data.permanent_dtcs, ['P0420']);
   assert.equal(data.simulated, true);
-  assert.deepEqual(commands.filter(command => !command.startsWith('AT')), ['0A']);
+  assert.deepEqual(commands.filter(command => !command.startsWith('AT')), ['0100', '0A']);
 });
 
 test('permanent codes survive clear_dtcs on the mock vehicle, as on a real ECU', async t => {
@@ -76,7 +76,7 @@ test('a vehicle that rejects Mode 0A is reported as unsupported, not as an error
 });
 
 test('legacy (non-CAN) responses without a count byte are decoded', async t => {
-  const { call } = await session(t, { responses: { '0A': '4A 04 20 01 71 00 00\r' } });
+  const { call } = await session(t, { responses: { ATDPN: 'A3\r', '0A': '4A 04 20 01 71 00 00\r' } });
   const { data } = await call('read_permanent_dtcs');
   assert.deepEqual(data.permanent_dtcs, ['P0420', 'P0171']);
 });

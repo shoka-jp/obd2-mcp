@@ -10,6 +10,7 @@ import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { ElicitRequestSchema } from '@modelcontextprotocol/sdk/types.js';
 import { parseDtcPayload } from '../dist/dtc.js';
 import { MockTransport } from '../dist/mock.js';
+import { renderReport } from '../dist/report-text.js';
 
 function adapter(responses = {}) {
   let opens = 0;
@@ -191,12 +192,15 @@ test('rejects short status data and incomplete PID data', async () => {
 });
 
 test('does not report an empty code list when the vehicle reports a stored code', async () => {
-  const { client, server } = await clientFor({ '0101': '41 01 81 07 E5 04', '03': 'NO DATA', '07': 'NO DATA' });
-  try {
-    const result = await client.callTool({ name: 'read_dtcs', arguments: {} });
-    assert.equal(result.isError, true);
-    assert.match(result.content[0].text, /Incomplete stored DTC response/);
-  } finally { await client.close(); await server.close(); }
+  for (const [silence, empty] of [['NO DATA', 'NO DATA'], ['43 00 00 00 00 00 00', '47 00 00 00 00 00 00'], ['7F 03 11', '7F 07 11']]) {
+    const { client, server } = await clientFor({ ATDPN: 'A3', '0101': '41 01 81 07 E5 04', '03': silence, '07': empty });
+    try {
+      const result = await client.callTool({ name: 'read_dtcs', arguments: {} });
+      const { mil_on, dtc_count, stored_dtcs, stored_dtcs_incomplete, stored_dtcs_note } = JSON.parse(result.content[0].text);
+      assert.deepEqual([mil_on, dtc_count, stored_dtcs, stored_dtcs_incomplete], [true, 1, null, []], silence);
+      assert.match(stored_dtcs_note, /^The car counts 1 stored code \(0101\), but sent none \(03\), twice the same\. So stored_dtcs_incomplete is not the whole list\./);
+    } finally { await client.close(); await server.close(); }
+  }
 });
 
 test('NO DATA is reported as unavailable; only stored codes can be "none" then, when the protocol allows silence and the status of the car speaks for it', async () => {
@@ -266,13 +270,39 @@ test('no PID data does not assert that the vehicle lacks support', async () => {
   } finally { await client.close(); await server.close(); }
 });
 
-test('freeze frame propagates communication errors', async () => {
-  const { client, server } = await clientFor({ '020200': '42 02 00 04 20', '020400': 'CAN ERROR' });
-  try {
-    const result = await client.callTool({ name: 'read_freeze_frame', arguments: {} });
-    assert.equal(result.isError, true);
-    assert.match(result.content[0].text, /CAN ERROR/);
-  } finally { await client.close(); await server.close(); }
+test('a value of the freeze frame that cannot be read costs only itself, and stays visible', async t => {
+  const { client, server } = await clientFor({
+    '0101': '41 01 81 07 65 04', '03': '43 01 04 20', '07': '47 00', '0A': '4A 00', '020200': '42 02 00 04 20', '020400': 'NO DATA', '020500': '42 05 00 7B',
+    '020600': '42 06 00 80 7F 00', '020700': 'CAN ERROR', '020B00': '42 0B 00', '020C00': '42 0C 00 1A F8', '020D00': '42 0D 00 32\r42 0D 00 33',
+  });
+  t.after(async () => { await client.close(); await server.close(); });
+  const report = JSON.parse((await client.callTool({ name: 'read_diagnostic_report', arguments: { pids: ['rpm'] } })).content[0].text);
+  const { is_error, data } = report.sections.read_freeze_frame;
+  assert.equal(is_error, false);
+  const { dtc, conditions } = data.freeze_frame;
+  assert.deepEqual([dtc, conditions.coolant_temp, conditions.rpm], ['P0420', { value: 83, unit: 'degC' }, { value: 1726, unit: 'rpm' }]);
+  assert.deepEqual(Object.entries(conditions).filter(([, v]) => 'error' in v), [
+    ['stft_b1', { error: 'Ambiguous response to "020600": expected 1 bytes, got 3' }],
+    ['ltft_b1', { error: 'Adapter error for "020700": CAN ERROR' }],
+    ['intake_map', { error: 'Incomplete response to "020B00": expected 1 bytes, got 0' }],
+    ['vehicle_speed', { error: 'Ambiguous or invalid response to "020D00": 42 0D 00 32 | 42 0D 00 33' }],
+  ]);
+  assert.equal('engine_load' in conditions, false, 'the car did not store it');
+  assert.match(data.hint, /could not exchange clean data/);
+  for (const [lang, line] of [['en', '| Vehicle speed | Not read |'], ['ja', '| 車速 | 読み取れず |']]) assert.ok(renderReport(report, lang).includes(line), lang);
+});
+
+test('fuel trims with a second byte, for bank 3 or 4, are read; any other length stays an error', async t => {
+  const { client, server } = await clientFor({
+    '0100': '41 00 1F 80 00 00', '0106': '41 06 90 7F', '0107': '41 07 70', '0108': '41 08 80 80 80', '0104': '41 04 80 00', '020200': '42 02 00 01 71', '020600': '42 06 00 90 7F',
+    ...Object.fromEntries(['04', '05', '07', '0B', '0C', '0D'].map(pid => [`02${pid}00`, 'NO DATA'])),
+  });
+  t.after(async () => { await client.close(); await server.close(); });
+  const call = async (name, args = {}) => JSON.parse((await client.callTool({ name, arguments: args })).content[0].text);
+  const { live_data } = await call('read_live_data', { pids: ['stft_b1', 'ltft_b1', 'stft_b2', 'engine_load'] });
+  assert.deepEqual([live_data.stft_b1, live_data.ltft_b1], [{ value: 12.5, unit: '%' }, { value: -12.5, unit: '%' }]);
+  assert.deepEqual([live_data.stft_b2.error, live_data.engine_load.error], ['Ambiguous response to "0108": expected 1 bytes, got 3', 'Ambiguous response to "0104": expected 1 bytes, got 2']);
+  assert.deepEqual((await call('read_freeze_frame')).freeze_frame.conditions, { stft_b1: { value: 12.5, unit: '%' } });
 });
 
 test('diesel readiness uses the diesel monitor meanings, never the petrol labels', async () => {
@@ -622,7 +652,8 @@ test('a car on an older protocol: codes, freeze frame, live data, readiness and 
     assert.deepEqual(codes.stored_dtcs, ['P0133', 'P0134', 'P0135', 'P0136']);
     assert.deepEqual(codes.pending_dtcs, []);
     // Four codes do not fit in one line, so the same request is repeated with headers; one line needs no second read.
-    assert.deepEqual(car.sent.slice(car.sent.indexOf('0101')), ['0101', '03', 'ATH1', '03', 'ATH0', '07']);
+    // On CAN such a list would be damaged, so the adapter is asked for the protocol.
+    assert.deepEqual(car.sent.slice(car.sent.indexOf('0101')), ['0101', '03', 'ATH1', '03', 'ATH0', 'ATDPN', '07']);
     assert.equal((await read('read_permanent_dtcs')).permanent_dtcs, null, 'no answer is unknown, not an empty list');
     assert.deepEqual((await read('read_freeze_frame')).freeze_frame, { dtc: 'P0133', conditions: { rpm: { value: 1726, unit: 'rpm' } } });
     assert.equal((await read('read_live_data', { pids: ['rpm'] })).live_data.rpm.value, 1726);
@@ -714,6 +745,25 @@ test('a line of codes of an older car that cannot be whole is read once more', a
   assert.deepEqual(requests(car), ['03', '07']);
 });
 
+test('a list that is longer or shorter than its count says is read once more', async () => {
+  const read = async (...answers) => {
+    const car = inTurn('03', ...answers.map(answer => `${answer}\r`));
+    const bytes = await new Elm327(car).obd('03', '43');
+    return [bytes.map(byte => byte.toString(16).padStart(2, '0')).join(' '), requests(car).length];
+  };
+  for (const list of ['00', '01 04 20', '02 04 20 01 71', '01 71 00 00 00 00', '01 04 20 00 00 00']) assert.deepEqual(await read(`43 ${list}`), [list, 1], 'a whole list is asked for once');
+  // The very first list, without one of its bytes: P0171 on an older car, and P0420 on a car with CAN that fills up its list.
+  for (const list of ['01 71 00 00 00 00', '01 04 20 00 00 00']) {
+    const bytes = list.split(' ');
+    for (const at of bytes.keys()) assert.deepEqual(await read(`43 ${bytes.filter((_, i) => i !== at).join(' ')}`, `43 ${list}`), [list, 2], `${list} without byte ${at + 1}`);
+  }
+  for (const damaged of ['43 01', '43 04', '43 20']) assert.deepEqual(await read(damaged, '43 01 04 20'), ['01 04 20', 2], damaged);
+  // The same answer twice: this car leaves places empty behind its codes, and later lists are not read twice for that.
+  const car = adapter({ '03': '43 01 04 20 00 00\r', '07': '47 01 01 71 00 00\r' });
+  const elm = new Elm327(car);
+  assert.deepEqual([parseDtcPayload(await elm.obd('03', '43'), true), parseDtcPayload(await elm.obd('07', '47'), true), requests(car)], [['P0420'], ['P0171'], ['03', '03', '07']]);
+});
+
 test('codes of two control modules that lost the line end between them are not replaced by the answer of one module', async () => {
   // 7E9 has P038D and U0191. It does not answer the second time, and 7E8 alone says that there are no codes.
   for (const first of ['4A 00 4A 02 03 8D C1 91', '4A 0 4A 02 03 8D C1 91', '4A 02 03 8D C1 9 4A 00']) {
@@ -738,7 +788,7 @@ test('the numbered VIN lines of older protocols are joined only when complete, i
       const result = await client.callTool({ name: 'read_vin', arguments: {} });
       assert.equal(result.isError, true, wrong.join(' | '));
       assert.doesNotMatch(result.content[0].text, /1HGFC2F56GA000042/);
-      assert.deepEqual(requests(car), ['0902'], 'only trouble codes are ever read a second time');
+      assert.deepEqual(requests(car), ['0100', '0902'], 'only trouble codes are ever read a second time');
     } finally { await client.close(); await server.close(); }
   }
 });
@@ -765,17 +815,60 @@ test('when the car does not answer, reading many values causes one protocol sear
     const live = (await read('read_live_data')).live_data;
     assert.ok(Object.keys(live).length > 5);
     for (const [sensor, value] of Object.entries(live)) assert.match(value.error, /UNABLE TO CONNECT/, sensor);
-    assert.deepEqual(requests(car), ['010C']);
+    assert.deepEqual(requests(car), ['0100']);
     car.clock += 1000;
     const report = await read('read_diagnostic_report');
     assert.match(report.sections.read_dtcs.data.error, /UNABLE TO CONNECT/);
     assert.match(report.sections.read_dtcs.data.hint, /ignition ON/);
     assert.equal(report.sections.read_readiness.is_error, true);
-    assert.deepEqual(requests(car), ['010C', '0101']);
+    assert.deepEqual(requests(car), ['0100', '0101']);
     ignition = true;
     car.clock += 1000;
     assert.equal((await read('read_live_data', { pids: ['rpm'] })).live_data.rpm.value, 1726);
   } finally { await client.close(); await server.close(); }
+});
+
+test('a car that does not know the first request is found all the same: the adapter looks for it with 0100, once', async () => {
+  const answers = { '0100': '41 00 BE 3E B8 11', '0101': '41 01 00 07 65 04', '03': '43 00', '07': '47 00', '010C': '41 0C 1A F8' };
+  const ask = async (tool, args = {}) => {
+    // On CAN and J1850 an adapter searches with the request that it gets, and finds the car only if a module answers it.
+    const car = { ...adapter(), sent: [], found: false };
+    car.sendRaw = async command => {
+      car.sent.push(command);
+      if (command.startsWith('AT')) return command === 'ATZ' ? 'ELM327' : 'OK';
+      const status = car.found ? '' : 'SEARCHING...\r';
+      car.found ||= command in answers;
+      return `${status}${answers[command] ?? (car.found ? 'NO DATA' : 'UNABLE TO CONNECT')}\r\r`;
+    };
+    const { client, server } = await clientFor(car);
+    try {
+      const { text } = (await client.callTool({ name: tool, arguments: args })).content[0];
+      const first = requests(car);
+      await client.callTool({ name: tool, arguments: args });
+      return { text, first, again: requests(car).slice(first.length) };
+    } finally { await client.close(); await server.close(); }
+  };
+  for (const [tool, args, command, says] of [
+    ['read_permanent_dtcs', {}, '0A', /No answer to Mode 0A: the vehicle may not support permanent codes/],
+    ['read_vin', {}, '0902', /NO DATA for \\"0902\\" \(parameter not supported/],
+    ['read_freeze_frame', {}, '020200', /Freeze frame unavailable: the vehicle returned no data/],
+    ['read_live_data', { pids: ['odometer'] }, '01A6', /No data: the PID may be unsupported/],
+  ]) {
+    const { text, first, again } = await ask(tool, args);
+    assert.match(text, says, tool);
+    assert.deepEqual([first, again], [['0100', command], [command]], tool);
+  }
+  // Two calls at the same time look for the car together.
+  const car = adapter({ ATDPN: 'A6', '0100': answers['0100'], '0A': '4A 00', '010C': answers['010C'] });
+  const { client, server } = await clientFor(car);
+  try {
+    await Promise.all([['read_permanent_dtcs', {}], ['read_live_data', { pids: ['rpm'] }]].map(([name, args]) => client.callTool({ name, arguments: args })));
+    assert.deepEqual(requests(car).sort(), ['0100', '010C', '0A']);
+  } finally { await client.close(); await server.close(); }
+  // Every car answers the first request of these, and an unknown name is not a reason to ask the car anything.
+  assert.deepEqual((await ask('read_dtcs')).first, ['0101', '03', '07']);
+  assert.equal((await ask('read_supported_pids')).first.filter(command => command === '0100').length, 1);
+  assert.deepEqual((await ask('read_live_data', { pids: ['boost'] })).first, []);
 });
 
 test('after a failed search, adapter commands still work', async t => {
@@ -967,14 +1060,20 @@ test('a code list that can be whole or have lost a byte: the protocol decides, a
     ['A6', '01 03 00 00 00', ['P0300']], ['A8', '02 04 20 00 00', ['P0420']], ['7', '01 00 00', []], // CAN
     ['A3', '04 20', ['P0420']], ['5', '01 71 03 00', ['P0171', 'P0300']], // older
     ['A6', '01 04 20', ['P0420']], ['A3', '04 20 00 00 00 00', ['P0420']],
+    // CAN lists that the car fills up with zeros, and the same bytes on an older car.
+    ['A6', '01 04 20 00 00 00', ['P0420']], ['A8', '02 04 20 01 71 00', ['P0420', 'P0171']], ['A6', '00 00 00 00 00 00', []],
+    ['A3', '01 04 20 00 00 00', ['P0104', 'P2000']], ['5', '01 71 00 00 00 00', ['P0171']], ['A3', '00 01 03 8D', ['P0001', 'P038D']],
   ]) {
     const { car, errors, lists } = await read(protocol, list, codes.length);
     assert.deepEqual([errors, lists], [[undefined, undefined], [codes, codes, codes]], `${protocol}: ${list}`);
-    assert.deepEqual(requests(car), ['0101', '03', '07', '0A'], 'nothing is sent to the car for this');
-    assert.equal(car.sent.filter(command => command === 'ATDPN').length, [2, 4, 5].includes(list.split(' ').length) ? 3 : 0, list);
+    // The first list is longer than its count says, so it is read twice. For the protocol nothing is sent to the car. A filled up
+    // list does not fit it: then the address is asked for, twice because this adapter shows none.
+    const more = codes[0] === 'P0420' && list.length === 17 && protocol !== 'A3' ? 2 : 0;
+    assert.deepEqual(requests(car), ['0101', '03', ...(list === '01 03 00 00 00' ? ['03'] : []), '07', '0A'].flatMap(cmd => Array(cmd === '0101' ? 1 : 1 + more).fill(cmd)), `${protocol}: ${list}`);
+    assert.equal(car.sent.filter(command => command === 'ATDPN').length, /^(01 00 00|01 04 20|[0 ]+)$/.test(list) ? 0 : 3, list);
   }
   // The same bytes on the other kind of car, or when the adapter does not know: a part can be missing.
-  for (const [protocol, list] of [['A3', '01 03 00 00 00'], ['A6', '04 20'], ['A9', '01 71 03 00'], ['?', '01 03 00 00 00'], ['A0', '01 71 03 00']]) {
+  for (const [protocol, list] of [['A3', '01 03 00 00 00'], ['A6', '04 20'], ['A9', '01 71 03 00'], ['A6', '01 04 20 AA AA AA'], ['?', '01 03 00 00 00'], ['A0', '01 71 03 00'], ['A6', '00 01 03 8D'], ['A6', '4A 02 04 20 01 71'], ['?', '00 01 03 8D']]) {
     for (const error of (await read(protocol, list, 0)).errors) assert.match(error ?? '', /^Incomplete DTC response/, `${protocol}: ${list}`);
   }
 });

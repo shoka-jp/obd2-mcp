@@ -46,10 +46,11 @@ test("a refused tcp connection still fails immediately with the socket error", a
 test("a connected tcp adapter is not affected by the connect timeout", async () => {
   const listener = net.createServer(socket => socket.on("data", () => socket.write("ELM327 v1.5\r\r>")));
   await new Promise(resolve => listener.listen(0, "127.0.0.1", resolve));
-  const transport = new TcpTransport("127.0.0.1", listener.address().port, 30);
+  // A busy machine can need more than a few milliseconds to connect to itself.
+  const transport = new TcpTransport("127.0.0.1", listener.address().port, 1000);
   try {
     await transport.open();
-    await new Promise(resolve => setTimeout(resolve, 60));
+    await new Promise(resolve => setTimeout(resolve, 1100));
     assert.match(await transport.sendRaw("ATI"), /ELM327/);
   } finally {
     await transport.close();
@@ -257,6 +258,20 @@ test("a quick failure costs only its own value; failures that add up to more tha
   pass(1000);
   assert.match((await ask("0101")).message, /UNABLE TO CONNECT$/);
   assert.equal((await ask("010C")).value?.length, 2, "the pause starts the count again");
+});
+
+test("a search with 0100 in vain is not repeated for the next request, however short it was; another failure says less", async t => {
+  // A K-line is started in the same way for every request.
+  for (const failure of ["SEARCHING...\rUNABLE TO CONNECT", "BUS INIT: ...ERROR"]) {
+    await t.test(failure, async t => {
+      const { ask, pass } = slowAdapter(t, [[failure, 2600], ["CAN ERROR", 100], [RPM, 100]]);
+      assert.match((await ask("0100")).message, /(?:UNABLE TO CONNECT|\.\.\.ERROR)$/);
+      assert.equal((await ask("0A")).sent, false);
+      pass(1000);
+      assert.match((await ask("0100")).message, /CAN ERROR$/);
+      assert.equal((await ask("010C")).value?.length, 2);
+    });
+  }
 });
 
 test("a quick failure long after a search in vain costs only its own value", async t => {

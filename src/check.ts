@@ -96,7 +96,8 @@ export async function runCheck(target: CheckTarget, now: () => number = () => Da
       return `OK: ${supported} supported${unknown ? `, ${unknown} unknown` : ""}`;
     });
     await call("Trouble codes (03, 07)", "read_dtcs", d => {
-      const stored = Array.isArray(d.stored_dtcs) ? d.stored_dtcs.length : "unknown";
+      const part = Array.isArray(d.stored_dtcs_incomplete) ? d.stored_dtcs_incomplete.length : undefined;
+      const stored = part !== undefined ? (typeof d.dtc_count === "number" ? `${part} of ${d.dtc_count}` : `${part} or more`) : Array.isArray(d.stored_dtcs) ? d.stored_dtcs.length : "unknown";
       const pending = Array.isArray(d.pending_dtcs) ? d.pending_dtcs.length : "unknown";
       const modules = Array.isArray(d.modules) ? `, from ${d.modules.length} control module${d.modules.length === 1 ? "" : "s"}` : "";
       return `OK: ${stored} stored, ${pending} pending, warning light ${d.mil_on === true ? "on" : d.mil_on === false ? "off" : "unknown"}${modules}`;
