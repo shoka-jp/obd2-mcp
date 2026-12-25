@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
@@ -31,6 +31,10 @@ test('the setting: blank means off', () => {
   assert.equal(reportDir({}), undefined);
   assert.equal(reportDir({ OBD2MCP_REPORT_DIR: '  ' }), undefined);
   assert.equal(reportDir({ OBD2MCP_REPORT_DIR: ' /tmp/x ' }), '/tmp/x');
+  // The settings of the Claude Code plugin take a text, and nothing expands it: without this, a folder named "~" appears in the user's project.
+  assert.equal(reportDir({ OBD2MCP_REPORT_DIR: '~/car-reports' }), `${homedir()}/car-reports`);
+  assert.equal(reportDir({ OBD2MCP_REPORT_DIR: '~' }), homedir());
+  assert.equal(reportDir({ OBD2MCP_REPORT_DIR: '/tmp/~x' }), '/tmp/~x');
   assert.equal(reportFileName('2026-11-28T09:15:00.123Z'), 'obd2-report-20261128T091500123Z.json');
 });
 

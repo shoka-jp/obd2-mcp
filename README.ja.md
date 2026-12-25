@@ -29,7 +29,7 @@ Claudeに「エンジン警告灯が点いたのはなぜ？」と聞くと、�
 ### インストール
 
 - **Claude Desktop：** [最新リリース](https://github.com/shoka-jp/obd2-mcp/releases/latest)から `obd2-mcp-0.10.0.mcpb` をダウンロードして開きます（[詳しく](#claude-desktop拡張機能としてインストール)）。
-- **Claude Code：** `claude mcp add obd2 -- npx -y --package=https://github.com/shoka-jp/obd2-mcp/releases/download/v0.10.0/obd2-mcp-0.10.0.tgz obd2-mcp`（[Windowsの場合、ほかのMCPクライアント](#gitもビルドも使わない方法)）
+- **Claude Code：** `/plugin install obd2-mcp --marketplace shoka-jp/obd2-mcp` と入力します（[必要なもの](#claude-codeプラグインを入れる)、[ほかのMCPクライアント](#gitもビルドも使わない方法)）。
 
 最初は模擬車両（暖機済みでアイドリング中、P0420を記録したセダン）につながるので、アダプタを買う前にすべて試せます。「模擬車両の故障コードを読んで、お金をかける前に確認すべきことを教えて」と聞いてみてください。実車では、アダプタを挿してイグニッションをONにし、Claudeに接続を頼みます（[方法](#実車への接続)）。
 
@@ -49,7 +49,8 @@ npm exec --yes --package=https://github.com/shoka-jp/obd2-mcp/releases/download/
 |---|---|---|
 | AIクライアントも車もなしで、どんな結果が出るか見る | 上のデモコマンド | Node.js 22または24 |
 | Claude Desktopで使う | [`.mcpb` 拡張機能をインストール](#claude-desktop拡張機能としてインストール) | Claude Desktop |
-| Claude Codeなど他のMCPクライアントで使う | [`npx` でリリースパッケージを登録](#gitもビルドも使わない方法) | Node.js 22または24 |
+| Claude Codeで使う | [プラグインを入れる](#claude-codeプラグインを入れる) | Gitと、Node.js 22または24 |
+| ほかのMCPクライアントで使う | [`npx` でリリースパッケージを登録](#gitもビルドも使わない方法) | Node.js 22または24 |
 | 中古車を買う前に確認する | [家で準備し、当日に `used_car_check` プロンプトを使う](./docs/used-car-check.md#日本語) | [パソコンとアダプタ](#必要なもの)、売り手の了承 |
 | 車検に備える | [数週間前に自分で確かめられること](./docs/shaken-check.md#日本語) | [パソコンとアダプタ](#必要なもの) |
 | 自分の車のデータを読む | アダプタを挿してClaudeに「つないで」と頼む（[手順](#実車への接続)）。困ったら[トラブルシューティング](./docs/troubleshooting.md#日本語) | [パソコンとアダプタ](#必要なもの) |
@@ -82,7 +83,7 @@ npm exec --yes --package=https://github.com/shoka-jp/obd2-mcp/releases/download/
 
 **手順3で行われること：** `find_adapter` は、アダプタらしいポート（既知のUSBシリアル変換チップやBluetoothのシリアルポート。WiFiアダプタの場合は、よく使われる初期アドレス）だけに識別コマンド（`ATZ`）を送り、車両には何も送りません。そのあとClaudeがあなたに確認し、`use_adapter` がアダプタの応答を確かめてから、このセッションの接続先を切り替えます。安全のため、受け付けるのはシリアルポート名、Bluetooth LEの機器ID、家庭内ネットワークのWiFiアドレスだけです。コード消去は、自分で有効にしていない限り無効のままです。
 
-**再起動後も同じ接続先を使うときは、** 拡張機能の設定では **Adapter connection** に、ほかのクライアントでは `OBD2MCP_CONNECTION` か `--connection` に、次の値を指定します。
+**再起動後も同じ接続先を使うときは、** 拡張機能や[プラグイン](#claude-codeプラグインを入れる)の設定では **Adapter connection** に、ほかのクライアントでは `OBD2MCP_CONNECTION` か `--connection` に、次の値を指定します。
 
 | アダプタ | 接続先 |
 |---|---|
@@ -94,7 +95,7 @@ npm exec --yes --package=https://github.com/shoka-jp/obd2-mcp/releases/download/
 
 **ポート名：** Claudeに `list_serial_ports` を実行してもらうか、ターミナルで `obd2-mcp --list-ports` を実行します。どちらも、ポートを開かずに `serial:` の値を一覧で示します（[どれがアダプタか分からないとき](./docs/troubleshooting.md#正しい接続先を調べる)）。
 
-**そのほかの設定：** `OBD2MCP_BAUD` はシリアルのボーレートです（既定は38400。115200が必要なアダプタもあります）。`OBD2MCP_UNITS=imperial` にすると、回答と読みやすいレポートを°F・mph・マイル・psiで表示します。ツールのデータはメートル法のままです。拡張機能での名前は「Serial baud rate」と「Units」です。
+**そのほかの設定：** `OBD2MCP_BAUD` はシリアルのボーレートです（既定は38400。115200が必要なアダプタもあります）。`OBD2MCP_UNITS=imperial` にすると、回答と読みやすいレポートを°F・mph・マイル・psiで表示します。ツールのデータはメートル法のままです。拡張機能とプラグインでの名前は「Serial baud rate」と「Units」です。
 
 **実車で試しましたか？** 動いた場合も動かなかった場合も、[動作報告](https://github.com/shoka-jp/obd2-mcp/issues/new?template=hardware-report.yml)をお願いします。報告は[動作報告のあった環境](./docs/compatibility.md#日本語)に掲載します。`obd2-mcp --check` は、報告に貼り付けられる要約を表示します。アダプタを挿してイグニッションをONにしてから実行すると、アダプタを探し、読み取り専用の確認を1つずつ行い、アダプタ、通信規格、電圧、手順ごとの結果を示します。車台番号、ポート名、アドレスは含みません。WiFiやBluetooth LEのアダプタでは `--wifi` や `--ble` を、接続先を指定するなら `--connection serial:COM3` を付けます。
 
@@ -102,7 +103,7 @@ npm exec --yes --package=https://github.com/shoka-jp/obd2-mcp/releases/download/
 
 ## ガイド付きプロンプト
 
-何を聞けばよいか分からないときは、用意された6つのプロンプトを使えます。Claude Desktopでは添付（＋）メニューのサーバー名の下に表示され、Claude Codeでは `/mcp__obd2__check_engine_light` のようなスラッシュコマンドとして使えます。
+何を聞けばよいか分からないときは、用意された6つのプロンプトを使えます。Claude Desktopでは添付（＋）メニューのサーバー名の下に表示され、Claude Codeではスラッシュコマンドになります。`/` に続けて、`/check_engine_light` のように名前の一部を入力してください。
 
 | プロンプト | 内容 |
 |---|---|
@@ -117,11 +118,25 @@ npm exec --yes --package=https://github.com/shoka-jp/obd2-mcp/releases/download/
 
 ## ほかのMCPクライアントで使う・ソースからビルドする
 
+### Claude Code：プラグインを入れる
+
+Claude Code 2.1.275以降、Git、Node.js 22または24が必要です。ターミナルで次を実行します。
+
+```bash
+claude plugin install obd2-mcp --marketplace shoka-jp/obd2-mcp
+```
+
+セッションの中では、`/plugin install obd2-mcp --marketplace shoka-jp/obd2-mcp` と入力します（先に、信頼するかどうかを聞かれます）。入れたあとや更新したあとの最初の起動で、Claude Desktopと同じファイルをダウンロードするので、家で済ませてください。Windowsでも同じコマンドですが、確認したのはまだLinuxだけです。
+
+- **設定：** Claude Desktopの拡張機能と同じ項目です。`/plugin` を開き、**Installed** で **OBD-II Car Diagnostics (ELM327)** を選び、**Configure** に進みます。実車のアダプタを固定するには、**Adapter connection** に `serial:COM3` などを設定します。このページで「ほかのクライアント」向けに書いている環境変数では、これらの設定は変わりません。
+- **更新：** `claude plugin update obd2-mcp@obd2-mcp` を実行し、Claude Codeを起動し直します。
+- **以前に `claude mcp add` で登録した場合：** その登録を、登録したときと同じフォルダで消してください（`claude mcp remove obd2`）。残しておくと同じツールが2つずつ見え、片方は模擬車両を読むことがあります。
+
 ### Gitもビルドも使わない方法
 
 Node.js 22または24とnpmがあれば、MCPクライアントからv0.10.0のリリースパッケージを直接起動できます。先にこのページ冒頭のデモコマンドを1回実行してください。パッケージがnpmのキャッシュに保存され、クライアントの初回起動でダウンロードを待たずに済みます（Windowsでの確認では約40秒かかりました）。
 
-**Claude Code:**
+**Claude Code（プラグインを使わない場合）：**
 
 ```bash
 claude mcp add obd2 -- npx -y --package=https://github.com/shoka-jp/obd2-mcp/releases/download/v0.10.0/obd2-mcp-0.10.0.tgz obd2-mcp
@@ -179,7 +194,7 @@ node -p "require('node:path').resolve('dist/index.js')"
 
 ### 別のモックシナリオを試す
 
-別の模擬車両を選ぶには、拡張機能の設定の **Mock scenario** か、ほかのクライアントの設定の `OBD2MCP_MOCK_SCENARIO` に名前を指定し、サーバーを再起動します。デモのコマンドには `--scenario cleared` のように付けます。
+別の模擬車両を選ぶには、拡張機能やプラグインの設定の **Mock scenario** か、ほかのクライアントの設定の `OBD2MCP_MOCK_SCENARIO` に名前を指定し、サーバーを再起動します。デモのコマンドには `--scenario cleared` のように付けます。
 
 - `catalyst`（既定）：P0420
 - `healthy`：コードなし
@@ -224,7 +239,7 @@ node -p "require('node:path').resolve('dist/index.js')"
 
 ライブセンサーを自分で選ぶときは、`{"pids":["rpm","coolant_temp"]}` のように名前を指定します。指定したものだけを読み、分からない名前は、そのセンサーだけがエラーになります。名前を指定しないか、空の一覧を渡すと、既定の項目を読みます。
 
-**何が変わったかを見る：** 試乗や修理のあとにもう一度レポートを集め、「前のレポートと比べて」と頼みます。`compare_diagnostic_reports` が、増えた・消えたコード、警告灯、完了した・リセットされたレディネスモニター、ライブ値の並びを示し、その間にコードが消去された兆候を指摘します（[模擬車両で試す](./docs/try-mock.md#2つのレポートを比べる)）。日をまたいで比べるときは、**レポート履歴フォルダ**を設定します（Claude Desktopは拡張機能の設定の「Report history folder」、ほかのクライアントは `OBD2MCP_REPORT_DIR`）。実車のレポートがそこにJSONで保存され、再起動後も最新10件が読み込まれます。フォルダを設定しない場合は、`obd2://report/latest` を保存しておけば、あとでClaudeが `earlier_report_json` としてツールに渡せます。
+**何が変わったかを見る：** 試乗や修理のあとにもう一度レポートを集め、「前のレポートと比べて」と頼みます。`compare_diagnostic_reports` が、増えた・消えたコード、警告灯、完了した・リセットされたレディネスモニター、ライブ値の並びを示し、その間にコードが消去された兆候を指摘します（[模擬車両で試す](./docs/try-mock.md#2つのレポートを比べる)）。日をまたいで比べるときは、**レポート履歴フォルダ**を設定します（拡張機能やプラグインの設定では「Report history folder」、ほかのクライアントでは `OBD2MCP_REPORT_DIR`）。実車のレポートがそこにJSONで保存され、再起動後も最新10件が読み込まれます。フォルダを設定しない場合は、`obd2://report/latest` を保存しておけば、あとでClaudeが `earlier_report_json` としてツールに渡せます。
 
 ## 対応するライブセンサーの確認
 
@@ -281,20 +296,23 @@ Claudeにツールを呼んでもらわなくても、会話に添付できる�
 このサーバーは「道具」レイヤーです。「知識」レイヤー — コードから原因への推論方法、部品を買う前に試すべきテスト、プロに任せる境界 — は [automotive-ai-skills](https://github.com/shoka-jp/automotive-ai-skills) が担います:
 
 ```text
-/plugin marketplace add shoka-jp/automotive-ai-skills
-/plugin install automotive-ai-skills@automotive-ai-skills
+/plugin install automotive-ai-skills --marketplace shoka-jp/automotive-ai-skills
 ```
 
 両方入れると、Claudeが実車からコードを読み、**その上で診断ワークフローを回します**。
 
 ## 安全設計とスコープ
 
-- **実車のコード消去は初期状態で無効です。** モード04を使うには、サーバー起動前に `OBD2MCP_ENABLE_CLEAR=1` を設定し、`confirm` 引数を true にしたうえで、別途表示されるMCP確認フォームで承認してください。Claude Desktopの拡張機能にはこの設定がなく、フォーム確認に非対応のクライアントでも実車の消去はできません。確認が人に提示されることはクライアントに依存し、サーバー側では承認者の本人確認はできません。モックでは消去をテストできます。
+- **実車のコード消去は初期状態で無効です。** モード04を使うには、サーバー起動前に `OBD2MCP_ENABLE_CLEAR=1` を設定し、`confirm` 引数を true にしたうえで、別途表示されるMCP確認フォームで承認してください。Claude Desktopの拡張機能とClaude Codeのプラグインにはこの設定がなく、フォーム確認に非対応のクライアントでも実車の消去はできません。確認が人に提示されることはクライアントに依存し、サーバー側では承認者の本人確認はできません。モックでは消去をテストできます。
 - **ツールの注釈。** 読み取りツールは読み取り専用、`clear_dtcs` は破壊的な操作として注釈しているため、MCPクライアントが表示や確認の方法を区別できます。注釈は目安であり、上記の保護に代わるものではありません。
 - **応答の制限。** 複数の制御ユニット（エンジンと自動変速機など）が応答する車では、故障コードをすべてのユニットから、そのほかの値をエンジンのユニットから読み取ります。どのユニットの応答か、どれがエンジンかが分からない場合は、推測せずにエラーを返します（[詳しく](./docs/troubleshooting.md#おおむね2008年より前の車古い通信規格)）。ディーゼルエンジンには専用のレディネスモニターがあります。おおむね2007年より前のディーゼル車は、ガソリン車と同じ名前のモニターを返します。どちらのエンジンか車の応答から分からないときは、`engine_type` を `null`（不明）とします。VINや車台番号が完全に読めないときはエラーとし、番号は出さずに応答の形だけを示します。
 - **診断の支援であって、判決ではありません。** コードは「失敗したテスト」を示すもので「壊れた部品」ではありません。お金を使う前に物理テストで確定させ、安全系(ブレーキ、燃料、SRS、高電圧)はプロに任せてください。
 - 運転しながらAIとやり取りしないでください。読み取りは停車中に。
 - **安全やセキュリティに関わる問題を見つけたら、** 公開Issueではなく[SECURITY.md](./SECURITY.md#日本語)の手順で非公開で報告してください。
+
+## プライバシーポリシー
+
+obd2-mcpはあなたのパソコンの中で動き、作者にも、ほかのサーバーにも何も送りません。つないだAIアプリ（Claudeなど）は、読み取った内容を受け取り、あなたのメッセージと同じようにAIのサービスへ送ります。レポートが保存されるのは、保存先のフォルダを選んだときだけです。[何を読み、誰に渡り、何を保存するか](./PRIVACY.md#日本語)。
 
 ## 開発
 

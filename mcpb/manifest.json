@@ -16,6 +16,7 @@
   "homepage": "https://github.com/shoka-jp/obd2-mcp#readme",
   "documentation": "https://github.com/shoka-jp/obd2-mcp#connecting-a-real-car",
   "support": "https://github.com/shoka-jp/obd2-mcp/issues",
+  "privacy_policies": ["https://github.com/shoka-jp/obd2-mcp/blob/main/PRIVACY.md"],
   "icon": "icon.png",
   "server": {
     "type": "node",
@@ -88,7 +89,7 @@
     "report_folder": {
       "type": "directory",
       "title": "Report history folder",
-      "description": "Optional. Choose a folder to keep diagnostic reports from your real car, so Claude can compare them across days (for example before and after a repair). Reports contain no VIN or chassis number; reports from the simulated car are not saved. Leave empty to keep reports only until Claude Desktop restarts.",
+      "description": "Optional. Choose a folder (in Claude Code, type its full path) to keep diagnostic reports from your real car, so Claude can compare them across days (for example before and after a repair). Reports contain no VIN or chassis number; reports from the simulated car are not saved. Leave empty to keep reports only until Claude restarts.",
       "default": "",
       "required": false
     },
