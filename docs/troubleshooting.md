@@ -88,7 +88,7 @@ Many Japanese cars from before about 2008 do not use CAN for diagnosis but an ol
 
 - **The first reading can take longer.** The adapter tries one protocol after another, and starting a K-line connection alone takes a few seconds. obd2-mcp waits up to 30 seconds for the car's first answer after connecting; later readings are quick again. Leave the adapter plugged in while it searches: unplugging it or reconnecting starts the search from the beginning.
 - **`BUS INIT: OK` is normal** on these cars. `BUS INIT: ...ERROR` means the connection to the car could not be started; check the ignition first.
-- **What can be read:** trouble codes, the freeze frame, live data and readiness, and the VIN if the car reports one (cars sold in Japan usually have a shorter chassis number instead of a 17-character VIN; versions after v0.10.0 read that one, too). `read_ecu_info` and `read_monitor_tests` work on CAN vehicles only, and most of these cars do not support permanent codes.
+- **What can be read:** trouble codes, the freeze frame, live data and readiness, and the VIN if the car reports one (cars sold in Japan usually have a shorter chassis number instead of a 17-character VIN; since v0.10.0 that one is read, too). `read_ecu_info` and `read_monitor_tests` work on CAN vehicles only, and most of these cars do not support permanent codes.
 - **Several control modules can answer the same request,** for example the engine and an automatic transmission. This also happens on cars that use CAN. Trouble codes are then read from all of them, and `modules` shows which module each code comes from; live values, readiness and the freeze frame are those of the engine module. On older cars whose addresses do not show which module is the engine, the readiness monitors can show it (`engine_module` in the result). If they do not, or the adapter does not show who answered, you get an error that says so instead of a guess.
 - **Some of these cars do not answer generic OBD-II requests at all,** although they have the 16-pin connector, because they only use the manufacturer's own protocol. If you still get `UNABLE TO CONNECT` with the ignition on and the adapter fully seated, this may be the reason. It does not mean that no codes are stored: ask a workshop, or use a diagnostic tool made for that make.
 
@@ -188,7 +188,7 @@ v0.10.0からの機能ですが、Claude Desktopの拡張機能では使えず�
 
 - **最初の読み取りに時間がかかることがあります。** アダプタは通信規格を1つずつ順番に試し、Kラインは接続を始めるだけで数秒かかります。obd2-mcpは、接続後に車が最初に応答するまで最長30秒待ちます。その後の読み取りは通常の速さに戻ります。探している間はアダプタを挿したままにしてください。抜いたり再接続したりすると、最初から探し直しになります。
 - **`BUS INIT: OK` は正常な表示です。** `BUS INIT: ...ERROR` は車との接続を始められなかったことを示します。まずイグニッションを確認してください。
-- **読み取れるもの：** 故障コード、フリーズフレーム、ライブデータ、レディネスと、車が報告する場合はVINです（日本国内向けの車の多くは17文字のVINではなく、それより短い車台番号を使います。v0.10.0より新しい版はこの番号も読み取ります）。`read_ecu_info` と `read_monitor_tests` はCAN車だけに対応しています。また、これらの車のほとんどは「消去しても残る故障コード」に対応していません。
+- **読み取れるもの：** 故障コード、フリーズフレーム、ライブデータ、レディネスと、車が報告する場合はVINです（日本国内向けの車の多くは17文字のVINではなく、それより短い車台番号を使います。v0.10.0からはこの番号も読み取ります）。`read_ecu_info` と `read_monitor_tests` はCAN車だけに対応しています。また、これらの車のほとんどは「消去しても残る故障コード」に対応していません。
 - **複数の制御ユニットが同じ要求に応答することがあります**（エンジンと自動変速機など）。CANを使う車でも同じです。その場合、故障コードはすべてのユニットから読み取り、どのユニットのコードかを `modules` に示します。ライブデータ、レディネス、フリーズフレームはエンジンのユニットの値です。アドレスからどれがエンジンか分からない古い車でも、レディネスモニターから分かることがあります（結果の `engine_module`）。それでも分からない場合や、どのユニットの応答かをアダプタが示さない場合は、推測せずその旨のエラーを返します。
 - **一般的なOBD-IIの要求にまったく応答しない車もあります。** 16ピンのコネクタがあっても、メーカー独自の通信規格しか使わない車です。イグニッションがONで、アダプタが奥まで挿さっているのに `UNABLE TO CONNECT` になる場合は、これが理由かもしれません。コードが記録されていないという意味ではありません。整備工場に相談するか、そのメーカーに対応した診断機を使ってください。
 
