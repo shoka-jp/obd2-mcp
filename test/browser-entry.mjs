@@ -15,7 +15,7 @@ const run = script => spawnSync(process.execPath, ['--input-type=module', '--eva
 /** The names behind import and export in a compiled file, also behind import(). */
 const imports = source => [...source.matchAll(/^\s*(?:import|export)\s(?:[^"';]*?\sfrom\s+)?["']([^"']+)["']|\bimport\s*\(([^)]*)\)/gm)].map(([, name, called]) => name ?? `import(${called})`);
 
-test('every file that it imports is one of this program, with no import from Node.js or a package', () => {
+test('every file that it imports is one of this program, with no import from Node.js or a package, and older browsers can read it', () => {
   const found = new Set([ENTRY]);
   for (const name of found) {
     for (const other of imports(read(`dist/${name}`))) {
@@ -23,6 +23,8 @@ test('every file that it imports is one of this program, with no import from Nod
       found.add(other.slice(2));
     }
   }
+  // Safari before 16.4 cannot read a lookbehind or a static block. It then loads nothing at all, not even the simulated cars.
+  for (const name of found) assert.doesNotMatch(read(`dist/${name}`), /\(\?<[=!]|\bstatic\s*\{/, name);
   for (const needed of ['readings.js', 'report-text.js', 'web.js', 'vin.js']) assert.ok(found.has(needed), needed);
   for (const other of ['server.js', 'transport.js', 'ble.js', 'history.js']) assert.ok(!found.has(other), other);
   // The test itself sees the others.
@@ -35,7 +37,10 @@ test('it reads every simulated car, and adapters on both interfaces, where the n
     for (const name of ['process', 'Buffer', 'setImmediate', 'clearImmediate', 'global']) delete globalThis[name];
     const [{ readCar, renderReport, MockTransport, MOCK_SCENARIOS, WebSerialTransport, WebBluetoothTransport }, { FakeSerialPort, FakeBluetoothDevice }] = await Promise.all([import('./dist/browser.js'), import('./test/web-fakes.mjs')]);
     const codes = ({ report }) => renderReport(report, 'ja').split('\\n').filter(line => /^- 記録されたコード/.test(line)).join();
-    for (const scenario of MOCK_SCENARIOS) print(scenario, codes(await readCar(new MockTransport(scenario), { mock: true })));
+    for (const scenario of MOCK_SCENARIOS) {
+      for (const command of ['0902', '0904', '090A']) await new MockTransport(scenario).sendRaw(command); // not in a report
+      print(scenario, codes(await readCar(new MockTransport(scenario), { mock: true })));
+    }
     const car = new MockTransport('catalyst'), answer = command => car.sendRaw(command);
     print('serial', codes(await readCar(new WebSerialTransport(new FakeSerialPort({ answer })))));
     print('ble', codes(await readCar(new WebBluetoothTransport(new FakeBluetoothDevice({ answer })))));`);
@@ -55,7 +60,7 @@ test('it asks the adapter and the car only: no clearing, no number of the car', 
     assert.deepEqual(sent.filter(command => !/^(?:AT\w+|01[\dA-F]{2}|02[\dA-F]{2}00|03|07|0A)$/.test(command)), [], scenario);
   }
   // A page gets no way to send a command of its own through what reads the car.
-  assert.deepEqual(Object.keys(entry).sort(), ['MOCK_SCENARIOS', 'MockTransport', 'StreamTransport', 'VERSION', 'WebBluetoothTransport', 'WebSerialTransport', 'bleRequest', 'nextStep', 'probeSerial', 'readCar', 'renderReport']);
+  assert.deepEqual(Object.keys(entry).sort(), ['MOCK_SCENARIOS', 'MockTransport', 'StreamTransport', 'VERSION', 'WebBluetoothTransport', 'WebSerialTransport', 'bleRequest', 'nextStep', 'partsOf', 'probeSerial', 'readCar', 'renderReport']);
 });
 
 test('the example in docs/browser.md works, in both languages', () => {
@@ -78,5 +83,5 @@ test('the example in docs/browser.md works, in both languages', () => {
 });
 
 test('the version that the program names is that of the package', () => {
-  assert.equal(entry.VERSION, JSON.parse(read('package.json')).version);
+  assert.equal(entry.VERSION, JSON.parse(read('package.json')).version, 'src/version.ts names another version than package.json');
 });

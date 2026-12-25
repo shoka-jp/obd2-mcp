@@ -10,7 +10,7 @@ import { requireBytes, sensorReader, type Reading } from "./sensors.js";
 import { allCodes, anyOn, decodeAnswers, listsEngineMonitors, moduleName, type ModuleAnswer, type ModuleValue } from "./modules.js";
 import { protocolNumber } from "./mode09.js";
 import { adapterNote } from "./adapter-note.js";
-import { errorHint } from "./hints.js";
+import { connectionBroke, errorHint } from "./hints.js";
 import { withoutLateNumber, withoutNumber } from "./vin.js";
 import { decodeFuelSystemStatus, decodeFuelType, decodeObdStandard, decodeOxygenSensors, engineFor, REFRIGERANT_NOTE, type EngineType, type FuelSystemStatus, type OxygenSensors } from "./vehicle-info.js";
 
@@ -36,7 +36,7 @@ const MONITORS_CD_DIESEL: Array<[number, string]> = [
 ];
 
 /** In every result of the simulated car, for clients that do not pass on the server instructions. */
-export const MOCK_NOTE = "Mock vehicle data — no real car is connected. If the user means a real car, tell them and offer to connect first (find_adapter, then use_adapter).";
+const MOCK_NOTE = "Mock vehicle data — no real car is connected. If the user means a real car, tell them and offer to connect first (find_adapter, then use_adapter).";
 
 /** Seconds after which a report begins nothing new: when the client gives up, everything read so far is lost, too. A part that has begun may still send a few requests. */
 const REPORT_SECONDS = 45;
@@ -169,7 +169,7 @@ export interface Session { elm: Elm327; mock: boolean }
 export interface CarReaderOptions {
   /** Gets the codes that were read. */
   remember?: (codes: Array<string | null | undefined>) => void;
-  /** Clock for the time limit of a report, in milliseconds. */
+  /** Clock for the time limit of a report, in milliseconds. Not the time of day, which can jump when the computer sets its clock. */
   now?: () => number;
   /** Instead of REPORT_SECONDS. */
   reportSeconds?: number;
@@ -628,6 +628,8 @@ export function carReader(session: Session, { remember = () => {}, now = () => p
       if (session.elm !== elm) return { failure: fail(new Error(SWITCHED)) };
       if (signal?.aborted) return stopped();
       const data: Record<string, unknown> = JSON.parse(result.content[0].text);
+      // Something in this part is missing because the connection broke, and not because the car has no such value.
+      if (connectionBroke(result.content[0].text)) data.reason = "lost";
       // Source can contain the local serial path or adapter's network address.
       // Keep it out of a report intended for sharing with a workshop.
       delete data.source;
@@ -653,8 +655,9 @@ export function carReader(session: Session, { remember = () => {}, now = () => p
         const answered: string[] = [];
         const notAnswered: string[] = [];
         for (const sensor of addedPids()) {
+          const { error = "" } = live[sensor] ?? {};
           if (live[sensor] && "value" in live[sensor]) answered.push(sensor);
-          else if (live[sensor]?.error !== NO_TIME) {
+          else if (error !== NO_TIME && !connectionBroke(error)) { // a sensor that was not asked has not failed to answer
             notAnswered.push(sensor);
             delete live[sensor];
           }

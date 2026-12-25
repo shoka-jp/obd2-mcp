@@ -3,6 +3,6 @@ export { VERSION } from "./version.js";
 export { MockTransport, MOCK_SCENARIOS } from "./mock.js";
 export { nextStep } from "./hints.js";
 export { readCar } from "./read-car.js";
-export { renderReport } from "./report-text.js";
+export { partsOf, renderReport } from "./report-text.js";
 export { StreamTransport } from "./stream.js";
 export { bleRequest, probeSerial, WebBluetoothTransport, WebSerialTransport } from "./web.js";

@@ -510,7 +510,7 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
       if ("failure" in collected) return collected.failure;
       const number = (record.reports.at(-1)?.number ?? 0) + 1;
       const report = { schema_version: 1, session_report_number: number, ...collected.report };
-      if (historyDir && !session.mock) {
+      if (historyDir && !collected.report.simulated) { // not session.mock: use_adapter can have changed it since the last reading
         const saved = saveReport(historyDir, report);
         Object.assign(report, "file" in saved ? { saved_as: saved.file } : { history_error: saved.error });
         if ("file" in saved) newestFile = saved.file;

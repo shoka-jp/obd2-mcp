@@ -452,6 +452,45 @@ test('a report that could not be read as a whole says so before any value, where
   }
 });
 
+test('a connection that breaks, at whatever request: whenever the text lacks something, it says so, and the data has the code "lost"', async t => {
+  t.mock.method(Math, 'random', () => 0.5); // the simulated cars idle a little unevenly
+  const timeless = text => text.replace(/^(?:Collected|取得日時).*$/m, '');
+  const [cycle, silence] = [{ en: '- This drive so far: ', ja: '- 今回の走行：' }, { en: /did not answer/, ja: /応答がありません/ }];
+  for (const scenario of ['catalyst', 'healthy', 'partial']) for (const lang of ['en', 'ja']) {
+    const whole = timeless(renderReport(await reportOf(new MockTransport(scenario)), lang));
+    const seen = new Set();
+    for (let last = 0, asked = 0; asked >= last; last++) {
+      const car = new MockTransport(scenario);
+      asked = 0;
+      const report = await reportOf({
+        describe: () => 'serial:browser@38400', open: () => car.open(), close: () => car.close(),
+        sendRaw: async command => { if (command.startsWith('AT') || ++asked <= last) return car.sendRaw(command); throw new Error(`Timeout waiting for adapter response to "${command}" (8000 ms)`); },
+      });
+      const text = timeless(renderReport(report, lang)), lost = Object.values(report.sections).some(({ data }) => data.reason === 'lost');
+      assert.equal(lost, text !== whole, `${scenario}, after ${last} requests`);
+      const lines = text.split('\n');
+      for (const line of lines) if (silence[lang].test(line)) assert.ok(whole.includes(line), `the car was not asked: ${line}`);
+      const missing = lines.find(line => line.startsWith(cycle[lang]) && !whole.includes(line));
+      if (missing) seen.add(missing);
+    }
+    assert.deepEqual([...seen], [cycle[lang] + (lang === 'en' ? 'not available (Timeout waiting for adapter response to "0141" (8000 ms))' : '取得できず（アダプタが応答しませんでした）')], scenario);
+  }
+  // Many cars do not have this. Then nothing is missing.
+  const without = await reportOf(carWith({ '7E8': { ...ENGINE, ...says({}) } }));
+  assert.match(without.sections.read_readiness.data.this_drive_cycle_error, /^Not available/);
+  assert.doesNotMatch(renderReport(without, 'en') + renderReport(without, 'ja'), /This drive|今回の走行/);
+  assert.ok(Object.values(without.sections).every(({ data }) => !('reason' in data)));
+});
+
+test('the report of a simulated car names no adapter, that of a real one does, without its name', async () => {
+  for (const [lang, simulated, real] of [['en', /^Collected [\d-]+ [\d:]+ UTC\S*\.$/m, /^Collected .* through a generic OBD-II adapter\.$/m], ['ja', /^取得日時：[\d-]+ [\d:]+ UTC\S*。$/m, /^取得日時：.*。汎用のOBD-IIアダプタで読み取りました。$/m]]) {
+    const report = await reportOf(new MockTransport('catalyst'));
+    assert.match(renderReport(report, lang), real);
+    assert.match(renderReport({ ...report, simulated: true }, lang), simulated);
+    assert.doesNotMatch(renderReport({ ...report, simulated: true }, lang), /adapter|アダプタ/i);
+  }
+});
+
 test('a car that never answers for permanent codes or a freeze frame gets no warning on top: its line says so', async () => {
   const text = renderReport(await reportOf(carWith({ '7E8': { ...ENGINE, ...says({ stored: ['P0420'] }) } })), 'en');
   assert.match(text, /^# Vehicle diagnostic report\n\nCollected /);
