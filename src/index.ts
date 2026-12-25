@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { Console } from "node:console";
+import { existsSync } from "node:fs";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { Elm327 } from "./elm327.js";
 import { parseConnection } from "./connection.js";
@@ -8,8 +9,9 @@ import { buildServer } from "./server.js";
 import { runDemo } from "./demo.js";
 import { MOCK_SCENARIOS, type MockScenario } from "./mock.js";
 import { formatPortList, listSerialPorts } from "./ports.js";
-import { runCheck } from "./check.js";
+import { runCheck, type CheckTarget } from "./check.js";
 import { findAdapters } from "./discover.js";
+import { RecordingTransport } from "./record.js";
 import { helpText, unknownArgumentError, unknownArguments } from "./cli.js";
 import { VERSION } from "./version.js";
 
@@ -39,6 +41,7 @@ async function main(): Promise<void> {
     if (process.argv.includes("--ble") || connectionIsBle()) exit();
     return;
   }
+  if (process.argv.includes("--record")) throw new Error("--record requires --check");
   if (process.argv.includes("--wifi")) throw new Error("--wifi requires --check");
   if (process.argv.includes("--ble")) throw new Error("--ble requires --check");
   const langIndex = process.argv.indexOf("--lang");
@@ -94,14 +97,34 @@ function connectionIsBle(): boolean {
   return spec?.startsWith("ble:") ?? false;
 }
 
+/** --record <file>: a new file for what the check sends and receives. Undefined without the option. */
+function recordingFile(): string | undefined {
+  const index = process.argv.indexOf("--record");
+  if (index === -1) return undefined;
+  const path = process.argv[index + 1];
+  if (!path || path.startsWith("--")) throw new Error("--record needs the name of a new file, for example --record my-car.txt");
+  if (existsSync(path)) throw new Error(`${path} is there already. Choose another name, so that no recording is lost.`);
+  return path;
+}
+
+/** Run the check, with a recording if one is wanted. */
+async function checkWith(target: CheckTarget): Promise<void> {
+  const path = recordingFile();
+  const recording = path === undefined ? undefined : new RecordingTransport(target.transport, path);
+  console.log(await runCheck(recording ? { ...target, transport: recording } : target));
+  recording?.end();
+  if (recording) console.error(`Recorded in ${path}. Read it before you share it; you can attach it to your report.`);
+}
+
 /** obd2-mcp --check: use the given connection, or find the adapter, then run the read-only check. */
 async function check(): Promise<void> {
+  recordingFile(); // a mistake in the name shows before the search for the adapter
   const given = process.argv.includes("--connection") || (process.env.OBD2MCP_CONNECTION?.trim() ?? "") !== "";
   if (given) {
     const { transport, mock } = parseConnection(process.argv, process.env);
     const kind = transport.describe().split(":")[0];
     console.error("Checking the adapter (read-only; no VIN or chassis number, no clearing)…");
-    console.log(await runCheck({ transport, mock, kind, how: process.argv.includes("--connection") ? "--connection" : "OBD2MCP_CONNECTION" }));
+    await checkWith({ transport, mock, kind, how: process.argv.includes("--connection") ? "--connection" : "OBD2MCP_CONNECTION" });
     return;
   }
   const wifi = process.argv.includes("--wifi");
@@ -127,7 +150,7 @@ async function check(): Promise<void> {
   const env = { ...process.env, ...(found.baud ? { OBD2MCP_BAUD: String(found.baud) } : {}) };
   const { transport, mock } = parseConnection(["--connection", found.connection], env);
   console.error("Found an adapter. Checking it (read-only; no VIN or chassis number, no clearing)…");
-  console.log(await runCheck({ transport, mock, kind: found.connection.split(":")[0], how: "found automatically" }));
+  await checkWith({ transport, mock, kind: found.connection.split(":")[0], how: "found automatically" });
 }
 
 main().catch(err => {

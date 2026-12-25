@@ -97,6 +97,11 @@ export async function runCheck(target: CheckTarget, now: () => number = () => Da
       const unknown = Array.isArray(d.unknown_sensor_names) ? d.unknown_sensor_names.length : 0;
       return `OK: ${supported} supported${unknown ? `, ${unknown} unknown` : ""}`;
     });
+    await call("Live values (01)", "read_live_data", d => {
+      const values = Object.values((d.live_data ?? {}) as Record<string, { value?: unknown }>);
+      const read = values.filter(v => typeof v.value === "number").length;
+      return read > 0 ? `OK: ${read} of ${values.length} read` : `none of ${values.length} read`;
+    });
     await call("Trouble codes (03, 07)", "read_dtcs", d => {
       const part = Array.isArray(d.stored_dtcs_incomplete) ? d.stored_dtcs_incomplete.length : undefined;
       const stored = part !== undefined ? (typeof d.dtc_count === "number" ? `${part} of ${d.dtc_count}` : `${part} or more`) : Array.isArray(d.stored_dtcs) ? d.stored_dtcs.length : "unknown";

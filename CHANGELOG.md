@@ -8,6 +8,12 @@ Reads cars that v0.9.0 could not. On cars with CAN (most cars since about 2008),
 
 ### Added
 
+- `obd2-mcp --check --record <file>` also writes down what was sent to the adapter and what came back, as readable text without the VIN or chassis number, port or address. With such a file a problem with a real car can be looked into, and tried again (`node test/replay.mjs <file>`), without that car. Nothing more is sent for it, and an old file is never overwritten.
+
+- `obd2-mcp --check` has a line for live values, too (the default sensors of `read_live_data`).
+
+- [The first try with a real car](./docs/first-real-car.md) (EN/JA): what to do at home and at the car in 20 minutes, how to see whether the values are right, and what to send.
+
 - A plugin for Claude Code: `/plugin install obd2-mcp --marketplace shoka-jp/obd2-mcp` installs obd2-mcp in one step (Claude Code 2.1.275 or later, with Node.js). It starts the same `.mcpb` file as Claude Desktop, so there is no package to download first and no other command on Windows, and the adapter is set in the plugin's settings instead of a long command. Tried with Claude Code 2.1.358 on Linux and the `.mcpb` of v0.9.0. `claude mcp add` still works.
 
 - [Privacy](./PRIVACY.md) (EN/JA): what obd2-mcp reads, who gets it and what it stores. It sends nothing to its author or to any other server.
