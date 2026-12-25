@@ -108,7 +108,7 @@ test('the command: the text on stdout, everything else on stderr, and clear word
   assert.match(run('--report', '--connection', 'mock', '--save', dir).stderr, /The report of a simulated car is not kept\.\nTo ask about it later, copy this text into a chat with Claude or another AI app\.\n$/);
   const failed = run('--report', '--connection', 'tcp:127.0.0.1:1');
   assert.deepEqual([failed.status, failed.stdout], [1, '']);
-  assert.match(failed.stderr, /Nothing could be read, so there is no report\.\n.*ECONNREFUSED/);
+  assert.match(failed.stderr, /Nothing could be read, so there is no report\.\n.*ECONNREFUSED[^]*\nIf that does not help, obd2-mcp --check shows which step fails, and what can be said about the adapter\.\n$/);
   for (const [args, expected] of [
     [['--report', '--check'], /--check cannot be combined with --report/],
     [['--report', '--demo'], /--report cannot be combined with --demo/],

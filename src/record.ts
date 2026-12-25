@@ -1,5 +1,5 @@
 import { closeSync, openSync, writeSync } from "node:fs";
-import { anonymous, PROGRAM, type CheckTarget } from "./check.js";
+import { aboutItself, anonymous, PROGRAM, type CheckTarget } from "./check.js";
 import type { Transport } from "./transport.js";
 import { NOT_SHOWN, withoutLateNumber } from "./vin.js";
 
@@ -87,12 +87,9 @@ export class RecordingTransport implements Transport {
 
 const messageOf = (err: unknown): string => (err instanceof Error ? err.message : String(err));
 
-/**
- * What the car says is needed as it is. Neither command asks for its number, but the answer to an earlier program can arrive
- * late, in front of the adapter's name. That name is the adapter's own text, which can hold an address, too.
- */
+/** What the car says is needed as it is. Neither command asks for its number, but the answer to an earlier program can arrive late. */
 const forEverybody = (cmd: string, answer: string): string =>
-  /^09 ?02/.test(cmd) ? NOT_SHOWN : withoutLateNumber(cmd.startsWith("AT") ? anonymous(answer).replace(/(?:[\dA-F][: ]?){12,}/gi, "<data>") : answer);
+  /^09 ?02/.test(cmd) ? NOT_SHOWN : cmd.startsWith("AT") ? aboutItself(answer) : withoutLateNumber(answer, cmd.startsWith("09"));
 
 const printable = (text: string): string =>
   text.replace(/[^ -[\]-~]/g, c => (c === "\r" ? "\\r" : c === "\n" ? "\\n" : c === "\\" ? "\\\\" : `\\x${(c.charCodeAt(0) & 0xff).toString(16).padStart(2, "0")}`));

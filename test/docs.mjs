@@ -2,7 +2,7 @@
 // commands and links, section by section and in the same order. And a link in Japanese text leads to Japanese text where there is one.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { posix } from 'node:path';
 
 const read = file => readFileSync(new URL(`../${file}`, import.meta.url), 'utf8').replaceAll('\r\n', '\n');
@@ -45,3 +45,13 @@ for (const [file, english, japanese] of PAGES) {
     }
   });
 }
+
+test('every address of a release names the version of this package', () => {
+  const { version } = JSON.parse(read('package.json'));
+  const pages = readdirSync(new URL('../docs/', import.meta.url)).filter(name => name.endsWith('.md')).map(name => `docs/${name}`);
+  for (const page of ['README.md', 'README.ja.md', ...pages]) {
+    for (const [address, ...found] of read(page).matchAll(/\/releases\/(?:download|tag)\/v(\d[\d.]*\d)|obd2-mcp-(\d[\d.]*\d)\.(?:tgz|mcpb)/g)) {
+      assert.equal(found.find(Boolean), version, `${page}: ${address}`);
+    }
+  }
+});

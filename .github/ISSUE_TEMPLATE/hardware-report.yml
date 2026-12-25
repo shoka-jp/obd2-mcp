@@ -36,7 +36,8 @@ body:
       label: "How you ran it / 使い方"
       options:
         - "Claude Desktop extension (.mcpb)"
-        - "npx / npm exec with the release package"
+        - "Claude Code plugin / Claude Codeのプラグイン"
+        - "Release package with npm install -g, npx or npm exec"
         - "Built from source / ソースからビルド"
         - "Other / その他"
     validations:

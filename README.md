@@ -130,6 +130,7 @@ or, in a session, `/plugin install obd2-mcp --marketplace shoka-jp/obd2-mcp`, wh
 
 - **Settings:** the same as those of the Claude Desktop extension. Open `/plugin`, choose **OBD-II Car Diagnostics (ELM327)** under **Installed**, then **Configure**. To keep a real adapter, set **Adapter connection**, for example to `serial:COM3`. The variables that this page names for other clients do not change these settings.
 - **Update:** run `claude plugin update obd2-mcp@obd2-mcp`, then start Claude Code again.
+- **No tools?** `/plugin` shows the reason under **Errors**, for example that the download failed. Then start Claude Code again where you have internet.
 - **Added with `claude mcp add` before?** Remove that entry, in the folder where you added it: `claude mcp remove obd2`. Otherwise Claude sees every tool twice, and one of the two may still read the simulated car.
 
 ### Without Git or a build
@@ -213,6 +214,8 @@ Ask *"Make a report for my mechanic"*, or use the `workshop_handover` prompt. `r
 
 What could not be read stays visible, as `null` or an error. Sensors are read one after another, so their values can come from different moments. The report does not read the VIN or chassis number, leaves out the adapter's port and address, and clears no codes. Still, read it before you share it: an adapter's error text can contain device details. It is a record to discuss with a workshop, not a diagnosis.
 
+**No AI app or no internet at the car?** In a terminal, `obd2-mcp --report` reads and shows the same report, and you ask about it later ([how](./docs/adapters.md#without-internet-at-the-car)).
+
 **Related sensors.** When one of these codes is stored, pending or permanent, the report also reads the sensors that go with it, and keeps those the car answers (many cars do not report them; that is no sign of a fault). `added_for_codes` and the readable version say what was added and what one reading cannot show.
 
 | Code present | Sensors added |
@@ -261,13 +264,13 @@ Protocol references: [ELM327 datasheet, “Talking to the Vehicle”](https://el
 | `read_live_data` | 63 live sensors, such as engine speed, temperatures, fuel trims, air flow, oxygen sensors, lambda, fuel rate, torque and hybrid battery. Other common names (`speed`, `coolant`, `水温`) and PID codes (`010C`) work, too; an unknown name gets a suggestion. Bank 2 oxygen sensors have several names, because cars number them differently: one that does not fit the car is refused, so you never get another sensor's value. Cars with a scale of their own (PID 4F and 50) and the PIDs of newer cars (66, 67 and 68) are understood; if the scale cannot be read, the value is left out. |
 | `watch_live_data` | Repeats up to 4 live sensors for 5–30 seconds while parked, to see how they change, for example the coolant temperature while warming up. Returns timestamped samples and min/max/first/last per sensor. |
 | `read_readiness` | Which of the car's emissions self-tests (readiness monitors) are complete. Clearing codes or disconnecting the battery resets them. If the car reports it, also the progress on this drive (`this_drive_cycle`), the OBD standard (`obd_standard`), the fuel (`fuel_type`), closed or open loop (`fuel_system_status`) and the fitted oxygen sensors (`oxygen_sensors`). |
-| `format_diagnostic_report` | Turns a report into readable Markdown, in English or Japanese, to save or hand to a workshop. |
+| `format_diagnostic_report` | Turns a report, also one from earlier, into readable Markdown, in English or Japanese, to save or hand to a workshop. |
 | `compare_diagnostic_reports` | Compares two reports, for example before and after a repair: the last 10 of this session, or one saved earlier. |
 | `read_battery_voltage` | The voltage at the OBD-II port as measured by the adapter (`ATRV`), with a rough guide for a 12 V battery. Works with the ignition off. Not a battery load test. |
 | `read_vin` | The VIN and what its characters say (`decoded`: region, country, common makers, possible model years, check digit), worked out offline; unknown values stay `null`. Cars sold in Japan usually have a shorter chassis number (車台番号) instead, for example `ABC12-1234567` (made up): `chassis_number` holds it, and `type_code` the part before the hyphen, usually the type code (型式) without a prefix such as `DAA-`. In Japan, the recall lookups of the makers ask for the whole number; the list of the transport ministry and [automotive-ai-skills](https://github.com/shoka-jp/automotive-ai-skills) go by the type code. Not a history or recall check. |
 | `read_monitor_tests` | The results of the car's own emissions self-tests (Mode 06): each value with its limits, and pass, fail or not run (what a manufacturer-defined test means is not shown); misfire counts per cylinder if the car reports them. CAN vehicles only (most cars from 2008 on). |
 | `read_ecu_info` | The control modules that answer, with name, software version (calibration ID) and verification number (Mode 09), for example when a workshop wants to know whether an update applies. Does not read the VIN. CAN vehicles only. |
-| `connection_status` | The adapter's identity and the port voltage. That the adapter answers does not mean that the car does. |
+| `connection_status` | The adapter's identity and the port voltage. That the adapter answers does not mean that the car does. If the adapter's name points to a copy of the ELM327 chip, `adapter_note` says what that means ([adapter or car?](./docs/troubleshooting.md#is-it-the-adapter-or-the-car)). If the report history folder holds reports from earlier, `saved_reports` says so. |
 | `find_adapter` | Finds a USB or classic Bluetooth adapter; with `include_wifi` or `include_ble` also a WiFi or Bluetooth LE one. Sends only the identification command `ATZ`, only to what looks like an adapter, and nothing to the car. |
 | `reconnect` | Reconnects to an adapter that stopped answering (timeout, unplugged, Bluetooth or WiFi dropped), without a restart. Sends nothing to the car. |
 | `use_adapter` | Connects this session to a found adapter, or back to the simulated car, without editing settings or restarting. If the adapter does not answer, the old connection stays. Accepts only serial ports, Bluetooth LE device IDs and local-network WiFi addresses. |

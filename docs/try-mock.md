@@ -33,7 +33,8 @@ and does not prove that a real vehicle or adapter is compatible.
 Every option starts with the simulated vehicle. If Claude offers to connect to a real car first, say that you want to practise with the simulated one.
 
 - **Claude Desktop:** download `obd2-mcp-0.10.0.mcpb` from the [v0.10.0 release](https://github.com/shoka-jp/obd2-mcp/releases/tag/v0.10.0) and open it with Claude Desktop. No terminal is needed.
-- **Claude Code, without Git:** after running the demo above once (so npm has the package cached), register the same package:
+- **Claude Code:** [install the plugin](../README.md#claude-code-install-the-plugin) with one command. It needs Git.
+- **Claude Code, without Git:** instead of the plugin, after running the demo above once (so npm has the package cached), register the same package:
 
   ```bash
   claude mcp add obd2 --env OBD2MCP_CONNECTION=mock -- npx -y --package=https://github.com/shoka-jp/obd2-mcp/releases/download/v0.10.0/obd2-mcp-0.10.0.tgz obd2-mcp
@@ -64,7 +65,7 @@ If a server named obd2 is already registered, inspect its configuration before c
 
 ## Three prompts
 
-Or use the server's guided prompt `check_engine_light` (in Claude Code: `/mcp__obd2__check_engine_light`), which runs a similar sequence.
+Or use the server's guided prompt `check_engine_light` (in Claude Code, type `/check_engine_light`), which runs a similar sequence.
 
 1. "Use connection_status and read_dtcs on the mock vehicle. Show the tool results separately from your interpretation."
 2. "Read the freeze frame and live data. Which observations could help investigate the stored code, and which information is still missing?"
@@ -102,7 +103,7 @@ With the default scenario, `compare_diagnostic_reports` shows P0420 gone, the wa
 
 ### Practise a note for a workshop
 
-The mock is also a place to see what a handover note looks like before you need one. Use the guided prompt `workshop_handover` (in Claude Code: `/mcp__obd2__workshop_handover`; you can add symptoms and a reply language), or ask in your own words:
+The mock is also a place to see what a handover note looks like before you need one. Use the guided prompt `workshop_handover` (in Claude Code, type `/workshop_handover`; you can add symptoms and a reply language), or ask in your own words:
 
 "Prepare a handover note for a workshop from the mock vehicle. Put a short covering note in front, then show the formatted report unchanged. Keep the freeze frame separate from live readings, and do not add a diagnosis."
 
@@ -139,7 +140,8 @@ npm run demo:ja
 どの方法も最初は模擬車両で動きます。Claudeが実車への接続を勧めたら、模擬車両で練習したいと伝えてください。
 
 - **Claude Desktop：** [v0.10.0リリース](https://github.com/shoka-jp/obd2-mcp/releases/tag/v0.10.0)から `obd2-mcp-0.10.0.mcpb` をダウンロードし、Claude Desktopで開きます。ターミナルは不要です。
-- **Claude Code（Git不要）：** 上のデモを一度実行してパッケージをキャッシュしてから、同じパッケージを登録します。
+- **Claude Code：** 1つのコマンドで[プラグインを入れます](../README.ja.md#claude-codeプラグインを入れる)。Gitが必要です。
+- **Claude Code（Gitを使わない場合）：** プラグインの代わりに、上のデモを一度実行してパッケージをキャッシュしてから、同じパッケージを登録します。
 
   ```bash
   claude mcp add obd2 --env OBD2MCP_CONNECTION=mock -- npx -y --package=https://github.com/shoka-jp/obd2-mcp/releases/download/v0.10.0/obd2-mcp-0.10.0.tgz obd2-mcp
@@ -163,7 +165,7 @@ claude mcp add obd2 --env OBD2MCP_CONNECTION=mock -- node "/absolute/path/to/obd
 
 同名の登録がある場合は既存設定を確認し、モック接続であることを確認してから進んでください。Claude Desktopを使う場合は[設定例](../README.ja.md#ソースからビルドする方法)を参照してください。
 
-次の順番で質問します。サーバーのガイド付きプロンプト `check_engine_light`（Claude Codeでは `/mcp__obd2__check_engine_light`）でも、同様の流れで確認できます。
+次の順番で質問します。サーバーのガイド付きプロンプト `check_engine_light`（Claude Codeでは `/check_engine_light` と入力）でも、同様の流れで確認できます。
 
 1. 「模擬車両に対してconnection_statusとread_dtcsを実行し、ツールの出力と解釈を分けて表示して」
 2. 「フリーズフレームとライブデータを読み、原因を調べる材料と、まだ不足している情報を整理して」
@@ -201,7 +203,7 @@ claude mcp add obd2 --env OBD2MCP_CONNECTION=mock -- node "/absolute/path/to/obd
 
 #### 整備工場向けのメモを練習する
 
-模擬車両は、整備工場に渡すメモがどう見えるかを、必要になる前に確かめる場所にもなります。ガイド付きプロンプト `workshop_handover`（Claude Codeでは `/mcp__obd2__workshop_handover`。症状と返答の言語を添えられます）を使うか、自分の言葉で頼みます。
+模擬車両は、整備工場に渡すメモがどう見えるかを、必要になる前に確かめる場所にもなります。ガイド付きプロンプト `workshop_handover`（Claude Codeでは `/workshop_handover` と入力。症状と返答の言語を添えられます）を使うか、自分の言葉で頼みます。
 
 「模擬車両のデータから、整備工場に渡すメモを作って。最初に短い添え書きを付けて、そのあとに整形済みのレポートをそのまま見せて。フリーズフレームとライブデータは分けて、診断は書かないで」
 

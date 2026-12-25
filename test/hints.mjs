@@ -21,7 +21,9 @@ test('common adapter and vehicle errors get a plain-language next step', () => {
     ['Adapter connection is unusable; restart the server: Serial adapter connection closed', /plugged in/],
     ['connect ECONNREFUSED 192.168.0.10:35000', /WiFi network.*before joining, set up a second internet connection/],
     ['Timed out after 10000 ms connecting to the adapter at tcp:192.168.0.10:35000.', /WiFi network/],
-    ['Adapter rejected ATSP0: ?', /find_adapter has already named this device, try once more; if that fails too, obd2-mcp cannot use it/],
+    ['Adapter rejected ATE0: 12.4V', /find_adapter has already named this device, try once more; if that fails too, obd2-mcp cannot use it/],
+    // "?" is how an ELM327 answers what it does not know. So this is no wrong port, and no fault of the car.
+    ...['ATSP0', 'ATH1'].map(command => [`Adapter rejected ${command}: ?`, /^The adapter does not know a command.*Try once more\. .*the adapter and not the car/]),
     ['Invalid adapter identity: ?', /find_adapter[^.]*list_serial_ports\.$/],
     ['read ECONNRESET', /ask Claude to reconnect/],
     ...['"0101": 410183076504 | 410181040000', '"0A": 4A 00 | 4A 00', '"020200": 4202000420 | 4202000000 | 4202000000'].map(text => [`Ambiguous or invalid response to ${text}`, /More than one control module.*not a fault/]),
@@ -50,7 +52,8 @@ test('at a terminal, no next step speaks of a chat or its tools', () => {
     ['connect ECONNREFUSED 192.168.0.10:35000', /on the adapter's own WiFi network \([^)]*\)\. Then check the address/],
     ['Adapter error for "010C": CAN ERROR', /push it back in fully and run the command again; after that, try another adapter/],
     ['Unexpected response to "0105": 410C0BB8', /out of step\. Run the command again\. If it keeps happening/],
-    ['Adapter rejected ATSP0: ?', /look at obd2-mcp --list-ports\. If the program has found this device by itself, try once more/],
+    ['Adapter rejected ATE0: 12.4V', /look at obd2-mcp --list-ports\. If the program has found this device by itself, try once more/],
+    ['Adapter rejected ATSP0: ?', /this does not work with it, and searching for the adapter again does not help\.$/],
     ['Invalid adapter identity: ?', /look at obd2-mcp --list-ports\.$/],
     ['Ambiguous response to "0105": 2 control modules answered (6E, 7A)', /The codes of every module can be read all the same\. For the other readings/],
   ]) {

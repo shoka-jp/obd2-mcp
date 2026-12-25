@@ -29,6 +29,7 @@ import {
 } from "./mode09.js";
 import { SUPPORT_MIDS, supportedMids, isNegative06, describeMid, parseMonitorTests, MONITOR_GROUPS, type MonitorTest } from "./mode06.js";
 import { VERSION } from "./version.js";
+import { adapterNote } from "./adapter-note.js";
 import { SERVER_INSTRUCTIONS, WIFI_FIRST, WITHOUT_INTERNET } from "./instructions.js";
 import { IMPERIAL_INSTRUCTION, unitSystem, type UnitSystem } from "./units.js";
 import { clearingHint, errorHint } from "./hints.js";
@@ -350,6 +351,12 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
 
   const sensors = sensorReader(() => session.elm);
 
+  /** Nearly every low-cost adapter gets this note, and connection_status comes before the first reading: its owner should not hear of it every time. */
+  const aboutAdapter = (identity: string) => {
+    const note = adapterNote(identity);
+    return note ? { adapter_note: `${note} As long as the readings work, do not bring this up.` } : {};
+  };
+
   server.registerTool(
     "connection_status",
     {
@@ -370,6 +377,7 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
         return wrap({
           connected: true,
           adapter: identity,
+          ...aboutAdapter(identity),
           vehicle_communication: "not_checked",
           battery_voltage: voltageValid ? voltage : null,
           ...(!voltageValid ? { battery_voltage_note: "Voltage unavailable or unsupported by this adapter." } : {}),
@@ -520,6 +528,7 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
         connected: true,
         connection: candidate.describe(),
         adapter: identity || null,
+        ...aboutAdapter(identity),
         vehicle_communication: "not_checked",
         note: next.mock
           ? "Switched back to the simulated vehicle."

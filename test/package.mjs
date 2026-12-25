@@ -20,7 +20,7 @@ try {
   mkdirSync(source);
   mkdirSync(consumer);
   for (const path of ['package.json', 'tsconfig.json', 'src', 'docs', 'examples',
-    'README.md', 'README.ja.md', 'CHANGELOG.md', 'LICENSE', 'CONTRIBUTING.md']) {
+    'README.md', 'README.ja.md', 'CHANGELOG.md', 'LICENSE', 'PRIVACY.md', 'CONTRIBUTING.md']) {
     cpSync(join(root, path), join(source, path), { recursive: true });
   }
   // Reuse installed build tools only in the source staging directory.
@@ -30,7 +30,7 @@ try {
   const [pack] = JSON.parse(runNpm(['pack', '--json', '--pack-destination', temporary], source));
   const included = new Set(pack.files.map(file => file.path));
   for (const required of ['dist/index.js', 'dist/connection.js', 'dist/server.js', 'dist/mock.js', 'dist/demo.js',
-    'README.md', 'README.ja.md', 'CHANGELOG.md', 'LICENSE', 'CONTRIBUTING.md',
+    'README.md', 'README.ja.md', 'CHANGELOG.md', 'LICENSE', 'PRIVACY.md', 'CONTRIBUTING.md',
     'docs/demo-results.md', 'docs/try-mock.md', 'docs/images/get-started-en.svg',
     'docs/images/get-started-ja.svg', 'examples/mock-demo.mjs']) {
     assert(included.has(required), `package is missing ${required}`);

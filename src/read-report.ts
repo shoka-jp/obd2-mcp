@@ -25,9 +25,10 @@ export interface ReadReport {
 }
 
 /** What stands below the report, in its language. Errors and their next steps come from the server, in English. */
-export const BELOW: Record<ReportLanguage, { nothing: string; kept: (folder: string, text: string, data: string) => string; attach: string; copy: string; save: string; simulated: string }> = {
+export const BELOW: Record<ReportLanguage, { nothing: string; check: string; kept: (folder: string, text: string, data: string) => string; attach: string; copy: string; save: string; simulated: string }> = {
   en: {
     nothing: "Nothing could be read, so there is no report.",
+    check: "If that does not help, obd2-mcp --check shows which step fails, and what can be said about the adapter.",
     kept: (folder, text, data) => `Kept in the folder ${folder}: ${text} (to read, and to attach) and ${data} (the data, for obd2-mcp).`,
     attach: "To ask about it later, attach the .txt file to a chat with Claude or another AI app.",
     copy: "To ask about it later, copy this text into a chat with Claude or another AI app.",
@@ -36,6 +37,7 @@ export const BELOW: Record<ReportLanguage, { nothing: string; kept: (folder: str
   },
   ja: {
     nothing: "何も読み取れなかったため、レポートはありません。アダプタが奥まで挿さっているか、イグニッションがONになっているかを確かめて、もう一度実行してください。くわしい理由（英語）：",
+    check: "それでも読めないときは、obd2-mcp --check を実行してください。どの手順で失敗したかと、アダプタについて分かることが、英語で表示されます。",
     kept: (folder, text, data) => `フォルダ ${folder} に保存しました：${text}（読む・添付するためのファイル）、${data}（obd2-mcpが使うデータ）`,
     attach: "後で聞くときは、.txtのファイルを、ClaudeなどのAIアプリのチャットに添付してください。",
     copy: "後で聞くときは、この文章をコピーして、ClaudeなどのAIアプリのチャットに貼り付けてください。",

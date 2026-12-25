@@ -11,7 +11,7 @@ Everything here only reads. Codes are not cleared, and the VIN or chassis number
 ### At home
 
 1. [Install obd2-mcp](../README.md#install) and try the simulated car once.
-2. The check in step 2 below runs in a terminal, without Claude. Install obd2-mcp there, too, so that nothing has to be downloaded at the car. You need [Node.js](https://nodejs.org/) 22 or 24. After installing it, open the Terminal, or on Windows the Command Prompt (type `cmd` in the Start menu; PowerShell may refuse the commands), and enter these two lines:
+2. At the car, the check runs in a terminal, without Claude. Install obd2-mcp there, too, so that nothing has to be downloaded at the car. You need [Node.js](https://nodejs.org/) 22 or 24. After installing it, open the Terminal, or on Windows the Command Prompt (type `cmd` in the Start menu; PowerShell may refuse the commands), and enter these two lines:
 
    ```bash
    npm install -g https://github.com/shoka-jp/obd2-mcp/releases/download/v0.10.0/obd2-mcp-0.10.0.tgz
@@ -21,7 +21,7 @@ Everything here only reads. Codes are not cleared, and the VIN or chassis number
    The second one shows the version. If the first one ends with `EACCES` (macOS or Linux), put `sudo` and a space in front of it.
 3. Connect a USB adapter to the computer once, so that it can install a driver while it is online. A Bluetooth or WiFi adapter gets its power from the car and cannot be found at home.
 4. Choose the car. One from about 2008 or later is the best start: [some older cars](./troubleshooting.md#cars-from-before-about-2008-older-protocols), above all those sold in Japan, do not answer at all. With a second car you can tell whether the car or the adapter is the reason.
-5. Charge the computer. Claude needs the internet at the car, for example through your phone's hotspot. The check does not.
+5. Charge the computer. Claude needs the internet at the car, for example through your phone's hotspot. The check in the terminal does not.
 
 ### At the car
 
@@ -41,7 +41,7 @@ Everything here only reads. Codes are not cleared, and the VIN or chassis number
 | What you see | Where to look |
 |---|---|
 | No adapter is found | At the adapter and the computer: ignition on, paired, the right kind? ([adapters](./adapters.md)) |
-| The adapter answers, the car does not | At the ignition first, then try a second car |
+| The adapter answers, the car does not | At the ignition first, then try a second car ([adapter or car?](./troubleshooting.md#is-it-the-adapter-or-the-car)) |
 | Some lines of the table say `failed` | In the recording. Please send it: with it we can look for the reason without your car |
 
 ### Tell us
@@ -59,7 +59,7 @@ obd2-mcpは、模擬の車でしか試せていません。実車の報告は、
 ### 家ですること
 
 1. [obd2-mcpをインストール](../README.ja.md#インストール)して、模擬車両を一度試します。
-2. 下の手順2の確認は、Claudeを使わず、ターミナルで行います。車のそばでダウンロードしなくて済むように、ターミナル用にもインストールしておきます。[Node.js](https://nodejs.org/) 22または24が必要です。入れたあとで、ターミナル（Windowsではコマンドプロンプト。スタートメニューで `cmd` と入力します。PowerShellでは実行できないことがあります）を開き、次の2行を入力します。
+2. 車のそばでの確認は、Claudeを使わず、ターミナルで行います。その場でダウンロードしなくて済むように、ターミナル用にもインストールしておきます。[Node.js](https://nodejs.org/) 22または24が必要です。入れたあとで、ターミナル（Windowsではコマンドプロンプト。スタートメニューで `cmd` と入力します。PowerShellでは実行できないことがあります）を開き、次の2行を入力します。
 
    ```bash
    npm install -g https://github.com/shoka-jp/obd2-mcp/releases/download/v0.10.0/obd2-mcp-0.10.0.tgz
@@ -69,7 +69,7 @@ obd2-mcpは、模擬の車でしか試せていません。実車の報告は、
    2行目でバージョンが表示されれば完了です。1行目が `EACCES` で終わったら（macOSとLinux）、先頭に `sudo` と空白を付けてやり直します。
 3. USBのアダプタは、一度パソコンにつなぎ、ネットにつながっているうちにドライバーを入れておきます。BluetoothやWiFiのアダプタは車から電気をもらうので、家では見つかりません。
 4. 試す車を選びます。2008年ごろ以降の車から始めるのがおすすめです。[古い車の一部](./troubleshooting.md#おおむね2008年より前の車古い通信規格)、とくに国内向けの車には、まったく応答しないものがあります。もう1台あると、車のせいかアダプタのせいかを見分けられます。
-5. パソコンを充電します。車のそばでClaudeを使うには、スマートフォンのテザリングなどのインターネットが必要です。手順2の確認には要りません。
+5. パソコンを充電します。車のそばでClaudeを使うには、スマートフォンのテザリングなどのインターネットが必要です。ターミナルでの確認には要りません。
 
 ### 車のそばですること
 
@@ -89,7 +89,7 @@ obd2-mcpは、模擬の車でしか試せていません。実車の報告は、
 | 見えること | 確かめるところ |
 |---|---|
 | アダプタが見つからない | アダプタとパソコン：イグニッションはONか、ペアリングしたか、使える種類か（[アダプタ](./adapters.md#日本語)） |
-| アダプタは応答するが、車が応答しない | まずイグニッション。次に、別の車で試す |
+| アダプタは応答するが、車が応答しない | まずイグニッション。次に、別の車で試す（[アダプタか、車か](./troubleshooting.md#アダプタのせいか車のせいか)） |
 | 表の一部に `failed` とある | 記録したファイル。送っていただければ、車がなくても原因を調べられます |
 
 ### 結果を知らせる
