@@ -59,7 +59,7 @@ At the car, plug the adapter in and turn the ignition on. For a WiFi adapter, jo
 obd2-mcp --report --save car-reports
 ```
 
-It shows a report that you can read yourself, and keeps it in the folder `car-reports`: as text (`.txt`) and as data (`.json`), without the VIN or chassis number. That folder is where you ran the command, usually in your user folder: `explorer .` (Windows) or `open .` (macOS) in the same terminal shows it. Back online, there are two ways to ask about it:
+It shows a report that you can read yourself, and keeps it in the folder `car-reports`: as text (`.txt`) and as data (`.json`), without the VIN or chassis number. If the car cannot be read, it says what to do next. That folder is where you ran the command, usually in your user folder: `explorer .` (Windows) or `open .` (macOS) in the same terminal shows it. Back online, there are two ways to ask about it:
 
 - **Attach the text file to a chat** with Claude or another AI app, also on the phone if you send it there: *"What do these readings mean, and what should I check first?"*
 - **Claude Desktop extension:** choose this folder once as **Report history folder** in the settings of the extension, and restart Claude Desktop. From then on, ask: *"Show me the last saved report of my car, and explain it."* Claude can also compare it with later ones.
@@ -132,7 +132,7 @@ obd2-mcp --version
 obd2-mcp --report --lang ja --save car-reports
 ```
 
-自分でも読めるレポートが表示され、`car-reports` フォルダに、文章（`.txt`）とデータ（`.json`）で残ります。VINや車台番号は含みません。このフォルダは、コマンドを実行した場所（多くはユーザーのフォルダ）にできます。同じターミナルで `explorer .`（Windows）か `open .`（macOS）を実行すると表示されます。ネットにつながったら、次のどちらかで聞けます。
+自分でも読めるレポートが表示され、`car-reports` フォルダに、文章（`.txt`）とデータ（`.json`）で残ります。VINや車台番号は含みません。車を読めないときは、次にすることを日本語で表示します。このフォルダは、コマンドを実行した場所（多くはユーザーのフォルダ）にできます。同じターミナルで `explorer .`（Windows）か `open .`（macOS）を実行すると表示されます。ネットにつながったら、次のどちらかで聞けます。
 
 - **文章のファイルを、チャットに添付する。** Claudeでも、ほかのAIアプリでも構いません。スマートフォンにファイルを送れば、スマートフォンからでも聞けます。「この読み取り結果は何を意味しますか？最初に何を確認すればいいですか？」と聞きます。
 - **Claude Desktopの拡張機能を使う。** 拡張機能の設定の **Report history folder** に一度このフォルダを選び、Claude Desktopを再起動します。その後は、「保存してある最新の車のレポートを見せて、説明して」と頼むだけです。後のレポートと比べることもできます。

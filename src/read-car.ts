@@ -3,12 +3,13 @@ import { carReader, type CollectOptions } from "./readings.js";
 import { partsOf } from "./report-text.js";
 import type { Transport } from "./stream.js";
 
-type Problem = { error?: string; hint?: string };
-export type CarReading = { report: Record<string, unknown> } | { problem: { error: string; hint?: string } };
+type Problem = { error?: string };
+export type CarReading = { report: Record<string, unknown> } | { problem: { error: string } };
 
 /**
  * Reads the car once, as read_diagnostic_report does, and closes the connection. A problem instead of a report in which
- * nothing could be read. There is no time limit: whoever waits here can stop it with `signal`.
+ * nothing could be read; nextStep() (hints.ts) says what to do about it. There is no time limit: whoever waits here can
+ * stop it with `signal`.
  */
 export async function readCar(transport: Transport, { mock = false, signal, ...options }: { mock?: boolean } & CollectOptions = {}): Promise<CarReading> {
   const elm = new Elm327(transport);
@@ -33,7 +34,7 @@ export async function readCar(transport: Transport, { mock = false, signal, ...o
     if ("failure" in collected) problem = JSON.parse(collected.failure.content[0].text);
     else if (partsOf(collected.report).includes("read")) return { report: { schema_version: 1, ...collected.report } };
     else problem = Object.values(collected.report.sections as Record<string, { is_error: boolean; data: Problem }>).find(({ is_error }) => is_error)?.data;
-    return { problem: { error: problem?.error ?? "The car did not answer.", ...(problem?.hint ? { hint: problem.hint } : {}) } };
+    return { problem: { error: problem?.error ?? "The car did not answer." } };
   } finally {
     signal?.removeEventListener("abort", stop);
     await elm.close().catch(() => undefined);

@@ -98,7 +98,7 @@ export abstract class StreamTransport implements Transport {
 
   sendRaw(cmd: string, timeoutMs = DEFAULT_TIMEOUT): Promise<string> {
     const run = async () => {
-      if (this.unusable) throw new Error(`Adapter connection is unusable; reconnect (the reconnect tool) or restart the server: ${this.unusable.message}`);
+      if (this.unusable) throw new Error(`Adapter connection is unusable: ${this.unusable.message}`); // what to do about it stands in hints.ts
       if (cmd !== "ATZ" && this.afterReset) {
         this.afterReset = false;
         // The name may have answered an earlier ATZ than the last one, so another can follow. And characters of an ATZ

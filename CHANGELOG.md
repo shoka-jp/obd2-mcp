@@ -5,12 +5,14 @@
 ### Added
 
 - A reminder to take the adapter out before you drive: it can get in the way of your feet and, left in, drain the battery. The prompts that read a car end with it, `used_car_check` says it before the test drive, and `obd2-mcp --report` shows it as its last line, in English or Japanese. It comes for a real car only, and never in the report itself, because a workshop gets that and you may read it again weeks later.
-- For developers: a page in a browser can read a car with the same code and show the same report, without a server, Node.js or an AI ([how](./docs/browser.md), EN/JA). `dist/browser.js` reaches the adapter with Web Serial (USB, or classic Bluetooth after pairing) or Web Bluetooth. It only reads, and it sends nothing anywhere. Checked with simulated cars, made-up adapters and the emulated Bluetooth of Chromium, not with a real adapter.
+- For developers: a page in a browser can read a car with the same code and show the same report, without a server, Node.js or an AI ([how](./docs/browser.md), EN/JA). `dist/browser.js` reaches the adapter with Web Serial (USB, or classic Bluetooth after pairing) or Web Bluetooth. For every error, also those of the browser itself, `nextStep` says in English or Japanese what the owner can do next. It only reads, and it sends nothing anywhere. Checked with simulated cars, made-up adapters and the emulated Bluetooth of Chromium, not with a real adapter.
 
 ### Changed
 
 - The readable report says at its top when a part of it is missing, for example "Only 2 of the 5 parts of this report could be read; what is missing is unknown, not all right." Before, a report that broke off after the trouble codes began with "light off, none, none", and the gaps showed only further down. A car that never answers for permanent codes or a freeze frame gets no such line; their place in the report says so, as before.
 - `obd2-mcp --report` starts the adapter before it reads the first part, and tries that twice. Before, a start that failed once cost the trouble codes, while the rest of the report was there.
+- `obd2-mcp --report --lang ja` says in Japanese what to do when the car cannot be read, no adapter is found or the report cannot be saved. The error itself follows as it is. Before, all of this was in English.
+- The error of a lost connection no longer says "use the reconnect tool or restart the server". It stood in reports for the workshop, too. Claude still gets this next step, in `hint`.
 - Where the readable report lists no codes, it now says that no code does not mean no fault, and that brakes, airbags, tires and steering were not looked at.
 - For developers: the readings of a car (codes, freeze frame, live data, readiness and the report) stand in a module of their own, `src/readings.ts`, which needs neither the MCP library nor Node.js. So a page in a browser can use the same code as the server. The version of the program stands in `src/version.ts`, too; `npm test` compares it with `package.json`. Nothing changes for users.
 

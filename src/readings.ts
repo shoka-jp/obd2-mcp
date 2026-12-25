@@ -426,9 +426,10 @@ export function carReader(session: Session, { remember = () => {}, now = () => p
         values[name] = { error: err instanceof NoDataError ? "No data: the PID may be unsupported, the ignition may be off, or the vehicle may not have responded." : String(err instanceof Error ? err.message : err) };
       }
     }
-    // When no value could be read, the first error is the cause of all.
+    // When no value could be read, the first error is the cause of all. A link that broke in the middle needs a next step, too.
     const errors = Object.values(values).map(v => ("error" in v ? v.error : undefined));
-    const hint = errors.every(error => error !== undefined) && errorHint(errors[0]!, session.elm.describe());
+    const cause = errors.every(error => error !== undefined) ? errors[0] : errors.find(error => error?.startsWith("Adapter connection is unusable"));
+    const hint = cause && errorHint(cause, session.elm.describe());
     return wrap({ live_data: values, ...(hint ? { hint } : {}), ...(Object.keys(renamed).length ? { names_used: renamed } : {}) });
   };
 

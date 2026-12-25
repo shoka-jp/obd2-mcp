@@ -10,7 +10,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { MockTransport } from '../dist/mock.js';
 import { loadReports } from '../dist/history.js';
-import { readReport } from '../dist/read-report.js';
+import { notFound, readReport } from '../dist/read-report.js';
 import { carWith, ENGINE, GEARBOX, says } from './car-fakes.mjs';
 
 const entry = fileURLToPath(new URL('../dist/index.js', import.meta.url));
@@ -74,6 +74,27 @@ test('when nothing was read, there is a reason and a next step for a terminal, a
   assert.deepEqual(readdirSync(dir), []);
 });
 
+test('in Japanese, what to do comes first, and the error follows as it is', async t => {
+  const problem = async (error, connection = 'serial:COM3@38400') => (await readReport(real({ ...carWith({ '7E8': {} }), describe: () => connection, open: async () => { throw new Error(error); } }), 'ja', undefined)).problem;
+  assert.match(await problem('connect ECONNREFUSED 192.168.0.10:35000', 'tcp:192.168.0.10:35000'), /^WiFiアダプタにつながりませんでした。.*tcp:192\.168\.0\.10:35000 です。\nエラーの原文（英語）：connect ECONNREFUSED 192\.168\.0\.10:35000$/);
+  assert.match(await problem('Could not open serial:COM3: Opening COM3: Access denied. Another program may be using the port. See docs/troubleshooting.md.'), /^ほかのプログラムがこのポートを使っている.*\nエラーの原文（英語）：Could not open serial:COM3/);
+  assert.match(await problem('Something new'), /^アダプタが奥まで挿さっているか.*もう一度実行してください。\nエラーの原文（英語）：Something new$/);
+  assert.match((await readReport(real(carWith({ '7E8': {} })), 'ja', undefined)).problem, /^車がこの問い合わせに答えませんでした。.*「異常なし」という意味ではありません。\nエラーの原文（英語）：.*NO DATA/);
+  const file = join(folder(t), 'file');
+  writeFileSync(file, '');
+  assert.match((await readReport(real(new MockTransport('catalyst')), 'ja', join(file, 'inside'))).problem, /^レポートを保存できませんでした（[A-Z]+）。$/);
+});
+
+test('when the search finds no adapter, the steps are there in both languages', () => {
+  const like = { connection: 'serial:COM5', adapter: 'ACME 9', baud: 115200 };
+  const en = notFound('--report', 'en', like), ja = notFound('--report', 'ja', like);
+  assert.match(en, /^serial:COM5 answers like an ELM327 adapter, but its name is not known: ACME 9\. If it is yours, run obd2-mcp --report --connection serial:COM5 with the environment variable OBD2MCP_BAUD=115200\nOtherwise no adapter answered\.\n- Plug/);
+  assert.match(ja, /^serial:COM5 はELM327アダプタのように応答しましたが、名前（ACME 9）は知られていないものです。ご自分のアダプタなら、環境変数 OBD2MCP_BAUD=115200 を設定して、obd2-mcp --report --connection serial:COM5 を実行してください。\nほかに応答したアダプタはありません。\n- /);
+  assert.match(notFound('--check', 'en'), /^No adapter answered\.\n- Plug the adapter into the car[^]*obd2-mcp --check --connection serial:COM3/);
+  assert.match(notFound('--report', 'ja'), /^アダプタが見つかりませんでした。\n- アダプタを車に挿し[^]*--wifi[^]*--ble[^]*obd2-mcp --report --connection serial:COM3/);
+  for (const text of [en, ja]) assert.equal(text.split('\n').length, 6);
+});
+
 test('a slow car is read to the end: nobody gives up in a terminal', async t => {
   let clock = 0;
   t.mock.method(performance, 'now', () => clock);
@@ -112,6 +133,7 @@ test('the command: the text on stdout, everything else on stderr, and clear word
   const failed = run('--report', '--connection', 'tcp:127.0.0.1:1');
   assert.deepEqual([failed.status, failed.stdout], [1, '']);
   assert.match(failed.stderr, /Nothing could be read, so there is no report\.\n.*ECONNREFUSED[^]*\nIf that does not help, obd2-mcp --check shows which step fails, and what can be said about the adapter\.\n$/);
+  assert.match(run('--report', '--connection', 'tcp:127.0.0.1:1', '--lang', 'ja').stderr, /\n何も読み取れなかったため、レポートはありません。\nWiFiアダプタにつながりませんでした。.*\nエラーの原文（英語）：.*ECONNREFUSED.*\nそれでも読めないときは、obd2-mcp --check を実行してください。.*\n$/);
   for (const [args, expected] of [
     [['--report', '--check'], /--check cannot be combined with --report/],
     [['--report', '--demo'], /--report cannot be combined with --demo/],
