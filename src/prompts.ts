@@ -1,7 +1,9 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { completable } from "@modelcontextprotocol/sdk/server/completable.js";
-import { CONNECT_FIRST, STOP_FIRST, WIFI_FIRST, WITHOUT_INTERNET } from "./instructions.js";
+import { REPORT_FORM } from "./check-car.js";
+import { CONNECT_FIRST, OFFER, STOP_FIRST, WIFI_FIRST, WITHOUT_INTERNET } from "./instructions.js";
+import { VERSION } from "./version.js";
 
 /**
  * Guided prompts for people who do not know which tool to call. Clients show
@@ -52,14 +54,25 @@ function languageOf(computer?: Computer): string {
 }
 
 function compose(steps: string[], extra: string[] = []): string {
-  return [...steps.map((step, i) => `${i + 1}. ${step}`), "", "Rules:", ...[...SHARED_RULES, ...extra].map(rule => `- ${rule}`)].join("\n");
+  return [...[...steps, OFFER_REPORT].map((step, i) => `${i + 1}. ${step}`), "", "Rules:", ...[...SHARED_RULES, ...extra, WRITE_REPORT].map(rule => `- ${rule}`)].join("\n");
 }
 
-/** Before the next drive, not only "when left in for days": the adapter hangs where the feet are. Below everything else, because a note or report above it can be for a workshop. */
+/** Before the next drive, not only "when left in for days": the adapter hangs where the feet are. Below the answer, because a note or report in it can be for a workshop. */
 const UNPLUG =
-  "Last, and only after reading a real car, not the simulated one, tell the user below everything else: when you are done, switch the ignition off and unplug the adapter before the car moves again. It can get in the way of the driver's feet and, left in, drain the battery.";
+  "After reading a real car, not the simulated one, remind the user below all of this: when you are done, switch the ignition off and unplug the adapter before the car moves again. It can get in the way of the driver's feet and, left in, drain the battery.";
 
-/** For the prompts that read a car: which car is connected comes before every other step, and the adapter after all of them. */
+/**
+ * Last of all, below the reminder to unplug, which matters more. When to leave it out is something that the AI finds in the
+ * conversation, above all its own words: "may be unsafe to drive" did not keep a small model from it after its own warning.
+ */
+const OFFER_REPORT =
+  `Below that, as the very last lines, offer a setup report. First look back at the whole conversation, and leave it out if (a) you have told the user to stop driving this car, or to drive it as little as possible (advice for a case that has not come, such as a smell of fuel, does not count), (b) you have offered it before, even if the user did not react, (c) no real adapter was tried (the simulated car does not count), or (d) the adapter or the car did not answer and something is left to try. Otherwise ${OFFER}`;
+
+/** A rule and not a step, so that nobody gets a report without a yes. A closed list of questions, so that no VIN is asked for. The fields are those of the form. */
+const WRITE_REPORT =
+  `If the user wants the setup report, ask only for what is still missing of these: the name of the adapter as sold, the operating system of the computer, and the make, model and year of the car. Write it for the user to paste into ${REPORT_FORM}, in the order of that form: Result, obd2-mcp version (${VERSION}), How you ran it, Operating system, Connection, Adapter, Vehicle, What worked and what did not, Error messages. Leave open what you do not know. Say which readings came, failed or were not tried, not what they showed. Never put in a trouble code, VIN or chassis number, licence plate, place, person's name or network address, even if the user gives one. The user checks and posts it, never you.`;
+
+/** For the prompts that read a car: which car is connected comes before every other step, and the adapter after the answer. */
 const readCar = (steps: string[], extra: string[], last = [UNPLUG]): string => compose([CONNECT_FIRST, ...steps, ...last], extra);
 
 function reported(symptoms: string | undefined): string {
@@ -100,7 +113,7 @@ export function registerPrompts(server: McpServer): void {
               "End with what additional evidence would narrow it down.",
             ],
             [
-              "If the user mentions a loss of power, also put a clear warning first: stop driving when safe and arrange an inspection.",
+              "If the user mentions a loss of power, also put a clear warning first: stop driving when safe and arrange an inspection. Offer no setup report then.",
             ]
           ),
         ].join("\n")

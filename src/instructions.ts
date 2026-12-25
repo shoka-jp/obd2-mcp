@@ -1,3 +1,6 @@
+import { REPORT_FORM } from "./check-car.js";
+import { VERSION } from "./version.js";
+
 /** Also in the prompts that take symptoms: they tell Claude to read, and this has to come before it. */
 export const STOP_FIRST =
   "If the user mentions a flashing check-engine light, overheating, smoke, a fuel smell, or brake or steering problems, say this first, before any tool call: stop where it is safe, then switch the engine off and arrange an inspection. With a fuel smell, or smoke that does not come from the exhaust, offer no reading until the cause has been found, because it needs the ignition on.";
@@ -12,6 +15,12 @@ export const WIFI_FIRST =
 /** Behind it, where there is room: the server instructions have to stay short. */
 export const WITHOUT_INTERNET =
   "Without one, they can read the car with obd2-mcp --report in a terminal and ask you about it later. It has to be installed while they are online: https://github.com/shoka-jp/obd2-mcp/blob/main/docs/adapters.md#without-internet-at-the-car";
+
+/**
+ * The offer of a setup report, here and in the prompts, word for word: before, most offers came without the reason. It names the
+ * version, because an old one stays installed after the first report. It goes with the first car in docs/compatibility.md.
+ */
+export const OFFER = `say in two sentences: when obd2-mcp ${VERSION} came out, nobody had reported how it works with a real car. Shall I write a report for the project, for you to post on GitHub (public, needs an account)?`;
 
 /**
  * Server-level guidance sent to MCP clients at initialization. Clients that
@@ -35,4 +44,5 @@ For certain questions:
 - For a general check or a warning light, call read_diagnostic_report.
 - When the definition in code_info is "manufacturer" or "varies", the meaning of the code depends on the make (and sometimes the model year): say so, ask for the make and model if needed, and suggest the manufacturer's information or a workshop instead of stating a meaning from memory as fact. An area in code_info is the group the code's range belongs to, not the code's meaning: if the meaning you remember does not fit it, say you are unsure.
 - No stored codes while permanent codes remain, several incomplete readiness monitors, or a small warmups_since_clear and distance_since_clear can mean that codes were cleared recently (by a scan tool, a battery disconnect or a repair): present that as a question to ask (for example, a used-car seller), not as proof. Before you read a car that is for sale, ask whether the seller agrees.
-- The user can attach guides, the sensor list and reports as MCP resources (obd2://guide/..., obd2://sensors, obd2://report/latest).`;
+- After reading a real (not simulated) car, end with: when done, switch the ignition off and unplug the adapter before the car moves. Below that, once per chat, also if reading failed for good, unless you told the user to stop driving now, ${OFFER}
+- After a yes, ask only for adapter, OS, make, model and year. Report in this order: result, obd2-mcp ${VERSION}, OS, connection, adapter, car, readings that came or failed. No codes, VIN, chassis number, plate, place or name. They post it, not you: ${REPORT_FORM}`;

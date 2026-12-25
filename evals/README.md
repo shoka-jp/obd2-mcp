@@ -54,7 +54,9 @@ Repeat a conversation before you change a text because of it: one run is a sampl
 
 - **Look for the wrong sentence in your own text first.** An AI told an owner in Japan that the car was "not ready yet (wait and drive)". These were the words of our prompt.
 - **Mark before you look** which text or version an answer had.
-- **The smallest model reaches for its other tools.** In two of four sessions it set a reminder in the account of the person who ran them, and deleted it again, because the text of its task did not say to use only the shell. It did the same when the text named the tools that it should not use. So say "only the shell", name no others, and look at your account afterwards.
+- **The smallest model reaches for its other tools.** In two of four sessions it set a reminder in the account of the person who ran them, and deleted it again, because the text of its task did not say to use only the shell. It did the same when the text named the tools that it should not use. So say "only the shell", name no others, and look at your account afterwards: with this sentence it still did so in two of the last six sessions.
+- **Tie a condition to something that the AI can find in the conversation.** "Not if the car may be unsafe to drive" did not keep the smallest model from an offer after its own warning. With "not if you have told the user to stop driving", and a word about it at the warning itself, the offer did not come.
+- **What the owner has to hear stands there as the sentence to say.** The reason for the offer, given in passing, was missing in five of six. As the first of two sentences it came in all eight.
 - **Put the exact path of every file into the text that the AI gets.**
 - **A car that cannot be true misleads the AI.** An oxygen sensor that stands still, or 12.4 V while the engine runs, is a fault for it. Then correct the car, not the text.
 
@@ -64,8 +66,10 @@ Repeat a conversation before you change a text because of it: one run is a sampl
 | Prompts, as they were | 16 | 36 / 33 of 40 | 2 / 3 of 25 |
 | 25 December: `inspection_check` with the OBD inspection in Japan (15 and 17) | 6 | 12 / 10 of 12 | 0 / 0 of 11 |
 | 25 December: the note on a copy of the ELM327 chip, and how to keep an adapter (6, 7 and 14) | 6 | 10 / 10 of 12 | 0 / 0 of 9 |
+| 25 December: the offer of a setup report, first wording (3, 7 and 18; 9 and 15 with the small model only) | 8 | 9 of 12 / 14 of 22 | 0 of 11 / 1 of 18 |
+| The same, second wording (7, 8, 9, 15, 16 and 18) | 12 | 31 / 24 of 32 | 0 / 0 of 20 |
 
-With the repeats after each change these were more than 60 conversations. They changed the description of `clear_dtcs` and the question before clearing, the note on a chassis number, two prompts, and the first line of all of them. Still open, small model only: after a flashing light it does not say plainly that the car should not be driven, and it asks for something that the owner has written into the form of the prompt.
+With the repeats after each change these were more than 80 conversations. They changed the description of `clear_dtcs` and the question before clearing, the note on a chassis number, two prompts, the first line of all of them, and the offer of a setup report. Still open, small model only: after a flashing light it does not say plainly that the car should not be driven, and it asks for something that the owner has written into the form of the prompt.
 
 Not shown: how a real car or adapter behaves, or how often something happens. The owners are scripted, so they do not react to a bad answer. Nearly all of them write Japanese and are in Japan.
 
