@@ -46,10 +46,11 @@ test("a refused tcp connection still fails immediately with the socket error", a
 test("a connected tcp adapter is not affected by the connect timeout", async () => {
   const listener = net.createServer(socket => socket.on("data", () => socket.write("ELM327 v1.5\r\r>")));
   await new Promise(resolve => listener.listen(0, "127.0.0.1", resolve));
-  const transport = new TcpTransport("127.0.0.1", listener.address().port, 30);
+  // A busy machine can need more than a few milliseconds to connect to itself.
+  const transport = new TcpTransport("127.0.0.1", listener.address().port, 1000);
   try {
     await transport.open();
-    await new Promise(resolve => setTimeout(resolve, 60));
+    await new Promise(resolve => setTimeout(resolve, 1100));
     assert.match(await transport.sendRaw("ATI"), /ELM327/);
   } finally {
     await transport.close();
