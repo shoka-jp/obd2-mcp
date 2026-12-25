@@ -59,6 +59,7 @@ test('real-vehicle reports are saved and come back after a restart for compariso
   assert.equal(compared.earlier.report_number, 2);
   assert.equal(compared.later.report_number, 3);
   assert.equal(readdirSync(dir).length, 3);
+  assert.match((await second.call('format_diagnostic_report', { report_number: 9 })).error, /kept in this session: 1, 2, 3\.$/, 'its own file is not found again');
 });
 
 test('a report that obd2-mcp --report saves while the server is running is found without a restart', async t => {
