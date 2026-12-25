@@ -1,5 +1,5 @@
 import type { CheckTarget } from "./check.js";
-import { atTerminal } from "./hints.js";
+import { nextStep } from "./hints.js";
 import { saveReport } from "./history.js";
 import { readCar } from "./read-car.js";
 import { renderReport, type ReportLanguage } from "./report-text.js";
@@ -21,8 +21,8 @@ export interface ReadReport {
 }
 
 /**
- * What stands below the report, in its language. Errors and their next steps come from the server, in English. "unplug" is for
- * whoever sits in the car now. The report itself does not say it: a workshop gets it, and it is read again weeks later.
+ * What stands below the report, in its language. "unplug" is for whoever sits in the car now. The report itself does not
+ * say it: a workshop gets it, and it is read again weeks later.
  */
 export const BELOW: Record<ReportLanguage, { nothing: string; check: string; kept: (folder: string, text: string, data: string) => string; attach: string; copy: string; save: string; simulated: string; unplug: string }> = {
   en: {
@@ -33,26 +33,55 @@ export const BELOW: Record<ReportLanguage, { nothing: string; check: string; kep
     copy: "To ask about it later, copy this text into a chat with Claude or another AI app.",
     save: "With --save car-reports it is also kept as a file.",
     simulated: "The report of a simulated car is not kept.",
-    unplug: "When you are done, switch off and unplug the adapter before you drive. It can get in the way of your feet and, left in, drain the battery.",
+    unplug: "When you are done, switch the ignition off and unplug the adapter before you drive. It can get in the way of your feet and, left in, drain the battery.",
   },
   ja: {
-    nothing: "何も読み取れなかったため、レポートはありません。アダプタが奥まで挿さっているか、イグニッションがONになっているかを確かめて、もう一度実行してください。くわしい理由（英語）：",
+    nothing: "何も読み取れなかったため、レポートはありません。",
     check: "それでも読めないときは、obd2-mcp --check を実行してください。どの手順で失敗したかと、アダプタについて分かることが、英語で表示されます。",
     kept: (folder, text, data) => `フォルダ ${folder} に保存しました：${text}（読む・添付するためのファイル）、${data}（obd2-mcpが使うデータ）`,
     attach: "後で聞くときは、.txtのファイルを、ClaudeなどのAIアプリのチャットに添付してください。",
     copy: "後で聞くときは、この文章をコピーして、ClaudeなどのAIアプリのチャットに貼り付けてください。",
     save: "--save car-reports を付けると、ファイルにも残ります。",
     simulated: "模擬の車のレポートは保存しません。",
-    unplug: "終わったら電源を切り、走る前にアダプタを抜いてください。足もとのじゃまになり、挿したままだとバッテリーが上がることもあります。",
+    unplug: "終わったらイグニッションをOFFにし、走る前にアダプタを抜いてください。足もとのじゃまになり、挿したままだとバッテリーが上がることもあります。",
   },
 };
 
+/** Why nothing could be read, and what to do. In Japanese that comes first, because the error itself is English. */
+function reasonFor(error: string, connection: string, lang: ReportLanguage): string {
+  const step = nextStep(error, connection, { lang, where: "terminal" });
+  if (lang === "en") return step ? `${error}\n${step}` : error;
+  return `${step ?? "アダプタが奥まで挿さっているか、イグニッションがONになっているかを確かめて、もう一度実行してください。"}\nエラーの原文（英語）：${error}`;
+}
+
+/** The search found no adapter. `like` answers like one, but under a name that is not known. */
+export function notFound(command: string, lang: ReportLanguage, like?: { connection: string; adapter?: string; baud?: number }): string {
+  const speed = like?.baud && like.baud !== 38400 ? `OBD2MCP_BAUD=${like.baud}` : undefined;
+  return (lang === "en" ? [
+    ...(like ? [`${like.connection} answers like an ELM327 adapter, but its name is not known: ${like.adapter}. If it is yours, run obd2-mcp ${command} --connection ${like.connection}${speed ? ` with the environment variable ${speed}` : ""}`] : []),
+    like ? "Otherwise no adapter answered." : "No adapter answered.",
+    "- Plug the adapter into the car and turn the ignition on.",
+    "- Bluetooth: pair it in the operating system settings first. WiFi: join its network and add --wifi.",
+    "- Bluetooth LE only (often sold for iPhone): add --ble (experimental; needs an extra package, see docs/adapters.md).",
+    `- Or give the connection: obd2-mcp ${command} --connection serial:COM3 (see obd2-mcp --list-ports).`,
+  ] : [
+    ...(like ? [`${like.connection} はELM327アダプタのように応答しましたが、obd2-mcpの知らない名前（${like.adapter}）です。ご自分のアダプタなら、${speed ? `環境変数 ${speed} を設定して、` : ""}obd2-mcp ${command} --lang ja --connection ${like.connection} を実行してください。`] : []),
+    like ? "ほかに応答したアダプタはありません。" : "アダプタが見つかりませんでした。",
+    "- アダプタを車に挿し、イグニッションをONにしてください。",
+    "- Bluetooth：先にパソコンの設定でペアリングします。WiFi：アダプタのWiFiにつなぎ、--wifi を付けます。",
+    "- Bluetooth LEだけのアダプタ（iPhone向けに多い）：--ble を付けます（実験的。追加のパッケージが必要です。docs/adapters.md 参照）。",
+    `- または、つなぐ先を指定します：obd2-mcp ${command} --lang ja --connection serial:COM3（名前は obd2-mcp --list-ports で分かります）。`,
+  ]).join("\n");
+}
+
 export async function readReport(target: CheckTarget, language: ReportLanguage, folder: string | undefined, tell: (step: string) => void = () => {}): Promise<ReadReport> {
   const read = await readCar(target.transport, { mock: target.mock, progress: (_, __, ___, message) => tell(message) });
-  if ("problem" in read) return { saved: [], problem: [read.problem.error, ...(read.problem.hint ? [atTerminal(read.problem.hint)] : [])].join("\n") };
+  if ("problem" in read) return { saved: [], problem: reasonFor(read.problem.error, target.transport.describe(), language) };
   const { report } = read;
   const text = renderReport(report, language, unitSystem(process.env));
   if (!folder || target.mock) return { text, saved: [] };
   const kept = saveReport(folder, report, text);
-  return "file" in kept ? { text, saved: [kept.text!, kept.file] } : { text, saved: [], problem: kept.error };
+  if ("file" in kept) return { text, saved: [kept.text!, kept.file] };
+  const [, code] = /\((\w+)\)/.exec(kept.error) ?? [];
+  return { text, saved: [], problem: language === "ja" ? `レポートを保存できませんでした${code ? `（${code}）` : ""}。` : kept.error };
 }

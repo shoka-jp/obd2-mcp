@@ -13,7 +13,7 @@ import { formatPortList, listSerialPorts } from "./ports.js";
 import { runCheck, type CheckTarget } from "./check.js";
 import { findAdapters } from "./discover.js";
 import { reportDir } from "./history.js";
-import { BELOW, readReport } from "./read-report.js";
+import { BELOW, notFound, readReport } from "./read-report.js";
 import { RecordingTransport } from "./record.js";
 import { helpText, unknownArgumentError, unknownArguments } from "./cli.js";
 import { VERSION } from "./version.js";
@@ -184,15 +184,7 @@ async function readWithout(command: "--check" | "--report"): Promise<void> {
   for (const note of result.notes ?? []) console.error(note);
   const found = result.found[0];
   if (!found) {
-    const like = result.checked.find(r => r.status === "elm327_like");
-    stdout.log([
-      ...(like ? [`${like.connection} answers like an ELM327 adapter, but its name is not known: ${like.adapter}. If it is yours, run obd2-mcp ${command} --connection ${like.connection}${like.baud && like.baud !== 38400 ? ` with the environment variable OBD2MCP_BAUD=${like.baud}` : ""}`] : []),
-      like ? "Otherwise no adapter answered." : "No adapter answered.",
-      "- Plug the adapter into the car and turn the ignition on.",
-      "- Bluetooth: pair it in the operating system settings first. WiFi: join its network and add --wifi.",
-      "- Bluetooth LE only (often sold for iPhone): add --ble (experimental; needs an extra package, see docs/adapters.md).",
-      `- Or give the connection: obd2-mcp ${command} --connection serial:COM3 (see obd2-mcp --list-ports).`,
-    ].join("\n"));
+    stdout.log(notFound(command, command === "--report" ? language() : "en", result.checked.find(r => r.status === "elm327_like")));
     process.exitCode = 1;
     return;
   }

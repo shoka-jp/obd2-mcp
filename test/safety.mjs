@@ -1025,7 +1025,7 @@ test('when the link is lost while codes are being cleared, that is uncertain; re
     for (const lost of ['Serial adapter connection closed', 'Timeout waiting for adapter response to "04" (8000 ms)']) {
       let gone = false;
       const car = { ...adapter(), sendRaw: async command => {
-        if (gone) throw new Error(`Adapter connection is unusable; reconnect (the reconnect tool) or restart the server: ${lost}`);
+        if (gone) throw new Error(`Adapter connection is unusable: ${lost}`);
         gone = command === '04';
         if (gone) throw new Error(lost);
         return command === '0101' ? '41 01 00 07 65 04' : 'OK';

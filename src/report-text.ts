@@ -288,7 +288,7 @@ const WHY_JA: Array<[RegExp, string]> = [
   [/UNABLE TO CONNECT|BUS INIT/, "車と通信できませんでした"],
   [/^Vehicle returned NO DATA/, "車から応答がありませんでした"],
   [/^The vehicle answered that it does not support/, "車がこの読み取りに対応していません"],
-  [/Timeout|unusable|closed/, "アダプタが応答しませんでした"],
+  [/Timeout|unusable|closed|did not accept/, "アダプタが応答しませんでした"],
   [/^(?:Incomplete|Invalid frame)|multi-frame response to "[^"]*"$/, "応答の一部が途中で失われました"],
 ];
 

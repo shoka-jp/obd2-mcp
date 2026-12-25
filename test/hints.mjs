@@ -18,7 +18,7 @@ test('common adapter and vehicle errors get a plain-language next step', () => {
     // Unplugging the adapter is not the first thing to try when the ignition was switched off.
     ['Timeout waiting for adapter response to "010C" (8000 ms)', /^The adapter stopped answering\. If the ignition was switched off, turn it ON again\. .*Then ask Claude to reconnect.*If that fails, unplug the adapter/],
     ...['0100', '0101'].map(request => [`The vehicle answered that it does not support "${request}" (7F0111)`, /^The car answered, but .*electric car or one of the newest cars.*SAE J1979-2.*a workshop can read them/]),
-    ['Adapter connection is unusable; restart the server: Serial adapter connection closed', /plugged in/],
+    ['Adapter connection is unusable: Serial adapter connection closed', /plugged in/],
     ['connect ECONNREFUSED 192.168.0.10:35000', /WiFi network.*before joining, set up a second internet connection/],
     ['Timed out after 10000 ms connecting to the adapter at tcp:192.168.0.10:35000.', /WiFi network/],
     ['Adapter rejected ATE0: 12.4V', /find_adapter has already named this device, try once more; if that fails too, obd2-mcp cannot use it/],
@@ -97,7 +97,7 @@ test('after a failed request to clear codes, the next step is to read them again
     'Adapter error for "04": UNABLE TO CONNECT',
     'Adapter error for "04": BUS INIT: ...ERROR',
     'Adapter error for "04": CAN ERROR (not sent: the adapter has just searched for the vehicle)',
-    'Adapter connection is unusable; reconnect (the reconnect tool) or restart the server: Timeout waiting for adapter response to "04" (8000 ms)',
+    'Adapter connection is unusable: Timeout waiting for adapter response to "04" (8000 ms)',
     'Adapter rejected ATE0: ?',
     'connect ECONNREFUSED 192.168.0.10:35000',
   ]) assert.equal(clearingHint(message), undefined, message);
@@ -146,4 +146,6 @@ test('live data: the next step is given when no value could be read, and fits th
   assert.match(await read(() => 'NO DATA\r', ['rpm']), /may not support this reading/);
   assert.equal(await read(command => (command === '010C' ? 'NO DATA\r' : undefined), ['rpm', 'coolant_temp']), undefined, 'the car answers');
   assert.equal(await read(() => undefined, ['no_such_sensor']), undefined);
+  const lost = 'Adapter connection is unusable: Timeout waiting for adapter response to "0105" (8000 ms)';
+  assert.match(await read(command => (command === '010C' ? undefined : new Error(lost)), ['rpm', 'coolant_temp', 'throttle']), /stopped answering.*the reconnect tool/, 'the link broke behind the first value');
 });

@@ -55,7 +55,7 @@ test('it asks the adapter and the car only: no clearing, no number of the car', 
     assert.deepEqual(sent.filter(command => !/^(?:AT\w+|01[\dA-F]{2}|02[\dA-F]{2}00|03|07|0A)$/.test(command)), [], scenario);
   }
   // A page gets no way to send a command of its own through what reads the car.
-  assert.deepEqual(Object.keys(entry).sort(), ['MOCK_SCENARIOS', 'MockTransport', 'StreamTransport', 'VERSION', 'WebBluetoothTransport', 'WebSerialTransport', 'bleRequest', 'probeSerial', 'readCar', 'renderReport']);
+  assert.deepEqual(Object.keys(entry).sort(), ['MOCK_SCENARIOS', 'MockTransport', 'StreamTransport', 'VERSION', 'WebBluetoothTransport', 'WebSerialTransport', 'bleRequest', 'nextStep', 'probeSerial', 'readCar', 'renderReport']);
 });
 
 test('the example in docs/browser.md works, in both languages', () => {
@@ -69,10 +69,11 @@ test('the example in docs/browser.md works, in both languages', () => {
       const navigator = { serial: { requestPort: async () => new FakeSerialPort({ answer }) }, bluetooth: { requestDevice: async ({ filters }) => filters.length && new FakeBluetoothDevice({ answer }) } };
       const show = text => console.log(text);
       ${example}
-      const second = await readCar(await bluetoothLeAdapter());
-      show('LE ' + second.report.sections.read_dtcs.data.stored_dtcs);`);
+      await read(bluetoothLeAdapter);
+      await read(async () => { throw new DOMException("Failed to execute 'requestPort' on 'Serial': No port selected by the user.", 'NotFoundError'); });`);
     assert.equal(stderr, '');
-    assert.match(stdout, /^Part 1 of 5\n[^]*Part 5 of 5\n# Vehicle diagnostic report\n[^]*Stored codes: P0420[^]*\nLE P0420\n$/);
+    const once = 'Part 1 of 5\\n[^]*?Part 5 of 5\\n# Vehicle diagnostic report\\n[^]*?Stored codes: P0420[^]*?as normal\\.\\n+';
+    assert.match(stdout, new RegExp(`^${once}${once}No adapter was chosen\\. Connect again .*\\n$`));
   }
 });
 

@@ -14,10 +14,10 @@
 
 ### Example
 
-The files in `dist` are plain modules without dependencies. Serve the folder, or bundle `dist/browser.js`. The browser opens its dialog only after a tap or click.
+The files in `dist` are plain modules without dependencies. They are in the package of a release, or there after `npm run build`. Serve the folder, or bundle `dist/browser.js`. The browser opens its dialog only after a tap or click.
 
 ```js
-import { bleRequest, probeSerial, readCar, renderReport, WebBluetoothTransport, WebSerialTransport } from "./dist/browser.js";
+import { bleRequest, nextStep, probeSerial, readCar, renderReport, WebBluetoothTransport, WebSerialTransport } from "./dist/browser.js";
 
 const slow = () => show("Still connecting"); // after 5 seconds; it gives up after 20
 const stop = new AbortController(); // for a "Stop" button
@@ -33,11 +33,22 @@ async function bluetoothLeAdapter() { // do not pair it before
   return new WebBluetoothTransport(await navigator.bluetooth.requestDevice(bleRequest()), slow);
 }
 
-const { report, problem } = await readCar(await serialAdapter(), {
-  progress: (number, of, name) => show(`Part ${number} of ${of}`),
-  signal: stop.signal,
-});
-show(report ? renderReport(report, "en") : problem.error); // "ja" for Japanese
+async function read(adapter) {
+  let transport;
+  try {
+    transport = await adapter();
+    const { report, problem } = await readCar(transport, {
+      progress: (number, of) => show(`Part ${number} of ${of}`),
+      signal: stop.signal,
+    });
+    if (problem) throw new Error(problem.error);
+    show(renderReport(report, "en")); // "ja" for Japanese
+  } catch (error) { // the browser's own errors end here, too
+    show(nextStep(error.message, transport?.describe(), { lang: "en", where: "page" }));
+  }
+}
+
+await read(serialAdapter);
 ```
 
 `show` is your function. Put what it gets into the page as text, never as HTML: a part of it comes from the adapter.
@@ -45,6 +56,7 @@ show(report ? renderReport(report, "en") : problem.error); // "ja" for Japanese
 ### Good to know
 
 - `readCar` closes the connection and gives either `report` or `problem`. If the adapter drops out in the middle, there is a report of what was read, and its first line says how much is missing.
+- `nextStep` says for every error what the owner can do next, in English or Japanese and without technical words. It also knows the browser's own errors, such as a dialog that was closed, an adapter that another app is using, or Bluetooth that is off.
 - It takes as long as the car needs: usually seconds, with an older car one or two minutes. Keep the screen on meanwhile.
 - `new MockTransport("catalyst")` is a simulated car for trying, without an adapter. Call `readCar` with `mock: true` then, so that the report says so.
 - Say below the report that the adapter has to come out before the car is driven.
@@ -61,10 +73,10 @@ show(report ? renderReport(report, "en") : problem.error); // "ja" for Japanese
 
 ### 例
 
-`dist` のファイルは、ほかに何も要らないモジュールです。フォルダごと配信するか、`dist/browser.js` をバンドルしてください。ブラウザーは、タップやクリックのあとでしか選択画面を開きません。
+`dist` のファイルは、ほかに何も要らないモジュールです。リリースのパッケージに入っていて、`npm run build` でも作れます。フォルダごと配信するか、`dist/browser.js` をバンドルしてください。ブラウザーは、タップやクリックのあとでしか選択画面を開きません。
 
 ```js
-import { bleRequest, probeSerial, readCar, renderReport, WebBluetoothTransport, WebSerialTransport } from "./dist/browser.js";
+import { bleRequest, nextStep, probeSerial, readCar, renderReport, WebBluetoothTransport, WebSerialTransport } from "./dist/browser.js";
 
 const slow = () => show("Still connecting"); // 5秒たったとき。20秒であきらめる
 const stop = new AbortController(); // 「中止」ボタン用
@@ -80,11 +92,22 @@ async function bluetoothLeAdapter() { // 事前にペアリングしない
   return new WebBluetoothTransport(await navigator.bluetooth.requestDevice(bleRequest()), slow);
 }
 
-const { report, problem } = await readCar(await serialAdapter(), {
-  progress: (number, of, name) => show(`Part ${number} of ${of}`),
-  signal: stop.signal,
-});
-show(report ? renderReport(report, "en") : problem.error); // 日本語は "ja"
+async function read(adapter) {
+  let transport;
+  try {
+    transport = await adapter();
+    const { report, problem } = await readCar(transport, {
+      progress: (number, of) => show(`Part ${number} of ${of}`),
+      signal: stop.signal,
+    });
+    if (problem) throw new Error(problem.error);
+    show(renderReport(report, "en")); // 日本語は "ja"
+  } catch (error) { // ブラウザー自身のエラーもここに来る
+    show(nextStep(error.message, transport?.describe(), { lang: "en", where: "page" }));
+  }
+}
+
+await read(serialAdapter);
 ```
 
 `show` は自分で用意する関数です。受け取った文は、HTMLではなく必ず文字として表示してください。一部はアダプタから来た文だからです。
@@ -92,6 +115,7 @@ show(report ? renderReport(report, "en") : problem.error); // 日本語は "ja"
 ### 知っておくこと
 
 - `readCar` は接続を閉じ、`report` か `problem` のどちらかを返します。途中でアダプタが切れたときは、そこまでに読めた分のレポートになり、最初の行に、どれだけ読めなかったかが書かれます。
+- `nextStep` は、どのエラーにも、車の持ち主が次にできることを、専門用語を使わずに日本語か英語で返します。選択画面を閉じた、ほかのアプリがアダプタを使っている、Bluetoothがオフ、といったブラウザー自身のエラーも分かります。
 - 時間は車しだいです。多くは数秒、古い車では1〜2分かかります。その間は画面を消さないでください。
 - `new MockTransport("catalyst")` は、アダプタなしで試すための模擬の車です。このときは `readCar` に `mock: true` を渡すと、レポートにもそう書かれます。
 - 走る前にアダプタを抜くよう、レポートの下で伝えてください。

@@ -51,7 +51,7 @@ test('every prompt that reads a car first asks which one is connected, and offer
 });
 
 test('every prompt that reads a car ends with the adapter: out before the next drive, and only for a real car', async () => {
-  const last = 'Last, and only after reading a real car, not the simulated one, tell the user below everything else: when you are done, switch off and unplug the adapter before you drive. It can get in the way of your feet and, left in, drain the battery.';
+  const last = 'Last, and only after reading a real car, not the simulated one, tell the user below everything else: when you are done, switch the ignition off and unplug the adapter before the car moves again. It can get in the way of the driver\'s feet and, left in, drain the battery.';
   await withClient(async client => {
     for (const { name } of (await client.listPrompts()).prompts) {
       const body = text(await client.getPrompt({ name, arguments: {} }));
@@ -60,7 +60,7 @@ test('every prompt that reads a car ends with the adapter: out before the next d
       assert.deepEqual(more, [], `${name} says it once`);
       if (name === 'connect_adapter') assert.equal(first, undefined, 'the reading comes only now');
       // Whoever buys a car takes it for a drive in the middle of this.
-      else if (name === 'used_car_check') assert.match(first, /^Before the test drive of a real car, tell the user to switch off and unplug the adapter, .*driver's feet.*once parked: plug the adapter in, call reconnect, then read_diagnostic_report/);
+      else if (name === 'used_car_check') assert.match(first, /^Before the test drive of a real car, tell the user to switch the ignition off and unplug the adapter, .*driver's feet.*once parked: plug the adapter in, call reconnect, then read_diagnostic_report/);
       else assert.equal(first, last, name);
       if (name !== 'connect_adapter' && name !== 'used_car_check') assert.equal(steps.at(-1), last, name);
     }

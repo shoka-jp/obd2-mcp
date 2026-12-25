@@ -189,10 +189,14 @@ export function carReader(session: Session, { remember = () => {}, now = () => p
 
   const wrap = (data: Record<string, unknown>) => {
     const engine = session.elm.engineByMonitors();
+    const text = JSON.stringify(data);
     // Only beside something that this module said: the battery voltage, for example, is what the adapter measures.
-    const said = engine !== undefined && JSON.stringify(data).includes(`"${engine}"`);
+    const said = engine !== undefined && text.includes(`"${engine}"`);
+    // The link broke in the middle: what was read stays, and the next step comes with it.
+    const lost = data.hint === undefined && /Adapter connection is unusable: [^"\\]*/.exec(text)?.[0];
     const payload = {
       ...data,
+      ...(lost ? { hint: errorHint(lost, session.elm.describe()) } : {}),
       ...(said ? { engine_module: { address: engine, known_by: ENGINE_BY_MONITORS } } : {}),
       source: session.elm.describe(),
       ...(session.mock ? { simulated: true, note: data.note ?? MOCK_NOTE } : {}),

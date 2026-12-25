@@ -69,6 +69,7 @@ test('a first command that is lost, and an adapter that is unplugged in the midd
     const text = renderReport(report, 'ja');
     assert.match(text, /^# 車両診断レポート\n\n> \*\*このレポートの5つの部分のうち、[1-4]つしか読めていません/, adapter.name);
     assert.match(text, /記録されたコード：P0420/, 'what was read before stays');
+    assert.doesNotMatch(renderReport(report, 'en'), /reconnect|restart|server|tool/, 'whoever reads it has no such thing');
     // While the adapter is being started: no report, but the reason.
     const { problem } = await readCar(new transport(new adapter({ answer: simulated('catalyst'), loseAfter: 2 })));
     assert.match(problem.error, /adapter connection closed: The device has been lost$|adapter (?:connection closed|did not accept the data: The device has been lost)$/, adapter.name);
