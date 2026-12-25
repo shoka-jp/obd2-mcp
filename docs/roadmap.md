@@ -6,7 +6,7 @@ The goal is to make a vehicle's recorded observations easier to understand and s
 
 ## Available today
 
-GitHub release **v0.10.0** has twenty MCP tools, six guided prompts, 63 live sensors and eight simulated cars ([what they do](../README.md#tools)). It connects to a USB, classic Bluetooth or WiFi adapter when you ask, and to Bluetooth LE-only ones as an experiment. It collects a report for a workshop, compares reports across days and reads the car's own self-test results. [Try the demo](./try-mock.md), or see how to [check a used car](./used-car-check.md).
+GitHub release **v0.10.0** has twenty MCP tools, six guided prompts, 63 live sensors and eight simulated cars ([what they do](../README.md#tools)). It connects to a USB, classic Bluetooth or WiFi adapter when you ask, and to Bluetooth LE-only ones as an experiment. It collects a report for a workshop, compares reports across days and reads the car's own self-test results. Without internet or an AI app, `obd2-mcp --report` reads the report in a terminal. [Try the demo](./try-mock.md), or see how to [check a used car](./used-car-check.md).
 
 The report uses sequential reads, does not read the VIN or chassis number and does not clear codes; it is not a diagnosis. Mock tests do not establish compatibility with a real vehicle or adapter. See the [safety and scope notes](../README.md#safety-and-scope).
 
@@ -21,7 +21,7 @@ The report uses sequential reads, does not read the VIN or chassis number and do
 ### 2. Reduce uncertainty when connecting a real adapter
 
 - **Supported PID discovery:** available since v0.3.0 for `0100`, `0120` and `0140`, with explicit unknown states and partial results; since v0.9.0 it follows the later ranges up to `01A0` when the car advertises them, for the odometer. Next, collect reproducible real-adapter evidence before considering automatic sensor selection.
-- **Evidence from real setups:** document reproducible, privacy-reviewed reports by operating system, connection type, adapter and vehicle context. Reports come in through the [real setup report](https://github.com/shoka-jp/obd2-mcp/issues/new?template=hardware-report.yml) form and are listed in [reported setups](./compatibility.md). Mark only combinations actually tested; mock coverage is not hardware validation.
+- **Evidence from real setups:** document reproducible, privacy-reviewed reports by operating system, connection type, adapter and vehicle context. [The first try with a real car](./first-real-car.md) takes 20 minutes. Reports come in through the [real setup report](https://github.com/shoka-jp/obd2-mcp/issues/new?template=hardware-report.yml) form and are listed in [reported setups](./compatibility.md). Mark only combinations actually tested; mock coverage is not hardware validation.
 - **Connection guidance:** improve troubleshooting for pairing, port selection, timeouts and reconnects based on reproducible reports. After a timeout or disconnect, the `reconnect` tool reopens the connection without a restart (tested with the mock and a local TCP adapter); collect real-adapter reports of how well it recovers.
 
 ### 3. Expand diagnostic evidence carefully
