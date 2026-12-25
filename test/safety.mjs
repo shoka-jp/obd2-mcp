@@ -427,12 +427,45 @@ test('real adapter clearing requires explicit elicitation approval', async () =>
   const old = process.env.OBD2MCP_ENABLE_CLEAR;
   process.env.OBD2MCP_ENABLE_CLEAR = '1';
   try {
-    for (const [approval, allowed] of [[{ action: 'decline' }, false], [{ action: 'accept', content: { approve: false } }, false], [{ action: 'accept', content: { approve: true } }, true]]) {
-      const { client, server } = await clientFor({ '04': '44' }, false, approval);
+    const ticked = { approve: true };
+    for (const [approval, allowed] of [[{ action: 'decline' }, false], [{ action: 'decline', content: ticked }, false], [{ action: 'cancel', content: ticked }, false], [{ action: 'accept', content: { approve: false } }, false], [{ action: 'accept', content: ticked }, true]]) {
+      const car = adapter({ '04': '44' });
+      const { client, server } = await clientFor(car, false, approval);
       try {
         const result = await client.callTool({ name: 'clear_dtcs', arguments: { confirm: true } });
         assert.equal(result.isError === true, !allowed);
+        assert.equal(car.sent.filter(command => command === '04').length, allowed ? 1 : 0); // what was sent counts, not only what is said
         if (allowed) assert.equal(JSON.parse(result.content[0].text).cleared, true);
+      } finally { await client.close(); await server.close(); }
+    }
+  } finally {
+    if (old === undefined) delete process.env.OBD2MCP_ENABLE_CLEAR;
+    else process.env.OBD2MCP_ENABLE_CLEAR = old;
+  }
+});
+
+// The app shows this question itself, so no AI can translate it or add what is missing.
+test('the approval question is in the language that was asked for, and says what is lost', async () => {
+  const old = process.env.OBD2MCP_ENABLE_CLEAR;
+  process.env.OBD2MCP_ENABLE_CLEAR = '1';
+  try {
+    const en = [/^Clear the trouble codes .*cannot be undone, and it does not repair anything\. The codes of all control modules that answer.* cleared together; you cannot choose one code or one module\. .*freeze frame.* erased too.*readiness monitors.* start over\. .*may fail an emissions inspection in some countries\. .*safely parked/, 'Approve clearing the trouble codes'];
+    const ja = [/^接続中の車の故障コードを消しますか？消すと元に戻せず、消しても故障は直りません。応答する制御ユニット.*まとめて消え、コード1つやユニット1つだけを選んで消すことはできません。.*フリーズフレーム.*も消えます.*レディネスモニター.*最初からやり直し.*国によっては排出ガス検査に通らないことがあります。.*安全な場所に停め/, '故障コードの消去を承認する'];
+    // There is no question in Spanish: such a call is refused, and nothing is asked.
+    for (const [language, question] of [[{}, en], [{ language: 'en' }, en], [{ language: 'ja' }, ja], [{ language: 'es' }]]) {
+      const asked = [], car = adapter({ '04': '44' });
+      const { client, server } = await clientFor(car, false, {});
+      client.setRequestHandler(ElicitRequestSchema, async ({ params }) => { asked.push(params); return { action: 'decline' }; });
+      try {
+        const result = await client.callTool({ name: 'clear_dtcs', arguments: { confirm: true, ...language } });
+        assert.equal(result.isError, true);
+        assert.deepEqual(car.sent, []);
+        assert.equal(asked.length, question ? 1 : 0);
+        if (!question) continue;
+        const [message, title] = question;
+        assert.match(result.content[0].text, /user approval was not granted/);
+        assert.match(asked[0].message, message);
+        assert.deepEqual(asked[0].requestedSchema, { type: 'object', properties: { approve: { type: 'boolean', title, default: false } }, required: ['approve'] });
       } finally { await client.close(); await server.close(); }
     }
   } finally {
