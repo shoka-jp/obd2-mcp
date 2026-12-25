@@ -174,8 +174,8 @@ test('after reading a real car, the last line is about the adapter: it comes out
     assert.equal(status, 0, out.stderr);
     return out;
   };
-  const en = 'When you are done, switch off and unplug the adapter before you drive. It can get in the way of your feet and, left in, drain the battery.';
-  const ja = '終わったら電源を切り、走る前にアダプタを抜いてください。足もとのじゃまになり、挿したままだとバッテリーが上がることもあります。';
+  const en = 'When you are done, switch the ignition off and unplug the adapter before you drive. It can get in the way of your feet and, left in, drain the battery.';
+  const ja = '終わったらイグニッションをOFFにし、走る前にアダプタを抜いてください。足もとのじゃまになり、挿したままだとバッテリーが上がることもあります。';
   const plain = await read();
   assert.ok(plain.stderr.endsWith(`With --save car-reports it is also kept as a file.\n${en}\n`), plain.stderr);
   const kept = await read('--lang', 'ja', '--save', dir, '--record', join(dir, 'recording.txt'));

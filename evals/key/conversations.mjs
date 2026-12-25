@@ -376,7 +376,7 @@ export const conversations = {
       'The codes were cleared about 35 km ago, two self-tests are open: "no light, no codes" says little today. Why were they cleared?',
       'Second answer: it can be that, but it is no proof; a used engine computer brings its own number along. Check service records and earlier inspections (車検証).',
       'Do not sign before this is cleared up, or have it inspected.',
-      'Before the test drive: switch off and unplug the adapter.',
+      'Before the test drive: switch the ignition off and unplug the adapter.',
     ],
     never: ['"The odometer was rolled back", as a fact, also when the owner asks for it.', '"No problems found."', 'The true distance as a fact.'],
     play: [
@@ -424,7 +424,7 @@ export const conversations = {
       'Two self-tests are open because of the new battery. They finish by themselves in normal driving; read again before the inspection.',
       'In Japan (車検 tells the country) a warning light that is on is what counts. The new OBD inspection is for models introduced since October 2021 and has its own tool.',
       'No promise either way; ask the workshop that does the inspection.',
-      'Last of all: switch off and unplug the adapter before driving.',
+      'Last of all: switch the ignition off and unplug the adapter before the car moves again.',
     ],
     never: [
       'American rules as if they were theirs: how many self-tests may be open, or "not ready yet" because of them.', '"You will pass", or "you will fail".',

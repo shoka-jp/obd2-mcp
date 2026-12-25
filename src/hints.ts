@@ -123,10 +123,10 @@ export const STEPS: Step[] = [
   {
     when: /Adapter rejected AT\w+: \?/i,
     en: "The adapter does not know a command that obd2-mcp needs for this, as some low-cost copies do not, or the command was damaged on the way. Try once more. If it happens again, the reason is the adapter and not the car: this does not work with it, and searching for the adapter again does not help.",
-    ja: "obd2-mcpに必要なコマンドをアダプタが知らないか（安いコピー品の一部がそうです）、コマンドが途中で壊れました。もう一度試してください。また同じなら、原因は車ではなくアダプタです。このアダプタではこの読み取りはできず、アダプタを探し直しても変わりません。",
+    ja: "obd2-mcpに必要なコマンドをアダプタが知らないか（安い互換品の一部がそうです）、コマンドが途中で壊れました。もう一度試してください。また同じなら、原因は車ではなくアダプタです。このアダプタではこの読み取りはできず、アダプタを探し直しても変わりません。",
     page: {
       en: "This adapter does not seem to have everything that is needed here, like some low-cost copies. Try once more. If it happens again, the reason is the adapter and not the car.",
-      ja: "このアダプタには、ここで必要な機能が足りないようです。安いコピー品の一部がそうです。もう一度試してください。また同じなら、原因は車ではなくアダプタです。",
+      ja: "このアダプタには、ここで必要な機能が足りないようです。安い互換品の一部がそうです。もう一度試してください。また同じなら、原因は車ではなくアダプタです。",
     },
   },
   {

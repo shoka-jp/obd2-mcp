@@ -33,7 +33,7 @@ export const BELOW: Record<ReportLanguage, { nothing: string; check: string; kep
     copy: "To ask about it later, copy this text into a chat with Claude or another AI app.",
     save: "With --save car-reports it is also kept as a file.",
     simulated: "The report of a simulated car is not kept.",
-    unplug: "When you are done, switch off and unplug the adapter before you drive. It can get in the way of your feet and, left in, drain the battery.",
+    unplug: "When you are done, switch the ignition off and unplug the adapter before you drive. It can get in the way of your feet and, left in, drain the battery.",
   },
   ja: {
     nothing: "何も読み取れなかったため、レポートはありません。",
@@ -43,7 +43,7 @@ export const BELOW: Record<ReportLanguage, { nothing: string; check: string; kep
     copy: "後で聞くときは、この文章をコピーして、ClaudeなどのAIアプリのチャットに貼り付けてください。",
     save: "--save car-reports を付けると、ファイルにも残ります。",
     simulated: "模擬の車のレポートは保存しません。",
-    unplug: "終わったら電源を切り、走る前にアダプタを抜いてください。足もとのじゃまになり、挿したままだとバッテリーが上がることもあります。",
+    unplug: "終わったらイグニッションをOFFにし、走る前にアダプタを抜いてください。足もとのじゃまになり、挿したままだとバッテリーが上がることもあります。",
   },
 };
 
