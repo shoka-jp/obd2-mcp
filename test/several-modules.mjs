@@ -701,12 +701,27 @@ test('a report on such a car: two requests more, the modules by name in English 
   // Another module gave this value in the second report, with a counter of its own: no sign that codes were cleared.
   const distance = (module, value) => ({ ...report, sections: { ...report.sections, read_live_data: { is_error: false, data: { live_data: { distance_since_clear: { value, unit: 'km', ...(module ? { module } : {}) } } } } } });
   const counted = (...reports) => compareReports(...reports.map(report => ({ report })));
-  const { live_data: { distance_since_clear: other }, observations } = counted(distance('7E8', 5000), distance('7E9', 300));
-  assert.deepEqual([other.earlier, other.later, other.change], [5000, 300, null]);
-  assert.match(other.note, /different control modules/);
-  assert.doesNotMatch(observations.join(), /cleared/);
+  for (const [earlierModule, laterModule] of [['7E8', '7E9'], [undefined, '7E9'], ['7E9', undefined], [undefined, '7EA']]) {
+    const { live_data: { distance_since_clear: other }, observations: pairObservations } = counted(distance(earlierModule, 5000), distance(laterModule, 300));
+    assert.deepEqual([other.earlier, other.later, other.change], [5000, 300, null]);
+    assert.match(other.note, /different control modules/);
+    assert.doesNotMatch(pairObservations.join(), /cleared/);
+  }
+  const missingOneSide = counted(distance(undefined, null), distance('7E9', 300));
+  assert.deepEqual([missingOneSide.live_data.distance_since_clear.earlier, missingOneSide.live_data.distance_since_clear.later, missingOneSide.live_data.distance_since_clear.change], [null, 300, null]);
+  assert.equal(missingOneSide.live_data.distance_since_clear.note, undefined);
   // A name in only one of the reports is no difference: the car may have named its modules only then.
   for (const module of ['7E8', undefined]) assert.match(counted(distance('7E8', 5000), distance(module, 300)).observations.join(), /distance_since_clear went down \(5000 to 300\)/);
+  // End-to-end session comparison: unnamed engine report vs multi-module report where another module answers the counter.
+  const singleEngine = { ...ENGINE, '0120': '412000030000', '0131': '41311388' };
+  const dualEngine = { ...ENGINE, '0120': '412000010000' };
+  const dualGearbox = { ...GEARBOX, '0120': '412000020000', '0131': '4131012C' };
+  const r1 = await (await session(t, carWith({ '7E8': singleEngine })))('read_diagnostic_report', { pids: ['distance_since_clear'] });
+  const r2 = await (await session(t, carWith({ '7E8': dualEngine, '7E9': dualGearbox })))('read_diagnostic_report', { pids: ['distance_since_clear'] });
+  const comparedDual = compareReports({ report: r1 }, { report: r2 });
+  assert.equal(comparedDual.live_data.distance_since_clear.change, null);
+  assert.match(comparedDual.live_data.distance_since_clear.note, /different control modules/);
+  assert.doesNotMatch(comparedDual.observations.join(), /cleared/);
   // The codes of a module that was silent in one report are neither new nor gone.
   const result = compareReports({ report: before }, { report });
   assert.deepEqual([result.stored_dtcs.status, result.stored_dtcs.reason], ['unknown', 'not the same control modules answered in both reports']);

@@ -250,7 +250,8 @@ export function compareReports(earlierInput: CompareInput, laterInput: CompareIn
     const { value: b, module: to } = liveL[name] ?? { value: null };
     // When the engine was silent, another module can have given the value. Each one has its own counters, for example of the
     // distance since the codes were cleared, so the difference says nothing.
-    const others = typeof from === "string" && typeof to === "string" && from !== to;
+    const moduleId = (m: unknown) => (typeof m === "string" ? m : "");
+    const others = a !== null && b !== null && !sameSources(moduleId(from), moduleId(to));
     liveData[name] = {
       unit: PID_BY_NAME.get(name)!.unit,
       earlier: a,
