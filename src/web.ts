@@ -42,6 +42,7 @@ export class WebSerialTransport extends StreamTransport {
   private reader: ReadableStreamDefaultReader<Uint8Array> | null = null;
   private writer: WritableStreamDefaultWriter<Uint8Array> | null = null;
   private listening: Promise<void> = Promise.resolve();
+  private closing: Promise<void> | undefined;
   private attempt = new AbortController();
   constructor(private port: WebSerialPort, private baudRate = 38400, private stillConnecting?: () => void) { super(); }
 
@@ -92,7 +93,12 @@ export class WebSerialTransport extends StreamTransport {
     this.writer.write(new TextEncoder().encode(data)).catch(err => this.fail(new Error(`Serial adapter connection closed: ${reason(err)}`), gen));
   }
 
-  async close(): Promise<void> {
+  /** "Stop" and the end of readCar() or probeSerial() meet here: whoever comes second waits for the first, and then the port is free. */
+  close(): Promise<void> {
+    return (this.closing ??= this.end().finally(() => { this.closing = undefined; }));
+  }
+
+  private async end(): Promise<void> {
     this.endConnection();
     this.attempt.abort(CLOSED());
     const { reader, writer } = this;
@@ -249,6 +255,7 @@ export async function probeSerial(port: WebSerialPort, { rates = RATES, timeoutM
       result = { problem: "not_elm327", detail: `Not an ELM327 adapter: ${answer.detail}` };
     } catch (err) {
       // Silence can be the wrong speed. A port that cannot be opened, or is gone, does not get better with another one.
+      if (signal?.aborted) return { problem: "error", detail: "The report was stopped before it began" };
       const detail = reason(err);
       if (!/^Timeout waiting/.test(detail)) return { problem: "error", detail };
     } finally {

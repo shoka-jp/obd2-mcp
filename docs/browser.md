@@ -10,7 +10,7 @@
 
 - **Only read.** `dist/browser.js` offers the diagnostic report and nothing else. It does not ask for the VIN or chassis number and does not clear codes. A test watches every request.
 - **Send nothing.** The code asks no server. What becomes of the report is up to your page, so tell its readers.
-- **Where:** in browsers with these interfaces, for example Chrome and Edge on a computer. Chrome on Android has Web Bluetooth, and since version 138 it reaches paired Bluetooth adapters with Web Serial, too. Safari and all browsers on an iPhone have neither. The pages linked above list the others. In your page, look for `navigator.serial` and `navigator.bluetooth`, not for the name of a browser. It needs `https:` or `localhost`.
+- **Where:** in browsers with these interfaces, for example Chrome and Edge on a computer. Chrome on Android has Web Bluetooth, and since version 138 it reaches paired Bluetooth adapters with Web Serial, too. Safari has neither, nor have Chrome and the other usual browsers on an iPhone. The pages linked above list the others. In your page, look for `navigator.serial` and `navigator.bluetooth`, not for the name of a browser. It needs `https:` or `localhost`.
 
 ### Example
 
@@ -57,7 +57,7 @@ show(report ? renderReport(report, "en") : problem.error); // "ja" for Japanese
 
 - **読むだけです。** `dist/browser.js` にあるのは診断レポートだけです。VINや車台番号は尋ねず、コードも消去しません。送るコマンドはすべてテストで確かめています。
 - **どこにも送りません。** このコードはサーバーと通信しません。レポートをどう扱うかはページしだいなので、使う人に伝えてください。
-- **使えるブラウザー：** この2つの機能があるブラウザーです。たとえばパソコンのChromeとEdgeです。AndroidのChromeはWeb Bluetoothが使え、バージョン138からは、ペアリング済みのBluetoothアダプタにもWeb Serialでつながります。Safariと、iPhoneのすべてのブラウザーには、どちらもありません。ほかのブラウザーは、上のリンク先の表で確認できます。ページの中では、ブラウザーの名前ではなく、`navigator.serial` と `navigator.bluetooth` があるかで判断してください。ページは `https:` か `localhost` で開く必要があります。
+- **使えるブラウザー：** この2つの機能があるブラウザーです。たとえばパソコンのChromeとEdgeです。AndroidのChromeはWeb Bluetoothが使え、バージョン138からは、ペアリング済みのBluetoothアダプタにもWeb Serialでつながります。Safariと、iPhoneのChromeなど一般的なブラウザーには、どちらもありません。ほかのブラウザーは、上のリンク先の表で確認できます。ページの中では、ブラウザーの名前ではなく、`navigator.serial` と `navigator.bluetooth` があるかで判断してください。ページは `https:` か `localhost` で開く必要があります。
 
 ### 例
 

@@ -615,12 +615,14 @@ export function carReader(session: Session, { remember = () => {}, now = () => p
       }],
       ["read_readiness", "readiness monitors", readReadiness],
     ] as const;
+    const stopped = () => ({ failure: fail(new Error("The report was stopped before it was complete, so it was not kept.")) });
     for (const [i, [name, title, read]] of readers.entries()) {
+      if (signal?.aborted) return stopped(); // before the first part, too: then there is nothing to tell any more
       await progress?.(i + 1, readers.length, name, `Reading ${title} (${i + 1} of ${readers.length})`);
       const result = late() ? fail(new Error(NO_TIME)) : await read();
       // Never keep or save a report the user stopped, or one of two cars.
       if (session.elm !== elm) return { failure: fail(new Error(SWITCHED)) };
-      if (signal?.aborted) return { failure: fail(new Error("The report was stopped before it was complete, so it was not kept.")) };
+      if (signal?.aborted) return stopped();
       const data: Record<string, unknown> = JSON.parse(result.content[0].text);
       // Source can contain the local serial path or adapter's network address.
       // Keep it out of a report intended for sharing with a workshop.

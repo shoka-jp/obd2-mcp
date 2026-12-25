@@ -34,13 +34,13 @@ export class FakeSerialPort {
   readable = null; writable = null; opened = []; closed = 0; state = 'closed';
   constructor({ baudRate, info = {}, wrongSpeed = 'silent', hangs = false, busy = false, ...adapter }) {
     Object.assign(this, { baud: baudRate, info, wrongSpeed, hangs, busy });
-    this.adapter = new Adapter({ piece: 1000, ...adapter }, bytes => { if (this.readable) this.out.enqueue(bytes); }, () => this.lose());
+    this.adapter = new Adapter({ piece: 1000, ...adapter }, bytes => { if (this.state === 'open') this.out.enqueue(bytes); }, () => this.lose());
   }
   get sent() { return this.adapter.sent; }
   getInfo() { return this.info; }
   async open({ baudRate, bufferSize = 255 }) {
     if (this.state === 'opening') throw problem('InvalidStateError', 'A call to open() is already in progress.');
-    if (this.state === 'open') throw problem('InvalidStateError', 'The port is already open.');
+    if (this.state === 'open' || this.state === 'closing') throw problem('InvalidStateError', 'The port is already open.');
     this.opened.push(baudRate);
     if (this.busy || this.gone) throw problem('NetworkError', 'Failed to open serial port.');
     this.state = 'opening';
@@ -64,8 +64,10 @@ export class FakeSerialPort {
   }
   async close() {
     if (this.gone) { this.state = 'closed'; return; }
-    if (this.state !== 'open') throw problem('InvalidStateError', 'The port is already closed.');
+    if (this.state !== 'open') throw problem('InvalidStateError', this.state === 'closing' ? 'A call to close() is already in progress.' : 'The port is already closed.');
     if (this.readable.locked || this.writable.locked) throw new TypeError('Cannot cancel a locked stream');
+    this.state = 'closing';
+    for (let i = 0; i < 200; i++) await null; // it takes a moment
     Object.assign(this, { readable: null, writable: null, state: 'closed' });
     this.closed++;
   }

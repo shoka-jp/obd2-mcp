@@ -114,7 +114,10 @@ test('"stop" works at once, also while connecting, and nothing is sent afterward
       const adapter = make(when === 'connecting' ? { hangs: true } : { ms: 1, answer: command => (command === '03' ? null : simulated('catalyst')(command)) });
       setTimeout(() => stop.abort(), when === 'connecting' ? 50 : 1500);
       const started = performance.now();
-      const { report, problem } = await readCar(new Transport(adapter), { signal: stop.signal });
+      const parts = [];
+      const { report, problem } = await readCar(new Transport(adapter), { signal: stop.signal, progress: number => { parts.push(number); } });
+      if (adapter.state && when !== 'connecting') assert.equal(adapter.state, 'closed', 'whoever starts again at once finds the port free');
+      assert.deepEqual(parts, when === 'connecting' ? [] : [1], 'no more news after the stop');
       assert.ok(performance.now() - started < 4000, `${Transport.name}, ${when}: ${performance.now() - started}`);
       assert.equal(report, undefined);
       assert.match(problem.error, /^The report was stopped/);
@@ -125,6 +128,10 @@ test('"stop" works at once, also while connecting, and nothing is sent afterward
       assert.ok(adapter.state ? adapter.state === 'closed' : !adapter.gatt.connected, `${Transport.name}, ${when}: the adapter is free`);
     }
   }
+  const searched = new FakeSerialPort({ answer: () => null });
+  const enough = new AbortController();
+  setTimeout(() => enough.abort(), 50);
+  assert.deepEqual([await probeSerial(searched, { signal: enough.signal }), searched.state], [{ problem: 'error', detail: 'The report was stopped before it began' }, 'closed']);
   const already = new AbortController();
   already.abort();
   const port = new FakeSerialPort({ answer: simulated('catalyst') });
@@ -172,6 +179,13 @@ test('the first Bluetooth LE connection may fail once, and what is no adapter ge
     assert.deepEqual([device.connects, report?.sections.read_dtcs.data.stored_dtcs], [2, []], fault);
     assert.ok(performance.now() - started > 900, 'a moment later');
   }
+  // "Stop" in the pause between the two attempts.
+  const stopped = new FakeBluetoothDevice({ answer: simulated('healthy'), fails: 1 });
+  const stop = new AbortController();
+  setTimeout(() => stop.abort(), 300);
+  await readCar(new WebBluetoothTransport(stopped), { signal: stop.signal });
+  await new Promise(done => setTimeout(done, 1100));
+  assert.deepEqual([stopped.connects, stopped.gatt.connected], [1, false], 'nobody connects after the stop');
   const gone = new FakeBluetoothDevice({ answer: simulated('healthy'), fails: 9 });
   await assert.rejects(new WebBluetoothTransport(gone).open(), /^Error: Could not connect to the Bluetooth LE adapter: Connection attempt failed$/);
   assert.equal(gone.connects, 2);
