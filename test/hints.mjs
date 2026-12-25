@@ -34,7 +34,7 @@ test('common adapter and vehicle errors get a plain-language next step', () => {
     ...['Unexpected response to "0105": 410C0BB8', 'Unexpected response to "07": 43 01 04 20', 'Unexpected response to "0101": 014 | 0:490201314847', 'Invalid response to "0101": Unexpected answer from 7E8: 410C0BB8', 'Unexpected answer to ATRV: 410C0BB8'].map(text => [text, /does not fit the request.*out of step.*reconnect/]),
     ...['"0105": 4105', '"020C00": 420C001F4', '"03": 4301042', '"0105": 1057B', '"0105": 41057'].map(text => [`Unexpected response to ${text}`, /lost on the way.*Read again/]),
     ['Ambiguous response to "03": 2 control modules answered (10, 18); their codes are not combined', /More than one control module.*not a fault/],
-    ...['Incomplete DTC response: a part of the answer is missing', 'Incomplete multi-frame response to "03"', 'Invalid frame sequence for "0902"', 'Ambiguous DTC response: unexpected trailing data',
+    ...['Incomplete DTC response: a part of the answer is missing', 'Incomplete multi-frame response to "03"', 'Ambiguous multi-frame response to "03"', 'Invalid frame sequence for "0902"', 'Ambiguous DTC response: unexpected trailing data',
       'Incomplete stored DTC response: vehicle reports 3 code(s), received 2'].map(text => [text, /lost on the way.*says nothing about the car\. Read again/]),
     ...['Unexpected response to "03": the car', 'Invalid response to "0105": 7E8', 'Not every control module could be read (7E8 stored_dtcs: 7E8'].map(text => [`${text} asked for more time (7F0378), but its answer did not come in time`, /not a fault.*says nothing about the codes.*wait a few seconds and read again/]),
   ]) {

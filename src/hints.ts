@@ -49,12 +49,12 @@ const HINTS: Array<[RegExp, string]> = [
     "More than one control module of the car sent the VIN or chassis number, and the answer does not show which line is whose. This is not a fault of the car. Read the trouble codes once (read_dtcs): obd2-mcp then knows that this car has several control modules. After that, read the number again. If that does not help, take it from the registration document.",
   ],
   [
-    // Two lines that begin with the same answer code (4101... | 4101...).
-    /Ambiguous or invalid response to "(?!0902)[^"]*": (4[\dA-F]{1,3})[\dA-F ]* \| \1/i,
+    // Two lines that begin with the same answer code (4101... | 4101...), or two answers of which one takes several lines.
+    /Ambiguous (?:or invalid response to "(?!0902)[^"]*": (4[\dA-F]{1,3})[\dA-F ]* \| \1|multi-frame response to "[^"]*": more than one answer)/i,
     "More than one control module of the car answered this request, for example the engine and the automatic transmission, but the answer does not show which line is whose, and obd2-mcp does not mix them. This is not a fault of the car. Readings that only the engine answers still work, for example rpm (read_live_data). For the others, use another adapter or ask a workshop.",
   ],
   [
-    /^(?:Incomplete |Invalid frame sequence|Invalid response to "[^"]*": (?!Unexpected|More than one)|Ambiguous DTC response|Ambiguous or invalid response to "0902")|a line does not name its control module/i,
+    /^(?:Incomplete |Invalid frame sequence|Invalid response to "[^"]*": (?!Unexpected|More than one)|Ambiguous DTC response|Ambiguous multi-frame response|Ambiguous or invalid response to "0902")|a line does not name its control module/i,
     PART_LOST,
   ],
   [

@@ -622,7 +622,10 @@ export class Elm327 {
       const frames = lines.filter(l => /^[0-9A-F]:/i.test(l));
       const lengths = lines.filter(l => /^[0-9A-F]{3}$/i.test(l));
       if (lengths.length !== 1 || frames.length + lengths.length !== lines.length) {
-        throw new Error(`Ambiguous multi-frame response to "${cmd}"`);
+        // Two lines that begin an answer: two modules, and this adapter does not name them. Reading again does not change that.
+        const begins = lines.filter(l => compact(l).replace(/^0:/, "").startsWith(expectPrefix.toUpperCase())).length;
+        const why = begins > 1 ? ": more than one answer, and the adapter does not name the control modules" : "";
+        throw new Error(`Ambiguous multi-frame response to "${cmd}"${why}`);
       }
       const length = parseInt(lengths[0], 16) * 2;
       for (const [i, line] of frames.entries()) {

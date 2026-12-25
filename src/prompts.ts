@@ -22,28 +22,53 @@ const LANGUAGES = ["日本語", "English", "Español", "Português", "Français"
 
 /** Suggested in clients that support argument completion; any language name is accepted. */
 const languageArg = completable(
-  optionalText('Reply language, for example "Japanese" or "日本語". Omit to use the language of the conversation.'),
+  optionalText('Reply language / 返答の言語, for example 日本語 or English. If empty: the language you write in, or else that of this computer.'),
   value => LANGUAGES.filter(name => name.toLowerCase().startsWith((value ?? "").trim().toLowerCase()))
 );
 
-function compose(steps: string[], language: string | undefined, extra: string[] = []): string {
-  const lines = [...steps.map((step, i) => `${i + 1}. ${step}`), "", "Rules:", ...[...SHARED_RULES, ...extra].map(rule => `- ${rule}`)];
-  const reply = language?.trim() ? `Write your reply in ${language.trim()}.` : "Reply in the language of this conversation.";
-  return [...lines, "", reply].join("\n");
+/**
+ * The first line of every prompt: who speaks, and the language of the reply. The text is English and can be all that the AI sees;
+ * with this line at the end, a small model took it for the words of the user. If no language is named, the computer shows one.
+ * "English" can also mean that the server was not told it: on macOS and Linux, apps pass on only a few environment variables. The
+ * time zone still shows a computer in Japan.
+ */
+export function opening(language?: string, computer?: Computer): string {
+  const start = "This text comes from a menu, not from the user. Reply in ";
+  if (language?.trim()) return `${start}${language.trim()}.`;
+  return `${start}${languageOf(computer)}, unless the user has written in another language.`;
+}
+
+type Computer = Pick<Intl.ResolvedDateTimeFormatOptions, "locale" | "timeZone">;
+
+function languageOf(computer?: Computer): string {
+  try {
+    const { locale, timeZone } = computer ?? Intl.DateTimeFormat().resolvedOptions();
+    const own = new Intl.Locale(locale).minimize(); // ja-JP is ja, but zh-TW stays: it is written differently
+    const known = own.language === "en" ? undefined : new Intl.DisplayNames([locale], { type: "language" }).of(own.baseName);
+    return known ?? (timeZone === "Asia/Tokyo" ? '日本語 and add "English? Just ask."' : "English");
+  } catch {
+    return "English"; // Node can be built without Intl; the prompt is worth more than its language
+  }
+}
+
+function compose(steps: string[], extra: string[] = []): string {
+  return [...steps.map((step, i) => `${i + 1}. ${step}`), "", "Rules:", ...[...SHARED_RULES, ...extra].map(rule => `- ${rule}`)].join("\n");
 }
 
 /** For the prompts that read a car: which car is connected comes before every other step. */
-const readCar: typeof compose = (steps, language, extra) => compose([CONNECT_FIRST, ...steps], language, extra);
+const readCar: typeof compose = (steps, extra) => compose([CONNECT_FIRST, ...steps], extra);
 
 function reported(symptoms: string | undefined): string {
   const text = symptoms?.trim();
   const words = text
     ? `The user reports (their words, not verified by the vehicle):\n"""\n${text}\n"""`
     : "The user has not described symptoms. Ask for them briefly only if they would change what to check.";
-  return `${words}\n\n${STOP_FIRST}`;
+  return `${words}\n\n${STOP_FIRST} Read data only while the car is safely parked.`;
 }
 
-const message = (text: string) => ({ messages: [{ role: "user" as const, content: { type: "text" as const, text } }] });
+const message = (language: string | undefined, text: string) => ({
+  messages: [{ role: "user" as const, content: { type: "text" as const, text: `${opening(language)}\n\n${text}` } }],
+});
 
 export function registerPrompts(server: McpServer): void {
   server.registerPrompt(
@@ -55,6 +80,7 @@ export function registerPrompts(server: McpServer): void {
     },
     ({ symptoms, language }) =>
       message(
+        language,
         [
           "Help me understand why my check-engine (MIL) light is on, using the obd2 tools.",
           "",
@@ -69,7 +95,6 @@ export function registerPrompts(server: McpServer): void {
               "List inexpensive checks in a sensible order (for example a loose fuel cap for an EVAP code), then what to tell a workshop. Separate what the vehicle reported from the user's description.",
               "End with what additional evidence would narrow it down.",
             ],
-            language,
             [
               "If the user mentions a loss of power, also put a clear warning first: stop driving when safe and arrange an inspection.",
             ]
@@ -82,25 +107,24 @@ export function registerPrompts(server: McpServer): void {
     "workshop_handover",
     {
       title: "Prepare a workshop handover note",
-      description: "Collect a timestamped diagnostic report and turn it into a concise note to share with a mechanic, with unknowns and errors kept visible.",
+      description: "Collect a timestamped diagnostic report for a mechanic and put a short note in front of it: your words, what could not be read, and questions.",
       argsSchema: { symptoms: optionalText("Symptoms to include as reported by the driver."), language: languageArg },
     },
     ({ symptoms, language }) =>
       message(
+        language,
         [
-          "Prepare a handover note for a workshop from my car's OBD-II data.",
+          "Prepare a handover note for a mechanic from my car's OBD-II data.",
           "",
           reported(symptoms),
           "",
           readCar(
             [
-              "Call read_diagnostic_report with no arguments, then format_diagnostic_report (language ja if the reply is in Japanese, otherwise en) and give its text to the user unchanged as the report to hand over.",
-              "Then add a short covering note with these sections: collection time and data source; driver-reported symptoms (quoted, marked as reported); stored, pending and permanent codes with MIL state; freeze frame; live readings; readiness monitors; values that were unavailable, unknown or failed, with the error text; questions for the workshop.",
-              "Keep freeze-frame values separate from live readings and keep the original units.",
-              "Keep the covering note short enough to read at the counter. Do not add a diagnosis or repair recommendation, and do not edit the formatted report.",
+              "Call read_diagnostic_report with no arguments, then format_diagnostic_report (language ja if the reply is in Japanese, otherwise en).",
+              "Write a note of at most ten lines, to be read at the counter: the user's words, quoted and marked as theirs; in one plain line, what could not be read and why, without error text; and questions for the mechanic. Repeat nothing else from the report. No diagnosis and no repair recommendation.",
+              "Give the user the note first and the text of the report under it, unchanged.",
             ],
-            language,
-            ["Leave out the VIN or chassis number, names, contact details, licence plates and private network addresses. Adapter error text can contain device details; shorten it if it is not useful to the mechanic."]
+            ["Leave out the VIN or chassis number, names, contact details, licence plates and private network addresses."]
           ),
         ].join("\n")
       )
@@ -115,9 +139,10 @@ export function registerPrompts(server: McpServer): void {
     },
     ({ adapter, language }) =>
       message(
+        language,
         [
           "Help me connect obd2-mcp to my real ELM327 adapter.",
-          adapter?.trim() ? `\nMy adapter: ${adapter.trim()}` : "",
+          adapter?.trim() ? `\nMy adapter (the user's words): ${adapter.trim()}` : "",
           "",
           compose(
             [
@@ -129,7 +154,6 @@ export function registerPrompts(server: McpServer): void {
               "After use_adapter succeeds, call read_supported_pids and explain the results. An adapter reply alone does not prove vehicle communication.",
               "Explain that this connection lasts until the extension or client restarts. To keep it, set Adapter connection in the Claude Desktop extension settings to the same value; in other clients, set OBD2MCP_CONNECTION (for example claude mcp add obd2 --env OBD2MCP_CONNECTION=serial:COM3 -- ...).",
             ],
-            language,
             ["Ask the user to work with the vehicle safely parked, ignition on, and the engine off or idling outdoors."]
           ),
         ].join("\n")
@@ -148,6 +172,7 @@ export function registerPrompts(server: McpServer): void {
     },
     ({ notes, language }) =>
       message(
+        language,
         [
           "Help me check a used car I am thinking of buying, using the obd2 tools.",
           "",
@@ -166,7 +191,6 @@ export function registerPrompts(server: McpServer): void {
               "Suggest reading again after the test drive, once parked: call read_diagnostic_report with no arguments, then compare_diagnostic_reports to see what changed since the first report, including permanent codes. A pending code that appears, or monitors that complete, add evidence; one drive may not complete every monitor.",
               "Reply with a short summary first, readable on site, then questions to ask the seller, then what a professional pre-purchase inspection should check. Say clearly that a scan without codes is not a clean bill of health, because many mechanical faults never set a code.",
             ],
-            language,
             [
               "Only read data with the seller's permission. Never clear codes on a car you do not own, and do not suggest it.",
               "Do not estimate the car's value or tell the user whether to buy it; give them the evidence and questions to decide.",
@@ -188,28 +212,29 @@ export function registerPrompts(server: McpServer): void {
     },
     ({ vehicle, language }) =>
       message(
+        language,
         [
           "Help me check whether my car is ready for an emissions inspection, using the obd2 tools.",
           "",
           vehicle?.trim()
             ? `About the car (the user's words, not verified by the vehicle):\n"""\n${vehicle.trim()}\n"""`
-            : "I have not said the model year, fuel or region. Ask only if the answer would change, for example when one or two monitors are incomplete.",
+            : "I have not said the model year, the fuel or the country. Ask for the first two only if the answer would change, for example when one or two monitors are incomplete.",
           "",
           readCar(
             [
               "Confirm the car is parked with the ignition on (engine idling outdoors is fine). Readings are only taken while parked.",
               "Call read_dtcs, read_readiness and read_permanent_dtcs. Then call read_supported_pids and, if it lists warmups_since_clear and distance_since_clear, read them with read_live_data: they show how long ago codes were last cleared (by a scan tool, a battery disconnect or a repair).",
               "Report the warning light (MIL) state; stored, pending and permanent codes; and the readiness monitors as complete, incomplete or not_supported. Monitors reported as not_supported do not apply to this car and never count against it.",
-              "Explain the usual OBD criteria, as typical rules rather than this car's verdict. US programs following EPA guidance fail a car when the warning light is commanded on, and when too many monitors are incomplete: model years 1996 to 2000 may have up to two incomplete monitors, 2001 and newer up to one. Diesel vehicles and some states are stricter: for example, California allows only the EVAP monitor to be incomplete on 2000 and newer gasoline cars and also fails 2010 and newer cars that report a permanent code, and Oregon does not accept an incomplete catalyst or EVAP monitor. The local inspection program sets the actual rules; suggest checking its website.",
+              "Explain the rules of the country where the car is inspected, and of no other, as typical rules rather than this car's verdict. 車検 means Japan; if nothing shows the country, ask. The next two steps hold the rules of the US and Japan. For any other country, say that you have no checked rules and that what you remember has to be confirmed. The inspection program sets the actual rules; suggest checking its website.",
+              "In the US, programs following EPA guidance fail a car when the warning light is commanded on, and when too many monitors are incomplete: model years 1996 to 2000 may have up to two incomplete monitors, 2001 and newer up to one. Diesel vehicles and some states are stricter: for example, California allows only the EVAP monitor to be incomplete on 2000 and newer gasoline cars and also fails 2010 and newer cars that report a permanent code, and Oregon does not accept an incomplete catalyst or EVAP monitor.",
+              "In Japan, a warning light that stays on is enough to fail. New domestic models introduced from October 2021, and imported models from October 2022, also get an OBD inspection with an official scan tool and a server check for manufacturer-defined \"specific DTCs\" in safety systems such as driver assistance and brakes. This tool cannot read those, so a clean result here does not guarantee passing.",
               "For a diesel (engine_type compression_ignition), the monitors are NMHC catalyst, NOx/SCR, boost pressure, exhaust gas sensor, PM filter and EGR/VVT; the particulate filter monitor often needs a longer drive at steady speed to complete. Diesels from before about 2007 list their monitors under the names of petrol cars, and engine_type can be null (unknown); ask which engine the car has if it matters.",
               "If monitors are incomplete after a battery change, a repair or a code clear, explain that they complete by themselves with normal driving, usually within days to a couple of weeks, often needing a mix of city and highway driving and an overnight cool-down; diesel monitors can take much longer. The exact conditions differ by manufacturer (the owner's manual or a workshop can say), so suggest driving normally and checking again with read_readiness before the inspection. If warmups_since_clear and distance_since_clear are small, say that this is why monitors are not ready yet.",
               "If there is a pending code, explain it may become a stored code and turn the warning light on, so it is worth having it looked at before the inspection. If there is a permanent code, explain that it clears only after the car confirms the repair during normal driving.",
-              "If the car is in Japan: explain that the OBD inspection in 車検 (for new domestic models introduced from October 2021, and imported models from October 2022) uses an official scan tool and a server check for manufacturer-defined \"specific DTCs\" in safety systems such as driver assistance and brakes. This tool cannot read those, so a clean result here does not guarantee passing; it still shows the engine warning light and emissions-related codes.",
-              "Reply with a short summary first: likely ready, not ready yet (wait and drive), or needs a repair first, framed as an estimate from the readings and not a promise. Then list the next steps.",
+              "Reply with a short summary first, as an estimate and not a promise: likely ready, needs a repair first or, only if incomplete monitors count in that country, not ready yet (wait and drive). If you do not know whether they count there, say so. Then list the next steps.",
             ],
-            language,
             [
-              "Never suggest clearing codes, disconnecting the battery, or any other way to hide a fault before an inspection: it resets readiness monitors, makes the car fail the readiness check, and tampering with emissions controls can be illegal.",
+              "Never suggest clearing codes, disconnecting the battery, or any other way to hide a fault before an inspection: it resets readiness monitors, can make the car fail, and tampering with emissions controls can be illegal.",
               "Do not promise that the car will pass.",
             ]
           ),
@@ -229,6 +254,7 @@ export function registerPrompts(server: McpServer): void {
     },
     ({ repair, language }) =>
       message(
+        language,
         [
           "Help me check my car after a repair, using the obd2 tools.",
           "",
@@ -245,7 +271,6 @@ export function registerPrompts(server: McpServer): void {
               "Explain that the monitor for that system has to run and pass before the fix is confirmed: drive normally for some days, often a mix of city and highway driving with an overnight cool-down; the exact conditions differ by manufacturer. If the readiness section has this_drive_cycle, use it to say whether that monitor has started or completed on the current drive (not_enabled means its conditions have not been met yet on this drive). If the car supports it, read_monitor_tests for that system shows whether its self-test has run since the repair (not_run) and how its result compares with the limit. Suggest checking again then, and saving this report now (obd2://report/latest) to compare next time.",
               "Reply with a short summary first: no sign of the fault so far, the fix is not confirmed yet, or the fault was detected again, framed as what the readings show and not a verdict on the repair. Then the next steps. If the fault was detected again, list what to tell the workshop: the code, whether it is pending or stored, the freeze frame, and the driving since the repair.",
             ],
-            language,
             [
               "Do not judge the workshop or say the repair was done badly; a code can return for other reasons, and the workshop should look at it.",
               "Do not say the repair definitely worked: a code may take several drives to return.",

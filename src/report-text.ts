@@ -55,7 +55,7 @@ const ADDED_INTAKE_TEMP = ["ambient_temp"];
 const INTAKE_TEMP_CODE = /^P011[0-4]$/;
 /** A control module: a CAN address, or the sender byte on the older protocols. */
 const ADDRESS = /^(?:7E[89A-F]|(?:18DAF1)?[0-9A-F]{2})$/;
-const ISO_TIME = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})(?::\d{2}(?:\.\d+)?)?Z$/;
+const ISO_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?Z$/;
 
 const MONITORS: Record<string, { en: string; ja: string }> = {
   misfire: { en: "Misfire", ja: "失火" },
@@ -273,6 +273,19 @@ const T = {
   },
 };
 
+/** Why a section is missing, in a Japanese report. The error text is English and helps nobody at the counter, so other reasons are left out. */
+const WHY_JA: Array<[RegExp, string]> = [
+  [/asked for more time/, "制御ユニットの応答が間に合いませんでした"],
+  [/UNABLE TO CONNECT|BUS INIT/, "車と通信できませんでした"],
+  [/^Vehicle returned NO DATA/, "車から応答がありませんでした"],
+  [/^The vehicle answered that it does not support/, "車がこの読み取りに対応していません"],
+  [/Timeout|unusable|closed/, "アダプターが応答しませんでした"],
+  [/^(?:Incomplete|Invalid frame)|multi-frame response to "[^"]*"$/, "応答の一部が途中で失われました"],
+];
+
+/** The report promises to name no port or address of the adapter, but an error can: "connect ECONNREFUSED 192.168.0.10:35000". */
+const WHERE = /\b(?:tcp:)?(?:\d{1,3}\.){3}\d{1,3}(?::\d+)?|\bserial:[^\s:]+|\bCOM\d+\b|\/dev\/[\w./-]+/g;
+
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 
 function section(report: Record<string, unknown>, name: string): { ok: true; data: Record<string, unknown> } | { ok: false; error: string | null } {
@@ -280,15 +293,21 @@ function section(report: Record<string, unknown>, name: string): { ok: true; dat
   const raw = sections[name];
   if (!isObject(raw) || !isObject(raw.data)) return { ok: false, error: null };
   if (raw.is_error === true) {
-    const message = typeof raw.data.error === "string" ? raw.data.error.replace(/[\r\n|`<>]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 300) : null;
+    const message = typeof raw.data.error === "string" ? raw.data.error.replace(WHERE, "(adapter)").replace(/[\r\n|`<>]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 300) : null;
     return { ok: false, error: message };
   }
   return { ok: true, data: raw.data };
 }
 
-function formatTime(value: unknown): string | null {
-  const match = typeof value === "string" ? ISO_TIME.exec(value) : null;
-  return match ? `${match[1]} ${match[2]} UTC` : null;
+/** The time on the clock of this computer: whoever gets the report does not think in UTC. In Japan even the date would be wrong until nine. */
+export function formatTime(value: unknown): string | null {
+  const at = new Date(typeof value === "string" && ISO_TIME.test(value) ? value : NaN);
+  if (Number.isNaN(at.getTime())) return null;
+  const two = (n: number) => String(n).padStart(2, "0");
+  const east = -at.getTimezoneOffset();
+  const [hours, minutes] = [Math.floor(Math.abs(east) / 60), Math.abs(east) % 60];
+  const zone = east === 0 ? "UTC" : `UTC${east < 0 ? "-" : "+"}${hours}${minutes ? `:${two(minutes)}` : ""}`;
+  return `${at.getFullYear()}-${two(at.getMonth() + 1)}-${two(at.getDate())} ${two(at.getHours())}:${two(at.getMinutes())} ${zone}`;
 }
 
 function unit(u: string): string {
@@ -309,7 +328,11 @@ export function renderReport(report: Record<string, unknown>, lang: ReportLangua
   const number = typeof report.session_report_number === "number" ? report.session_report_number : undefined;
   lines.push(t.collected(formatTime(report.started_at) ?? t.unavailable, number), "", t.disclaimer, "");
 
-  const failure = (s: { ok: false; error: string | null }) => `${t.unavailable}${s.error ? (lang === "ja" ? `（${s.error}）` : ` (${s.error})`) : ""}`;
+  const failure = ({ error }: { ok: false; error: string | null }) => {
+    if (lang === "en") return `${t.unavailable}${error ? ` (${error})` : ""}`;
+    const why = WHY_JA.find(([pattern]) => pattern.test(error ?? ""))?.[1];
+    return `${t.unavailable}${why ? `（${why}）` : ""}`;
+  };
   const sep = lang === "ja" ? "：" : ": ";
 
   // Codes

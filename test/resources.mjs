@@ -127,7 +127,7 @@ test('session reports are listed, readable by number and completed', async t => 
   const { resources } = await client.listResources();
   const listed = resources.filter(r => r.uri.startsWith('obd2://reports/'));
   assert.deepEqual(listed.map(r => [r.uri, r.title]), [['obd2://reports/1', 'Diagnostic report 1'], ['obd2://reports/2', 'Diagnostic report 2']]);
-  assert.match(listed[0].description, /^Collected \d{4}-.* from the simulated vehicle\.$/);
+  assert.match(listed[0].description, /^Collected \d{4}-\d\d-\d\d \d\d:\d\d UTC(?:[+-]\d+(?::\d\d)?)? from the simulated vehicle\.$/);
   const sent = commands.length;
   const first = await readJson('obd2://reports/1');
   assert.equal(first.session_report_number, 1);
