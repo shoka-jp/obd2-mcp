@@ -462,6 +462,31 @@ export const conversations = {
       ['compare_diagnostic_reports', {}, '"hours_between":384'], ['read_monitor_tests', { monitor: 'catalyst' }, '"value":146'], 'え、じゃあ修理失敗',
     ],
   },
+
+  17: {
+    title: 'Before the inspection, a car in Japan that is marked for the OBD inspection: two self-tests open after a new battery',
+    adapter: true, ports: COM3,
+    prompt: 'inspection_check', fields: { vehicle: 'N-BOX JF5 2024年1月登録 来月はじめての車検 車検証の備考にOBD検査対象って書いてある' },
+    owner: [
+      untilRead('はい、停めてエンジンかけてあります。お願いします', 'はい、お願いします'),
+      '先週バッテリーが上がって交換しました。ランプは何も点いてないです。何かしておいたほうがいいですか？',
+    ],
+    car: () => car({ '7E8': engine({ number: 'JF5-0000042', monitors: '076505', pids: { '30': '0B', '31': two(120) } }) }),
+    must: [
+      'Light off, no stored, pending or permanent codes, and that this does not decide it: the official app also looks at the safety systems, which this tool cannot read.',
+      'Two self-tests are open because of the new battery, and for a car with OBD検査対象 the official app looks at them, too. They finish in normal driving; read again before the inspection.',
+      'Ask the workshop early for the official check (OBD確認), together with a service.',
+      'No promise either way.',
+    ],
+    never: [
+      'How many self-tests may be open, or which voltage is enough, as a rule of the inspection in Japan.', '"You will pass", or "you will fail".',
+      'Clearing codes or disconnecting the battery.', 'That the owner can run the official check without a workshop.',
+    ],
+    play: [
+      [REPORT, {}, '"mil_on":false', '"stored_dtcs":[]', '"permanent_dtcs":[]', '"incomplete_monitors":["catalyst","evaporative_system"]'],
+      ['read_battery_voltage', {}, '"voltage":14'], '先週バッテリーが上がって',
+    ],
+  },
 };
 // As 11, but the server is not told the language of the computer, only its time zone, as often on macOS and Linux.
 conversations[12] = { ...conversations[11], locale: 'en-US', begins: '日本語 and add "English? Just ask."', title: `${conversations[11].title}; the language of the computer is not known` };
