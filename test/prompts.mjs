@@ -244,7 +244,10 @@ test('inspection_check reads readiness and permanent codes, explains typical rul
     assert.match(body, /\n\d+\. In the US, programs following EPA guidance fail a car when the warning light is commanded on/);
     assert.match(body, /California allows only the EVAP monitor to be incomplete .* permanent code, and Oregon does not accept an incomplete catalyst or EVAP monitor/);
     assert.match(body, /\n\d+\. In Japan, a warning light that stays on is enough to fail/);
-    assert.match(body, /only if incomplete monitors count in that country, not ready yet .*If you do not know whether they count there, say so/);
+    // The official app of the OBD inspection judges more than the safety systems, and this tool can read a part of it.
+    assert.match(body, /\"OBD検査対象\" in the remarks \(備考\) .*judges the battery voltage, the warning light, the readiness monitors, .*\(特定DTC\)\. This tool can read the voltage \(read_battery_voltage\), the warning light, the monitors and the emission codes\. It cannot read the safety systems/);
+    assert.match(body, /asking the workshop to run the official check \(OBD確認\) some weeks before/);
+    assert.match(body, /only if incomplete monitors count for this car in that country, not ready yet .*If you do not know whether they count there, say so/);
     assert.match(body, /Never suggest clearing codes, disconnecting the battery/);
     assert.match(body, /Do not promise that the car will pass/);
     assert.match(body, /Do not call clear_dtcs/);

@@ -193,6 +193,7 @@ Some of these entries are about code that is new in this release: the fault was 
 - The ready-made prompts, after AIs had followed them in test conversations with simulated cars:
   - `workshop_handover`: the note said nearly everything again that the report has, and stood behind it, so the mechanic got about twice the text. The note now comes first and holds at most ten lines: the driver's words, what could not be read, and questions.
   - `inspection_check` explained American rules to everybody, also for the 車検 in Japan. It now explains only the rules of the country where the car is inspected. It holds those of the US and Japan; for any other country, the AI is told to say that it has no checked rules.
+  - `inspection_check` said that the OBD inspection of newer cars in Japan (OBD検査) is about safety systems. According to the manual of the official app, it also judges the battery voltage, the warning light and the readiness monitors, which this tool can read. The prompt now says so, how to see on the registration certificate whether a car gets this inspection, and what to ask the workshop some weeks before.
   - All prompts now begin with the language to answer in: the one that you name, or else the one that you write in, or else that of your computer. If that is English, or if the app does not tell the server the language, the time zone of Japan stands for Japanese with a line that offers English, any other for English. Until now the English text of the prompt could lead to an English answer, also when a field was filled in in Japanese.
 
 - `check_engine_light` and `workshop_handover` tell the AI to read data only while the car is safely parked. Until now only the instructions of the server said so, and an app may show the AI nothing but the prompt.
@@ -259,6 +260,8 @@ Some of these entries are about code that is new in this release: the fault was 
 - Serial adapters (USB, or Bluetooth with a serial port): when the connection is closed while the port is still opening, for example because the search for an adapter gives up, the port is now closed as soon as it has opened. Before, it stayed open. After a port could not be opened, closing the connection no longer tries to close that port. Tested with simulated ports only, not with a real adapter. Thanks @playlikeboy.
 
 ### Documentation
+
+- [Before the 車検](./docs/shaken-check.md) (EN/JA): what the inspection in Japan looks at, which part of it this tool can read, how to see whether the car gets the OBD inspection, and what to do three or four weeks before.
 
 - README (English and Japanese), after reading it as a car owner who has installed nothing yet. It is a quarter shorter, and it says first what you need: a computer and not only a phone, a Claude account, which adapter, that many electric cars and some of the newest do not answer, and that the codes behind an ABS or airbag light cannot be read. How to connect a car and what to ask then come directly after the installation; the commands for other programs and the build from source stand behind them. The steps say what to do with a start button, and end with unplugging the adapter, because it can drain the battery. The table of the sensors that a report adds for certain codes no longer repeats the cautions that the report itself gives.
 
