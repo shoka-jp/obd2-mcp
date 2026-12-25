@@ -29,7 +29,7 @@ Claudeに「エンジン警告灯が点いたのはなぜ？」と聞くと、�
 ### インストール
 
 - **Claude Desktop：** [最新リリース](https://github.com/shoka-jp/obd2-mcp/releases/latest)から `obd2-mcp-0.10.0.mcpb` をダウンロードして開きます（[詳しく](#claude-desktop拡張機能としてインストール)）。
-- **Claude Code：** `claude mcp add obd2 -- npx -y --package=https://github.com/shoka-jp/obd2-mcp/releases/download/v0.10.0/obd2-mcp-0.10.0.tgz obd2-mcp`（[Windowsの場合、ほかのMCPクライアント](#gitもビルドも使わない方法)）
+- **Claude Code：** `/plugin install obd2-mcp --marketplace shoka-jp/obd2-mcp`（[必要なもの、ほかのMCPクライアント](#gitもビルドも使わない方法)）
 
 最初は模擬車両（暖機済みでアイドリング中、P0420を記録したセダン）につながるので、アダプタを買う前にすべて試せます。「模擬車両の故障コードを読んで、お金をかける前に確認すべきことを教えて」と聞いてみてください。実車では、アダプタを挿してイグニッションをONにし、Claudeに接続を頼みます（[方法](#実車への接続)）。
 
@@ -49,7 +49,7 @@ npm exec --yes --package=https://github.com/shoka-jp/obd2-mcp/releases/download/
 |---|---|---|
 | AIクライアントも車もなしで、どんな結果が出るか見る | 上のデモコマンド | Node.js 22または24 |
 | Claude Desktopで使う | [`.mcpb` 拡張機能をインストール](#claude-desktop拡張機能としてインストール) | Claude Desktop |
-| Claude Codeなど他のMCPクライアントで使う | [`npx` でリリースパッケージを登録](#gitもビルドも使わない方法) | Node.js 22または24 |
+| Claude Codeなど他のMCPクライアントで使う | [プラグインを入れる、または `npx` でリリースパッケージを登録](#gitもビルドも使わない方法) | Node.js 22または24 |
 | 中古車を買う前に確認する | [家で準備し、当日に `used_car_check` プロンプトを使う](./docs/used-car-check.md#日本語) | [パソコンとアダプタ](#必要なもの)、売り手の了承 |
 | 車検に備える | [数週間前に自分で確かめられること](./docs/shaken-check.md#日本語) | [パソコンとアダプタ](#必要なもの) |
 | 自分の車のデータを読む | アダプタを挿してClaudeに「つないで」と頼む（[手順](#実車への接続)）。困ったら[トラブルシューティング](./docs/troubleshooting.md#日本語) | [パソコンとアダプタ](#必要なもの) |
@@ -102,7 +102,7 @@ npm exec --yes --package=https://github.com/shoka-jp/obd2-mcp/releases/download/
 
 ## ガイド付きプロンプト
 
-何を聞けばよいか分からないときは、用意された6つのプロンプトを使えます。Claude Desktopでは添付（＋）メニューのサーバー名の下に表示され、Claude Codeでは `/mcp__obd2__check_engine_light` のようなスラッシュコマンドとして使えます。
+何を聞けばよいか分からないときは、用意された6つのプロンプトを使えます。Claude Desktopでは添付（＋）メニューのサーバー名の下に表示され、Claude Codeではスラッシュコマンドになります。`/` に続けて、`/check_engine_light` のように名前の一部を入力してください。
 
 | プロンプト | 内容 |
 |---|---|
@@ -119,9 +119,17 @@ npm exec --yes --package=https://github.com/shoka-jp/obd2-mcp/releases/download/
 
 ### Gitもビルドも使わない方法
 
-Node.js 22または24とnpmがあれば、MCPクライアントからv0.10.0のリリースパッケージを直接起動できます。先にこのページ冒頭のデモコマンドを1回実行してください。パッケージがnpmのキャッシュに保存され、クライアントの初回起動でダウンロードを待たずに済みます（Windowsでの確認では約40秒かかりました）。
+**Claude Code（プラグイン）**（Claude Code 2.1.275以降と、Node.js 22または24）：
 
-**Claude Code:**
+```bash
+claude plugin install obd2-mcp --marketplace shoka-jp/obd2-mcp
+```
+
+セッションの中では `/plugin install` でも同じです。Claude Desktopと同じファイルを使うので、ほかにダウンロードするものはなく、Windowsでも同じコマンドです。実車のアダプタを固定するには、`/plugin` を開き、**Installed** の obd2-mcp で **Configure** を選んで、**Adapter connection** に `serial:COM3` などを設定します。更新は `claude plugin update obd2-mcp@obd2-mcp` です。以前に `claude mcp add` で登録していた場合は、同じツールが2つずつ見えないように、その登録を消してください（`claude mcp remove obd2`）。
+
+**ここから下の方法**では、v0.10.0のリリースパッケージを直接起動します。Node.js 22または24とnpmが必要です。先にこのページ冒頭のデモコマンドを1回実行してください。パッケージがnpmのキャッシュに保存され、クライアントの初回起動でダウンロードを待たずに済みます（Windowsでの確認では約40秒かかりました）。
+
+**Claude Code（プラグインを使わない場合）：**
 
 ```bash
 claude mcp add obd2 -- npx -y --package=https://github.com/shoka-jp/obd2-mcp/releases/download/v0.10.0/obd2-mcp-0.10.0.tgz obd2-mcp
@@ -294,6 +302,7 @@ Claudeにツールを呼んでもらわなくても、会話に添付できる�
 - **応答の制限。** 複数の制御ユニット（エンジンと自動変速機など）が応答する車では、故障コードをすべてのユニットから、そのほかの値をエンジンのユニットから読み取ります。どのユニットの応答か、どれがエンジンかが分からない場合は、推測せずにエラーを返します（[詳しく](./docs/troubleshooting.md#おおむね2008年より前の車古い通信規格)）。ディーゼルエンジンには専用のレディネスモニターがあります。おおむね2007年より前のディーゼル車は、ガソリン車と同じ名前のモニターを返します。どちらのエンジンか車の応答から分からないときは、`engine_type` を `null`（不明）とします。VINや車台番号が完全に読めないときはエラーとし、番号は出さずに応答の形だけを示します。
 - **診断の支援であって、判決ではありません。** コードは「失敗したテスト」を示すもので「壊れた部品」ではありません。お金を使う前に物理テストで確定させ、安全系(ブレーキ、燃料、SRS、高電圧)はプロに任せてください。
 - 運転しながらAIとやり取りしないでください。読み取りは停車中に。
+- **プライバシー。** obd2-mcpはあなたのパソコンの中で動き、作者にも、ほかのサーバーにも何も送りません。つないだAIアプリには、頼んだ読み取りの結果が渡ります（[詳しく](./PRIVACY.md#日本語)）。
 - **安全やセキュリティに関わる問題を見つけたら、** 公開Issueではなく[SECURITY.md](./SECURITY.md#日本語)の手順で非公開で報告してください。
 
 ## 開発

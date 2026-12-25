@@ -16,6 +16,7 @@
   "homepage": "https://github.com/shoka-jp/obd2-mcp#readme",
   "documentation": "https://github.com/shoka-jp/obd2-mcp#connecting-a-real-car",
   "support": "https://github.com/shoka-jp/obd2-mcp/issues",
+  "privacy_policies": ["https://github.com/shoka-jp/obd2-mcp/blob/main/PRIVACY.md"],
   "icon": "icon.png",
   "server": {
     "type": "node",

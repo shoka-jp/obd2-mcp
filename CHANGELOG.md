@@ -8,6 +8,10 @@ Reads cars that v0.9.0 could not. On cars with CAN (most cars since about 2008),
 
 ### Added
 
+- A plugin for Claude Code: `/plugin install obd2-mcp --marketplace shoka-jp/obd2-mcp` installs obd2-mcp in one step (Claude Code 2.1.275 or later, with Node.js). It starts the same `.mcpb` file as Claude Desktop, so there is no package to download first and no other command on Windows, and the adapter is set in the plugin's settings instead of a long command. Tried with Claude Code 2.1.358 on Linux and the `.mcpb` of v0.9.0. `claude mcp add` still works.
+
+- [Privacy](./PRIVACY.md) (EN/JA): what obd2-mcp reads, who gets it and what it stores. It sends nothing to its author or to any other server.
+
 - `read_vin` reads the chassis number (車台番号) of cars sold in Japan, for example `ABC12-1234567` (made up). Such cars usually have no 17-character VIN, and their answer was an error. `vin` is now `null`, `chassis_number` holds the number, and `type_code` is the part before the hyphen, usually the type code (型式) without a prefix such as `DAA-`. A note says that nothing is wrong with the reading, and which of the two a recall lookup in Japan asks for. Unlike a VIN, the number is not decoded.
   - It has to have its usual form with a hyphen, filled up with zeros or spaces to the length of a VIN, and the car has to give the same answer twice. So a damaged VIN cannot pass for a chassis number. Everything else stays an error. The error now shows the form of the answer, for example `[01][00]x4AAA99-9999999`, but not the number: if your car answers in another way, a report with this text helps.
   - Privacy is the same as for the VIN. Reports, comparisons and `obd2-mcp --check` do not contain the number.

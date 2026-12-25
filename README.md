@@ -29,7 +29,7 @@ Check [which adapters and cars can work](./docs/adapters.md) before you buy an a
 ### Install
 
 - **Claude Desktop:** download `obd2-mcp-0.10.0.mcpb` from the [latest release](https://github.com/shoka-jp/obd2-mcp/releases/latest) and open it ([details](#claude-desktop-install-as-an-extension)).
-- **Claude Code:** `claude mcp add obd2 -- npx -y --package=https://github.com/shoka-jp/obd2-mcp/releases/download/v0.10.0/obd2-mcp-0.10.0.tgz obd2-mcp` ([Windows and other MCP clients](#without-git-or-a-build)).
+- **Claude Code:** `/plugin install obd2-mcp --marketplace shoka-jp/obd2-mcp` ([what it needs, and other MCP clients](#without-git-or-a-build)).
 
 It starts with a simulated car (a warm idling sedan with a stored P0420), so you can try everything before buying an adapter. Ask: *"Read the simulated car's trouble codes and tell me what to check before I spend money."* With a real car, plug in the adapter, turn the ignition on and ask Claude to connect ([how](#connecting-a-real-car)).
 
@@ -49,7 +49,7 @@ It downloads the package attached to the [v0.10.0 release](https://github.com/sh
 |---|---|---|
 | See what it returns, without an AI client or a car | The demo command above | Node.js 22 or 24 |
 | Use it in Claude Desktop | [Install the `.mcpb` extension](#claude-desktop-install-as-an-extension) | Claude Desktop |
-| Use it in Claude Code or another MCP client | [Register the release package with `npx`](#without-git-or-a-build) | Node.js 22 or 24 |
+| Use it in Claude Code or another MCP client | [Install the plugin, or register the release package with `npx`](#without-git-or-a-build) | Node.js 22 or 24 |
 | Check a used car before buying | [Prepare at home, then use the `used_car_check` prompt at the viewing](./docs/used-car-check.md) | [Computer and adapter](#what-you-need), and the seller's permission |
 | Prepare for the inspection in Japan (車検) | [What you can check yourself some weeks before](./docs/shaken-check.md) | [Computer and adapter](#what-you-need) |
 | Read your own car | Plug in the adapter and ask Claude to connect ([steps](#connecting-a-real-car)), then [troubleshooting](./docs/troubleshooting.md) if needed | [Computer and adapter](#what-you-need) |
@@ -102,7 +102,7 @@ In a terminal, `obd2-mcp` stands for `npm exec --yes --package=<release .tgz URL
 
 ## Guided prompts
 
-Not sure what to ask? The server provides six ready-made prompts. Claude Desktop lists them in the attachment (+) menu under the server's name, and Claude Code offers them as slash commands such as `/mcp__obd2__check_engine_light`.
+Not sure what to ask? The server provides six ready-made prompts. Claude Desktop lists them in the attachment (+) menu under the server's name, and in Claude Code they are slash commands: type `/` and a part of the name, for example `/check_engine_light`.
 
 | Prompt | What it does |
 |---|---|
@@ -119,9 +119,17 @@ The server also sends usage instructions when a client connects, so Claude knows
 
 ### Without Git or a build
 
-With Node.js 22 or 24 and npm installed, an MCP client can start the v0.10.0 release package directly. First run the demo command near the top of this page once: it downloads the package into npm's cache, so the client's first start does not wait for the download (about 40 seconds in a Windows test).
+**Claude Code, as a plugin** (Claude Code 2.1.275 or later, with Node.js 22 or 24):
 
-**Claude Code:**
+```bash
+claude plugin install obd2-mcp --marketplace shoka-jp/obd2-mcp
+```
+
+In a session, `/plugin install` does the same. It uses the same file as Claude Desktop, so nothing else has to be downloaded, and the command is the same on Windows. To keep a real adapter, open `/plugin`, choose obd2-mcp under **Installed**, then **Configure**, and set **Adapter connection**, for example to `serial:COM3`. To update, run `claude plugin update obd2-mcp@obd2-mcp`. If you had added obd2-mcp with `claude mcp add` before, remove that entry (`claude mcp remove obd2`), so that Claude does not see every tool twice.
+
+**Every other way below** starts the v0.10.0 release package directly and needs Node.js 22 or 24 and npm. First run the demo command near the top of this page once: it downloads the package into npm's cache, so the client's first start does not wait for the download (about 40 seconds in a Windows test).
+
+**Claude Code without the plugin:**
 
 ```bash
 claude mcp add obd2 -- npx -y --package=https://github.com/shoka-jp/obd2-mcp/releases/download/v0.10.0/obd2-mcp-0.10.0.tgz obd2-mcp
@@ -294,6 +302,7 @@ With both installed, Claude reads the codes from your car *and* runs the diagnos
 - **Response limitations.** When several control modules answer, for example the engine and an automatic transmission, trouble codes come from all of them and other values from the engine module. If it is not clear who answered or which module is the engine, you get an error instead of a guess ([more on this](./docs/troubleshooting.md#cars-from-before-about-2008-older-protocols)). Diesel engines have their own readiness monitors; those from before about 2007 list them under the names of petrol cars, and `engine_type` is `null` when the car does not show which engine it has. A VIN or chassis number that is not whole is an error that shows the form of the answer, but not the number.
 - **Diagnosis support, not a verdict.** Codes identify failed tests, not failed parts. Verify with physical tests before spending money, and defer safety-critical work (brakes, fuel, SRS, high-voltage) to professionals.
 - Never drive while interacting with an AI assistant. Read with the vehicle parked.
+- **Privacy.** obd2-mcp runs on your computer and sends nothing to its author or to any other server. The AI app that you connect gets the readings that you ask for ([more](./PRIVACY.md)).
 - **Found a safety or security problem?** Report it privately as described in [SECURITY.md](./SECURITY.md), not in a public issue.
 
 ## Development
