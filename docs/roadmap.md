@@ -6,7 +6,7 @@ The goal is to make a vehicle's recorded observations easier to understand and s
 
 ## Available today
 
-GitHub release **v0.10.0** has twenty MCP tools, six guided prompts, 63 live sensors and eight simulated cars ([what they do](../README.md#tools)). It connects to a USB, classic Bluetooth or WiFi adapter when you ask, and to Bluetooth LE-only ones as an experiment. It collects a report for a workshop, compares reports across days and reads the car's own self-test results. Without internet or an AI app, `obd2-mcp --report` reads the report in a terminal. [Try the demo](./try-mock.md), or see how to [check a used car](./used-car-check.md).
+GitHub release **v0.11.0** has twenty MCP tools, six guided prompts, 63 live sensors and eight simulated cars ([what they do](../README.md#tools)). It connects to a USB, classic Bluetooth or WiFi adapter when you ask, and to Bluetooth LE-only ones as an experiment. It collects a report for a workshop, compares reports across days and reads the car's own self-test results. Without internet or an AI app, `obd2-mcp --report` reads the report in a terminal. [Try the demo](./try-mock.md), or see how to [check a used car](./used-car-check.md).
 
 The report uses sequential reads, does not read the VIN or chassis number and does not clear codes; it is not a diagnosis. Mock tests do not establish compatibility with a real vehicle or adapter. See the [safety and scope notes](../README.md#safety-and-scope).
 

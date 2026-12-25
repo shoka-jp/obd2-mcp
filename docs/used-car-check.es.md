@@ -26,7 +26,7 @@ Es una versión breve de la [guía en inglés y japonés](./used-car-check.md). 
 En los ajustes de la extensión de Claude Desktop o del plugin de Claude Code, deja **Adapter connection** en `mock` y pon **Mock scenario** en `cleared`. En otros clientes, define `OBD2MCP_MOCK_SCENARIO=cleared`. Después ejecuta el prompt **used_car_check**; cuando Claude ofrezca conectarse a un coche real, di que quieres practicar con el simulado. Sin cliente de IA, la demo muestra el mismo coche simulado (Node.js 22 o 24; la salida está en inglés):
 
 ```bash
-npm exec --yes --package=https://github.com/shoka-jp/obd2-mcp/releases/download/v0.10.0/obd2-mcp-0.10.0.tgz -- obd2-mcp --demo --summary --scenario cleared
+npm exec --yes --package=https://github.com/shoka-jp/obd2-mcp/releases/download/v0.11.0/obd2-mcp-0.11.0.tgz -- obd2-mcp --demo --summary --scenario cleared
 ```
 
 El coche simulado se ve así:

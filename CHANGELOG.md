@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-26
+
+A report that broke off now says so in its first line, instead of beginning with "light off, none, none". Claude and `obd2-mcp --report` remind you to unplug the adapter before you drive. Nobody has reported a real car yet, so Claude offers, once in each chat, to write a short report about your setup. A chassis number that another program has asked for and that arrives late stays out of every text. And the code that reads the car now also runs in a browser: [this page](https://shoka-jp.github.io/automotive-ai-skills/tools/obd2-reader.html) shows a practice car at once and reads your own with an Android phone or a laptop, without this program. **None of this has been tried with a real adapter or a real car yet;** it was checked with simulated ones.
+
 ### Added
 
 - A reminder to take the adapter out before you drive: it can get in the way of your feet and, left in, drain the battery. Claude is told to say it below its answer, whether you pick a prompt or type a question (after a typed one it can be missing in an app that passes on only the beginning of the server's instructions), `used_car_check` says it before the test drive, and `obd2-mcp --report` shows it as its last line, in English or Japanese. It comes for a real car only, and never in the report itself, because a workshop gets that and you may read it again weeks later.
