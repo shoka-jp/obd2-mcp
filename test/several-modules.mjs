@@ -7,6 +7,7 @@ import { runCheck } from '../dist/check.js';
 import { compareReports } from '../dist/compare.js';
 import { Elm327 } from '../dist/elm327.js';
 import { errorHint } from '../dist/hints.js';
+import { isPending } from '../dist/modules.js';
 import { renderReport } from '../dist/report-text.js';
 import { buildServer } from '../dist/server.js';
 
@@ -36,7 +37,7 @@ function printed(address, message, headers) {
  */
 function carWith(modules, { ignoresHeaders = false, reversed = () => false } = {}) {
   const car = {
-    sent: [], headers: false, reads: {}, modules,
+    sent: [], headers: false, reads: {}, modules, waits: [], sleep: async ms => { car.waits.push(ms); },
     describe: () => 'tcp:192.168.0.10:35000', open: async () => {}, close: async () => {},
     sendRaw: async command => {
       car.sent.push(command);
@@ -62,7 +63,7 @@ function carWith(modules, { ignoresHeaders = false, reversed = () => false } = {
 const requests = car => car.sent.filter(command => !command.startsWith('AT'));
 
 async function session(t, car, approval) {
-  const server = buildServer(new Elm327(car), false, { reportDir: null, sleep: async () => {} });
+  const server = buildServer(new Elm327(car, ms => car.sleep(ms)), false, { reportDir: null, sleep: async () => {} });
   const client = new Client({ name: 'modules-test', version: '1' }, approval ? { capabilities: { elicitation: { form: {} } } } : {});
   if (approval) client.setRequestHandler(ElicitRequestSchema, async () => ({ action: 'accept', content: { approve: true } }));
   const [a, b] = InMemoryTransport.createLinkedPair();
@@ -887,14 +888,14 @@ for (const [label, engine, gearbox, can] of [
       const call = await session(t, car);
       const { isError, stored_dtcs, pending_dtcs, modules } = await call('read_dtcs');
       assert.deepEqual([isError, stored_dtcs, pending_dtcs, modules], [false, ['P0420', 'P0171'], ['P0455'], undefined]);
-      // Each list, and 0101, is read once more with headers: only names show that the answer comes from the same module.
-      assert.deepEqual(requests(car), ['0101', '0101', '03', '03', '07', '07']);
+      // The first answer behind 78 is read once more with headers: only names show that it comes from the same module. After
+      // that they stay on, so one request is enough. On the older protocols a list with codes is then always read twice.
+      assert.deepEqual(requests(car), can ? ['0101', '0101', '03', '07'] : ['0101', '0101', '03', '03', '07', '07']);
       assert.deepEqual((await call('read_permanent_dtcs')).permanent_dtcs, can ? ['P0420'] : null);
-      // The same for a value: that only one module has answered so far does not prove that there is no other one.
       car.sent.length = 0;
       assert.deepEqual((await call('read_live_data', { pids: ['rpm', 'coolant_temp'] })).live_data, { rpm: { value: 750, unit: 'rpm' }, coolant_temp: { value: 83, unit: 'degC' } });
       assert.equal((await call('read_freeze_frame')).freeze_frame.dtc, 'P0420');
-      assert.deepEqual(requests(car).slice(0, 6), ['010C', '010C', '0105', '0105', '020200', '020200']);
+      assert.deepEqual(requests(car).slice(0, 3), ['010C', '0105', '020200']);
     }
     // How often it asks for more time can change from one read to the next.
     const stored = read => [...Array(1 + (read % 2)).fill(wait('03')), says(codes)['03']].flat();
@@ -903,7 +904,7 @@ for (const [label, engine, gearbox, can] of [
     const all = await call('read_dtcs');
     assert.deepEqual([all.isError, all.stored_dtcs, all.modules.map(m => [m.address, m.stored_dtcs, m.pending_dtcs])],
       [false, ['P0420', 'P0171', 'P0730'], [[engine, ['P0420', 'P0171'], ['P0455']], [gearbox, ['P0730'], []]]]);
-    if (can) assert.deepEqual(requests(two), ['0101', '0101', '03', '07']);
+    if (can) assert.deepEqual(requests(two), ['0101', '0101', '03', '03', '07', '07']); // see 'a loss of exactly the line with 78'
   });
 }
 
@@ -934,6 +935,11 @@ test('more time for module information and monitor tests; without an answer they
   assert.deepEqual([partly.tests.length, partly.errors], [1, { '01': '7E8 asked for more time (7F0678), but its answer did not come in time' }]);
   const [unread] = await read({ ...info, '0900': wait('0900') });
   assert.deepEqual(unread, { address: '7E8', errors: { supported_information: '7E8 asked for more time (7F0978), but its answer did not come in time' } });
+});
+
+test('7F xx 78 with headers is found on all older protocols, and a line of codes is never taken for it', () => {
+  for (const header of ['486B10', '416B10', '83F110']) for (const command of ['0101', '03', '020200', '0902']) assert.equal(isPending(`${header}7F${command.slice(0, 2)}78B4`, command), true, `${header} ${command}`);
+  for (const [line, command] of [['4301017F037800', '03'], ['4701017F077800', '07'], ['416B1041018107', '0101']]) assert.equal(isPending(line, command), false, line);
 });
 
 test('a module that only asks for more time: an error that says so, never "no codes" or "not supported"', async t => {
@@ -1018,7 +1024,7 @@ test('older cars: more time for 0101 does not confuse which module is the engine
   for (const late of ['7A', '6E']) {
     const modules = { '7A': engine, '6E': gearbox };
     const status = modules[late]['0101'];
-    modules[late] = { ...modules[late], '0101': read => (read <= 2 ? wait('0101') : status) };
+    modules[late] = { ...modules[late], '0101': read => (read <= 4 ? wait('0101') : status) }; // it is read twice each time
     const call = await session(t, carWith(modules));
     assert.match((await coolant(call)).error, /^Ambiguous response to "0105": 2 control modules answered \(6E, 7A\)/);
     assert.match((await call('read_readiness')).error, /^Ambiguous response to "0101": 2 control modules answered/);
@@ -1043,7 +1049,7 @@ test('a new connection, or a pause: a slow module of the next car is not overloo
     await toAnotherCar(call);
     car.sent.length = 0;
     assert.match((await coolant(call)).error, /7E8 asked for more time/, way);
-    assert.deepEqual(requests(car), [...(way === 'reconnect' ? ['0100'] : []), '0105', '0105'], way);
+    assert.deepEqual(requests(car), way === 'reconnect' ? ['0100', '0105', '0105'] : ['0105'], way); // headers are off or still on
     // The engine that was known by its monitors: in the next car, the other module is it, and has not said so yet.
     const older = carWith({ '7A': slow(engine), '6E': slow(gearbox) });
     const ask = await session(t, older);
@@ -1084,7 +1090,7 @@ test('clearing codes: 44 behind a 78 of the same module confirms it, 78 alone do
     // The engine asked for more time for 0101 and is still busy: nobody knows its name, so one 44 is not enough.
     const car = carWith({ '7E8': { '0101': read => (read === 1 ? wait('0101') : null) }, '7E9': { ...codes, '04': '44' } });
     const result = await (await session(t, car, true))('clear_dtcs', { confirm: true });
-    assert.match(result.error, /^Unexpected response to "04": one control module was still busy before/);
+    assert.match(result.error, /^Unexpected response to "04": the answer to "0101" before it was not clear/);
     assert.match(result.hint, /^It is not certain whether the codes were cleared/);
     assert.deepEqual(requests(car), ['0101', '0101', '04']);
     // A module that refuses 0101 is there as well, so 44 behind a 78 can come from either of the two.
@@ -1150,5 +1156,176 @@ test('only the gearbox has answered 0101, and the engine asks for more time: not
     if (adapter === 'rejects ATH1') one.sendRaw = async command => (command === 'ATH1' ? '?\r' : send(command));
     assert.equal((await (await session(t, one, true))('clear_dtcs', { confirm: true })).cleared, true, adapter);
     assert.deepEqual(requests(one), ['0101', '04']);
+  }
+});
+
+test('one module that asks for more time: headers stay on, but the results look as always until another one answers', async t => {
+  for (const [address, gearbox, can] of [['7E8', '7E9', true], ['10', '18', false], ['7A', '6E', false]]) {
+    const engine = { ...says({ stored: ['P0420'], can }), ...ENGINE };
+    const car = carWith({ [address]: slow(engine) });
+    const call = await session(t, car);
+    const codes = await call('read_dtcs');
+    assert.deepEqual([codes.stored_dtcs, codes.modules, codes.note], [['P0420'], undefined, undefined]);
+    assert.deepEqual((await call('read_live_data', { pids: ['coolant_temp'] })).live_data.coolant_temp, { value: 83, unit: 'degC' });
+    const { module, modules, engine_module } = await call('read_readiness');
+    assert.deepEqual([module, modules, engine_module], [undefined, undefined, undefined]);
+    assert.equal(car.sent.filter(command => command === 'ATH0').length, 1, 'only at the start');
+    // Now the gearbox answers as well.
+    car.modules[gearbox] = { ...says({ stored: ['P0730'], monitors: '040000', can }), ...GEARBOX };
+    assert.deepEqual((await call('read_dtcs')).modules.map(m => [m.address, m.stored_dtcs]).sort(), [[address, ['P0420']], [gearbox, ['P0730']]].sort());
+    assert.deepEqual((await call('read_live_data', { pids: ['coolant_temp'] })).live_data.coolant_temp, { value: 83, unit: 'degC', module: address });
+  }
+});
+
+test('older cars: a module that refuses 03 is not silent, so its list stays unknown', async t => {
+  const quiet = says({ can: false }), refuses = { ...quiet, '03': '7F0311' }, silent = { ...quiet, '03': undefined };
+  const read = async modules => {
+    const { isError, stored_dtcs, stored_dtcs_note, modules: said } = await (await session(t, carWith(modules)))('read_dtcs');
+    return [isError, stored_dtcs, said.map(m => m.stored_dtcs), stored_dtcs_note?.replace(/ .*/, '')];
+  };
+  for (const refusal of ['7F0311', '7F0312', [wait('03'), '7F0311']]) for (const [first, second] of [['10', '18'], ['6E', '7A']]) {
+    assert.deepEqual(await read({ [first]: quiet, [second]: { ...quiet, '03': refusal } }), [false, null, [[], null], undefined]);
+    assert.deepEqual(await read({ [first]: { ...quiet, '03': refusal }, [second]: quiet }), [false, null, [null, []], undefined]);
+  }
+  // The codes of the other one are still those of the car, and who is really silent has none by its own count.
+  assert.deepEqual(await read({ 10: says({ stored: ['P0420'], can: false }), 18: refuses }), [false, ['P0420'], [['P0420'], null], undefined]);
+  assert.deepEqual(await read({ 10: quiet, 18: refuses, 28: silent }), [false, null, [[], null, []], '28']);
+  // Whoever has refused it once does not have none because it says nothing later. In another car, that is forgotten.
+  const car = carWith({ 10: quiet, 18: { ...quiet, '03': read => (read <= 2 ? '7F0311' : null) } });
+  const call = await session(t, car);
+  for (const lists of [[[], null], [[], null]]) assert.deepEqual((await call('read_dtcs')).modules.map(m => m.stored_dtcs), lists);
+  await call('reconnect');
+  assert.deepEqual((await call('read_dtcs')).modules.map(m => m.stored_dtcs), [[], []]);
+});
+
+test('clearing codes: whoever was heard has to confirm, also if its answer to 0101 cannot be used or it is silent then', async t => {
+  const old = process.env.OBD2MCP_ENABLE_CLEAR;
+  process.env.OBD2MCP_ENABLE_CLEAR = '1';
+  t.after(() => { if (old === undefined) delete process.env.OBD2MCP_ENABLE_CLEAR; else process.env.OBD2MCP_ENABLE_CLEAR = old; });
+  const codes = says({ stored: ['P0420'] }), status = codes['0101'];
+  const clear = async (modules, before) => {
+    const car = carWith(modules);
+    const call = await session(t, car, true);
+    if (before) await call('read_live_data', { pids: ['coolant_temp'] }); // now the modules have names
+    const { cleared, modules: by, error, hint } = await call('clear_dtcs', { confirm: true });
+    assert.equal(requests(car).filter(command => command === '04').length, 1);
+    if (!cleared) assert.match(hint, /^It is not certain whether the codes were cleared/);
+    return cleared ? by ?? true : error;
+  };
+  const engine = { ...codes, ...ENGINE, '04': '44' };
+  const damaged = { raw: ['7E906410100040000AA', '7E9064101000400'] }; // two frames, and the second one is cut
+  for (const [label, answer] of [['two different answers', [status, '410100040000']], ['damaged', damaged], ['silent', undefined]]) {
+    const gearbox = { ...GEARBOX, '0100': '410088080000', '0101': answer }; // its list has 0101
+    assert.equal(await clear({ '7E8': engine, '7E9': gearbox }, true), 'Not every control module confirmed "04": no answer from 7E9; confirmed by 7E8', label);
+    assert.deepEqual(await clear({ '7E8': engine, '7E9': { ...gearbox, '04': '44' } }, true), ['7E8', '7E9'], label);
+  }
+  // One whose list has no 0101 keeps no codes, and need not know the request. If it reports a status all the same, it does count.
+  assert.equal(await clear({ '7E8': engine, '7E9': GEARBOX }, true), true);
+  assert.deepEqual(await clear({ '7E8': engine, '7E9': { ...GEARBOX, '0101': status, '04': '44' }, '7EA': GEARBOX }, true), ['7E8', '7E9']);
+  assert.match(await clear({ '7E8': engine, '7E9': { ...GEARBOX, '0101': status } }, true), /no answer from 7E9; confirmed by 7E8$/);
+  // The only module that has a name so far, because it asks for more time, and then another one with an answer like that.
+  const second = { '0101': [status, '410100040000'] };
+  assert.equal(await clear({ '7E8': { ...slow({ ...codes, ...ENGINE }), '04': '44' }, '7E9': second }, true), 'Not every control module confirmed "04": no answer from 7E9; confirmed by 7E8');
+  assert.equal(await clear({ '7E8': engine, '7E9': second }), 'Not every control module confirmed "04": no answer from 7E9; confirmed by 7E8', 'nothing was read before');
+  assert.equal(await clear({ '7E8': { ...slow({ ...codes, ...ENGINE }), '04': '44' } }, true), true);
+  // For reading codes, whoever said something unusable once does not matter any more when only one module answers.
+  const once = await session(t, carWith({ '7E8': engine, '7E9': { '0101': read => (read <= 2 ? second['0101'] : null) } }));
+  assert.match((await once('read_dtcs')).error, /^Ambiguous response to "0101"/);
+  const { stored_dtcs, modules } = await once('read_dtcs');
+  assert.deepEqual([stored_dtcs, modules], [['P0420'], undefined]);
+  // The other one keeps no codes, so the engine is the only one that has to confirm. It does have to.
+  const hybrid = { '0100': '410000080000', '0105': '410550', '04': '44' };
+  assert.equal(await clear({ '7E8': { ...engine, '04': undefined }, '7EA': hybrid }, true), 'Not every control module confirmed "04": no answer from 7E8; confirmed by 7EA');
+  // Without names, one 44 is not enough when 0101 has shown more than one module, or one that did not answer in time.
+  assert.match(await clear({ '7E8': { ...engine, '0101': wait('0101') } }), /^Unexpected response to "04": the answer to "0101" before it was not clear/);
+  for (const answer of ['01000400', read => (read === 1 ? status : null)]) {
+    assert.match(await clear({ '7E8': engine, '7E9': { ...GEARBOX, '0101': answer } }), /^Unexpected response to "04": the answer to "0101" before it was not clear/);
+  }
+  // A 44 with something behind it is what is left of another line, here of 48 6B 10 7F 04 78 BE.
+  assert.match(await clear({ 10: { ...says({ can: false }), '04': { raw: ['4478BE'] } } }), /^Unexpected response to "04": 4478BE/);
+  // A line that lost four characters of its address does not add a module that would have to confirm from then on.
+  const long = carWith({ '18DAF110': { ...engine, '010C': read => (read === 1 ? { raw: ['18DA04410C0BB8AAAAAA'] } : '410C0BB8') }, '18DAF118': { ...GEARBOX, '0101': status, '04': '44' } });
+  const ask = await session(t, long, true);
+  await ask('read_live_data', { pids: ['coolant_temp', 'rpm'] });
+  assert.deepEqual((await ask('clear_dtcs', { confirm: true })).modules, ['18DAF110', '18DAF118']);
+  // It is enough for the only module, also if that one sends its status twice.
+  for (const answer of [status, [status, status], undefined]) assert.equal(await clear({ '7E8': { ...engine, '0101': answer } }), true);
+  // Two modules that confirm by name are enough as well, and a refusal is told with its reason.
+  const twice = { ...engine, '0101': [status, status] }, gearbox = { ...says({}), '04': '44' };
+  assert.deepEqual(await clear({ '7E8': twice, '7E9': gearbox }), ['7E8', '7E9']);
+  for (const answer of ['7F0121', '01000400']) assert.deepEqual(await clear({ '7E8': engine, '7E9': { ...gearbox, '0101': answer } }), ['7E8', '7E9'], `${answer} to 0101`);
+  for (const answer of [gearbox['0101'], '7F0121']) assert.match(await clear({ '7E8': twice, '7E9': { ...gearbox, '0101': answer, '04': '7F0422' } }), /Unexpected answer from 7E9: 7F0422; confirmed by 7E8$/);
+});
+
+test('after a 78 without an answer the next request waits, so that the busy module hears it; never without 78, and not for long', async t => {
+  let clock = 0;
+  t.mock.method(performance, 'now', () => clock);
+  const pids = ['rpm', 'coolant_temp', 'vehicle_speed'];
+  // The engine needs a second for 010C and hears nothing until then. The gearbox has a coolant temperature as well.
+  let busy = 0;
+  const hears = answer => () => (clock < busy ? null : answer);
+  const engine = { ...Object.fromEntries(Object.entries({ ...says({}), ...ENGINE }).map(([command, answer]) => [command, hears(answer)])), '010C': () => { busy = clock + 1000; return wait('010C'); } };
+  const car = carWith({ '7E8': engine, '7E9': { ...says({ monitors: '040000' }), ...GEARBOX } });
+  car.sleep = async ms => { car.waits.push(ms); clock += ms; };
+  const { live_data } = await (await session(t, car))('read_live_data', { pids });
+  assert.match(live_data.rpm.error, /asked for more time/);
+  assert.deepEqual([live_data.coolant_temp, live_data.vehicle_speed], [{ value: 83, unit: 'degC', module: '7E8' }, { value: 0, unit: 'km/h', module: '7E8' }]);
+  assert.deepEqual(car.waits, [1500], 'once, and not again when the answers come');
+  // The same if a module is silent on the second read of an answer behind 78, which can then be that of another one.
+  const silent = carWith({ '7E8': { '0105': read => (read === 1 ? wait('0105') : null) }, '7E9': GEARBOX });
+  await (await session(t, silent))('read_live_data', { pids: ['coolant_temp', 'vehicle_speed'] });
+  assert.deepEqual(silent.waits, [1500]);
+  // Codes are cleared only after such a wait, too, and the request is still sent once.
+  const old = process.env.OBD2MCP_ENABLE_CLEAR;
+  process.env.OBD2MCP_ENABLE_CLEAR = '1';
+  t.after(() => { if (old === undefined) delete process.env.OBD2MCP_ENABLE_CLEAR; else process.env.OBD2MCP_ENABLE_CLEAR = old; });
+  const clearing = carWith({ '7E8': { '0101': wait('0101'), '04': '44' } });
+  clearing.sleep = async ms => { clearing.sent.push(`wait ${ms}`); };
+  await (await session(t, clearing, true))('clear_dtcs', { confirm: true });
+  assert.deepEqual(clearing.sent.filter(command => !command.startsWith('AT')), ['0101', 'wait 1500', '04']);
+  // Every answer is too late: all waits of a report together are limited, until the car has had a rest or is connected again.
+  const late = carWith({ '7E8': Object.fromEntries(Object.keys({ ...says({}), ...ENGINE, '020200': '' }).map(command => [command, wait(command)])) });
+  const call = await session(t, late);
+  const waited = async () => { late.waits.length = 0; await call('read_diagnostic_report'); return late.waits.reduce((sum, ms) => sum + ms, 0); };
+  assert.equal(await waited(), 6000);
+  assert.equal(await waited(), 0);
+  clock += 10001;
+  assert.equal(await waited(), 6000);
+  await call('reconnect');
+  assert.equal(await waited(), 6000);
+  // Whoever does not ask for more time, or answers right after it, never waits.
+  for (const change of [answers => answers, slow]) {
+    const modules = { '7E8': change({ ...says({ stored: ['P0420'], permanent: [] }), ...ENGINE }), '7E9': change({ ...says({ monitors: '040000', permanent: [] }), ...GEARBOX }) };
+    for (const quick of [carWith({ '7E8': modules['7E8'] }), carWith(modules)]) {
+      const ask = await session(t, quick);
+      for (const tool of ['read_diagnostic_report', 'read_supported_pids', 'read_vin', 'read_ecu_info', 'read_monitor_tests']) await ask(tool);
+      assert.deepEqual(quick.waits, []);
+    }
+  }
+});
+
+test('a loss of exactly the line with 78 does not change what the modules say', async t => {
+  const module = (codes, line) => { const answers = says({ stored: codes, pending: codes, permanent: codes, '020200': `420200${codeBytes(codes.slice(0, 1))}` }); return line ? slow(answers) : answers; };
+  const tools = { '0101': 'read_dtcs', '03': 'read_dtcs', '07': 'read_dtcs', '0A': 'read_permanent_dtcs', '020200': 'read_freeze_frame' };
+  // Only the gearbox asks for more time, or both do. The loss begins in the line before the one with 78.
+  for (const [first, commands, from, to] of [[false, Object.keys(tools), 0, 40], [true, ['020200'], 40, 60]]) for (const command of commands) {
+    const read = async at => {
+      const car = carWith({ '7E8': module(['P0301', 'P0302'], first), '7E9': module(['P0730'], true) }), call = await session(t, car), send = car.sendRaw;
+      await call('read_dtcs');
+      let lost = at < 0;
+      car.sendRaw = async sent => {
+        const text = await send(sent);
+        if (sent !== command || lost) return text;
+        lost = true;
+        return text.slice(0, at) + text.slice(at + 20); // as long as a line with 11-bit addresses
+      };
+      const { isError, freeze_frame, ...result } = await call(tools[command]);
+      return isError ? 'error' : freeze_frame ?? result; // the freeze frame of the engine is what counts
+    };
+    const whole = await read(-1);
+    for (let at = from; at < to; at++) {
+      const said = await read(at);
+      if (said !== 'error') assert.deepEqual(said, whole, `${command}, lost at ${at}`);
+    }
   }
 });

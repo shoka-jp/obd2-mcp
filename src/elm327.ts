@@ -1,5 +1,5 @@
 import { needsTime } from "./mode09.js";
-import { answerSizes, CAN_SENDER, engineOf, isOlderCodeLine, isPending, isRefusal, listsEngineMonitors, splitByModule, splitPending, type ModuleAnswer } from "./modules.js";
+import { answerSizes, CAN_SENDER, engineOf, isOlderCodeLine, isPending, isRefusal, listsEngineMonitors, refusing, splitByModule, splitPending, type ModuleAnswer } from "./modules.js";
 import { DEFAULT_TIMEOUT, type Transport } from "./transport.js";
 
 export class NoDataError extends Error {
@@ -64,6 +64,18 @@ const FAILURE_GAP = 5000;
  */
 export const SAME_CAR = 10000;
 
+/**
+ * A control module that has asked for more time and not answered yet (7F xx 78) misses the next request, or its late answer
+ * stands among the others. So the next request waits this long, in milliseconds.
+ */
+const BUSY_WAIT = 1500;
+
+/**
+ * All these waits together, in milliseconds, until the car has had a rest (SAME_CAR). A report is one row of requests: with
+ * a slow search it takes up to 47 s, and programs often give up after 60 s.
+ */
+const BUSY_LIMIT = 6000;
+
 /** Requests for trouble codes: stored, pending and permanent. */
 const CODE_REQUESTS = ["03", "07", "0A"];
 
@@ -80,13 +92,24 @@ export class Elm327 {
   /** Time spent on failed requests and searches in a row since the vehicle last answered, and when the last one ended. */
   private unanswered = { ms: 0, ended: 0 };
   private pause: { until: number; text: string } | null = null;
+  /** Until when a module may still be busy with the last request, and how long requests may still wait for that. */
+  private busy = { until: 0, left: BUSY_LIMIT };
+  /** A module of this car has asked for more time. */
+  private slow = false;
   private failedStart: { until: number; error: unknown } | null = null;
-  /** Several control modules have answered one request: from then on headers stay on, because they name the sender. */
+  /**
+   * Headers stay on, because they name the sender: several control modules have answered one request, or the only one has
+   * asked for more time. Then its next 7F xx 78 has a name, and no request has to be sent twice for that.
+   */
   private several = false;
   /** The adapter accepts ATH1 but shows no headers, so several answers cannot be told apart. */
   private nameless = false;
   /** The modules seen with headers on, each with the requests that it has answered. */
   private seen = new Map<string, Set<string>>();
+  /** Modules whose own list of PIDs (0100) has no 0101: they keep no status and no codes. */
+  private codeless = new Set<string>();
+  /** Which module of an older car has refused which request ("18 03"). It is not in the answers, but that is not silence. */
+  private refusals = new Set<string>();
   /**
    * What modules have said to 0101: whether they list monitors that only an engine has. Undefined until it has been asked
    * for, and again after a pause: in another car the same address can be that of another module.
@@ -102,12 +125,14 @@ export class Elm327 {
   private fillsLines = false;
   /** This car or adapter prints lines of other sizes, for example CAN frames without filler, so they are no sign of lost data. */
   private ownSizes = false;
-  /** At the last 0101, which is read right before codes are cleared, a module asked for more time and did not show up with its name. */
-  private busy = false;
+  /** Who has said anything to 0101 when it was last read with headers, also if it could not be used. */
+  private there: string[] = [];
+  /** How many have answered the last 0101, which is read right before codes are cleared, if not all of them have got a name. */
+  private unnamed = 0;
   /** Serializes requests, so a headers-on section (withHeaders) never interleaves with another request. */
   private queue: Promise<unknown> = Promise.resolve();
 
-  constructor(private transport: Transport) {}
+  constructor(private transport: Transport, private sleep = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms))) {}
 
   describe(): string {
     return this.transport.describe();
@@ -123,6 +148,7 @@ export class Elm327 {
    * engine is one of them also when it has only answered other requests: no other module can say that there are no codes.
    */
   get modules(): string[] {
+    if (this.seen.size < 2) return [];
     const engine = engineOf([...this.seen.keys()]);
     return [...this.seen].filter(([module, answered]) => module === engine || ["0101", ...CODE_REQUESTS].some(cmd => answered.has(cmd))).map(([module]) => module).sort();
   }
@@ -150,9 +176,14 @@ export class Elm327 {
         this.vehicleAnswered = false;
         this.unanswered.ms = 0;
         this.pause = null;
+        this.busy = { until: 0, left: BUSY_LIMIT };
         this.failedStart = null;
-        this.several = this.nameless = this.fillsLines = this.ownSizes = this.busy = false;
+        this.several = this.nameless = this.fillsLines = this.ownSizes = this.slow = false;
         this.seen.clear();
+        this.there = [];
+        this.unnamed = 0;
+        this.refusals.clear();
+        this.codeless.clear();
         this.engineMonitors = undefined;
         this.padded.clear();
         return identity;
@@ -286,6 +317,11 @@ export class Elm327 {
     if (this.pause && performance.now() < this.pause.until) {
       throw new Error(`Adapter error for "${cmd}": ${this.pause.text} (not sent: the adapter has just searched for the vehicle)`);
     }
+    const wait = Math.min(this.busy.until - performance.now(), this.busy.left);
+    if (wait > 0) {
+      this.busy.left -= wait;
+      await this.sleep(wait);
+    }
     const sent = performance.now();
     const raw = await this.transport.sendRaw(cmd, this.vehicleAnswered ? undefined : SEARCH_TIMEOUT);
     const ms = performance.now() - sent;
@@ -300,8 +336,12 @@ export class Elm327 {
       if (performance.now() - this.answered > SAME_CAR) {
         this.engineMonitors = undefined;
         this.cars++;
+        this.busy.left = BUSY_LIMIT;
       }
       this.answered = performance.now();
+      const { waits, pending } = splitPending(lines, cmd);
+      this.slow ||= waits.length > 0;
+      if (pending.length > 0) this.busy.until = this.answered + BUSY_WAIT;
       return lines;
     }
     // No answer can simply mean that the vehicle does not support this request. Not so after an adapter error, and
@@ -348,7 +388,7 @@ export class Elm327 {
     }
     const standsIn = !engine || (orOther && !this.seen.get(engine)?.has(cmd));
     // The codes of one module are never passed off as those of the car.
-    const own = single || !CODE_REQUESTS.includes(cmd) ? answers.find(({ module }) => module === engine) : undefined;
+    const own = single || !CODE_REQUESTS.includes(cmd) ? answers.find(({ module }) => module === engine || module === null) : undefined;
     // A damaged line can seem to come from a module that the car does not have. It may be the engine's, so it is not "no data".
     const stray = single?.error !== undefined && !this.seen.has(single.module ?? "");
     const answer = own ?? (standsIn || stray ? single : undefined);
@@ -379,15 +419,16 @@ export class Elm327 {
     return this.exclusive(async () => {
       await this.ensureInit();
       const answers = await (this.several ? this.askModules(cmd, prefix) : cmd === "04" ? this.clear(cmd, prefix) : this.askCar(cmd, prefix));
-      if (cmd === "0101") this.busy = false; // whoever asked for more time has shown up
-      if (cmd === "04" && this.busy) throw new Error('Unexpected response to "04": one control module was still busy before, and it is not known whether it has confirmed');
+      if (cmd === "0101") this.unnamed = 0;
+      if (cmd === "04" && answers.length < this.unnamed && answers.every(a => !a.error)) throw new Error('Unexpected response to "04": the answer to "0101" before it was not clear, so it is not known whether every control module has confirmed');
       // Codes are read from every module, but any other value has to be that of the engine (see engineByMonitors). When this
       // brings nothing, it is not asked for again with every value.
       if (answers[0]?.module?.length === 2 && /^0[129]/.test(cmd) && !this.engineMonitors && !engineOf([...this.seen.keys()])) {
         this.engineMonitors = new Map();
         await this.askModules("0101", "4101").catch(() => undefined);
       }
-      return answers;
+      // The only module answers for the car, so its name is left out. Who has confirmed 04 is always told.
+      return answers.length === 1 && this.seen.size === 1 && cmd !== "04" ? [{ ...answers[0], module: null }] : answers;
     });
   }
 
@@ -408,11 +449,32 @@ export class Elm327 {
     return this.withHeaders(async send => splitByModule(await send(cmd), cmd, prefix, this.padded) ?? []);
   }
 
+  /**
+   * Who has to confirm that codes were cleared: everyone who was heard, once several control modules have a name; empty before.
+   * One that says by itself that it keeps no codes need not know the request.
+   */
+  get everyModule(): string[] {
+    const all = new Set([...this.modules, ...[...this.seen.keys()].filter(module => !this.codeless.has(module)), ...this.there]);
+    return this.seen.size > 1 || all.size > 1 ? [...all].sort() : [];
+  }
+
+  /** Whether this module has said that it does not support the request. */
+  refuses(module: string | null, cmd: string): boolean {
+    return this.refusals.has(`${module} ${cmd}`);
+  }
+
+  /** On CAN, a line that has lost four characters of a long address looks like one of an older car, from a module "03". */
+  private isStray(module: string): boolean {
+    return module.length === 2 && [...this.seen.keys()].some(known => known.length > 2);
+  }
+
   /** Remember which modules the car has. One that asks for more time is there as well. */
-  private note(cmd: string, answers: ModuleAnswer[]): void {
+  private note(cmd: string, answers: ModuleAnswer[], lines: string[]): void {
+    for (const module of refusing(lines, cmd)) this.refusals.add(`${module} ${cmd}`);
     for (const { module, bytes, error, pending } of answers) {
-      if (module === null || (error && !pending)) continue;
+      if (module === null || (error && !pending) || this.isStray(module)) continue;
       this.seen.set(module, (this.seen.get(module) ?? new Set()).add(cmd));
+      if (cmd === "0100" && bytes.length === 4 && !(bytes[0] & 0x80)) this.codeless.add(module);
       if (cmd === "0101" && bytes.length === 4) (this.engineMonitors ??= new Map()).set(module, listsEngineMonitors(bytes));
     }
   }
@@ -430,11 +492,13 @@ export class Elm327 {
       answers = splitByModule(lines, cmd, prefix, this.padded);
     }
     if (!answers) throw new Error(`Ambiguous response to "${cmd}": the adapter does not name the control modules (${lines.join(" | ")})`);
+    if (cmd === "0101") this.there = answers.map(a => a.module!).filter(module => !this.isStray(module));
     if (answers.length === 0) throw new NotSupportedError(cmd, lines.join(" | "));
-    this.note(cmd, answers);
+    this.note(cmd, answers, lines);
     // On the older protocols nothing shows that a line of a list is missing, and one line can be all that is left of two.
-    // So a list with codes is read twice (see askCar).
-    if (CODE_REQUESTS.includes(cmd) && answers.some(({ module, bytes }) => module?.length === 2 && bytes.some(byte => byte > 0))) {
+    // So a list with codes is read twice (see askCar). So is everything where isMissing cannot tell that 7F xx 78 was lost.
+    const unsure = this.slow && this.seen.size > 1 && ["0101", "020200", ...CODE_REQUESTS].includes(cmd);
+    if (unsure || (CODE_REQUESTS.includes(cmd) && answers.some(({ module, bytes }) => module?.length === 2 && bytes.some(byte => byte > 0)))) {
       const second = await this.repeat(cmd);
       const said = (read: string[]) => sorted(splitPending(read, cmd).lines);
       if (said(second) !== said(lines)) throw changed(cmd, lines, second);
@@ -476,15 +540,19 @@ export class Elm327 {
       if (/^Adapter rejected ATH1/.test(err.message)) return this.lines(cmd); // nothing has been sent to the car yet
       throw err;
     });
-    const answers = splitByModule(lines, cmd, prefix, this.padded) ?? [{ module: null, bytes: this.payload(cmd, prefix, lines) }];
-    return answers.length > 1 ? answers : [{ ...answers[0], module: null }];
+    const answers = splitByModule(lines, cmd, prefix, this.padded);
+    if (answers) return answers;
+    // The answer is 44 and nothing else. With more behind it, it is the rest of another line, for example of 7F 04 78.
+    const bytes = this.payload(cmd, prefix, lines);
+    if (bytes.length > 0) throw new Error(`Unexpected response to "${cmd}": ${lines.join(" | ")}`);
+    return [{ module: null, bytes }];
   }
 
   private async askCar(cmd: string, prefix: string): Promise<ModuleAnswer[]> {
     const raw = await this.wholeLines(cmd);
     const first = raw.filter(l => !isPending(l, cmd));
     const asked = raw.length - first.length;
-    if (asked && cmd === "0101") this.busy = true; // until this has an answer
+    if (cmd === "0101" && (asked || raw.length > 1)) this.unnamed = Math.max(raw.length, 2); // until this has succeeded
     const asOne = () => [{ module: null, bytes: this.payload(cmd, prefix, raw) }];
     const sizes = answerSizes(first, cmd, prefix);
     // An answer behind 7F xx 78 can be the one of another module, also when only one has answered 0101: one that is busy can
@@ -496,6 +564,10 @@ export class Elm327 {
       const named = splitByModule(second, cmd, prefix, this.padded);
       const refused = named?.length === 0;
       const answers = named ?? [];
+      if (cmd === "0101") {
+        this.there = answers.map(a => a.module!);
+        if (named && second.length >= raw.length) this.unnamed = 0;
+      }
       const good = answers.filter(a => !a.error);
       // Both reads must agree. Lines of trouble codes on the older protocols are not counted or numbered, so they must
       // be the same ones, now with three header bytes and a checksum byte. Other answers must have the same sizes.
@@ -506,8 +578,8 @@ export class Elm327 {
       // A CAN frame shorter than others that are filled up has probably lost data, and filler stands in its place.
       const whole = this.padded.size === 0 || new Set(lines.map(l => compact(l).length)).size === 1;
       // Headers stay on also when a part has changed, but not when these lines are not understood at all.
-      this.several = answers.filter(a => !a.error || a.pending).length > 1 && before.some(item => now.includes(item));
-      if (this.several) this.note(cmd, answers);
+      this.several = answers.filter(a => !a.error || a.pending).length > (asked ? 0 : 1) && before.some(item => now.includes(item));
+      if (this.several) this.note(cmd, answers, second);
       if (!asked) return { second, answers, refused, agree: whole && list(before) === list(now) };
       // Whoever asked for more time may have answered by now as well. A module that is still busy can be silent, so each 78
       // of the first read has to be accounted for: by one with a name, or by an answer more. Only the value of the engine
@@ -531,6 +603,7 @@ export class Elm327 {
       this.nameless = true;
       return asOne();
     }
+    if (asked) this.busy.until = performance.now() + BUSY_WAIT; // whoever asked for more time was silent now
     throw changed(cmd, raw, second);
   }
 

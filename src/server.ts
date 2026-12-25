@@ -547,7 +547,7 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
       // that there are none, if nothing in it speaks against that: a light that is on belongs to a code, and a status that
       // names no monitor may not be filled in at all. To refuse 03 is not silence. And the engine has to be among the modules
       // that were heard, because nobody else can speak for it.
-      const quiet = status.filter(({ module, value }) => value?.dtc_count === 0 && !value.mil_on && value.reports_monitors && !stored.some(v => v.module === module));
+      const quiet = status.filter(({ module, value }) => value?.dtc_count === 0 && !value.mil_on && value.reports_monitors && !stored.some(v => v.module === module) && !session.elm.refuses(module, "03"));
       const possible = quiet.length > 0 && !refused && status.some(({ value }) => value?.engine_monitors);
       const silent = possible && /^[123]$/.test(protocolNumber([await session.elm.at("ATDPN")]) ?? "") ? quiet.map(({ module }) => module) : [];
       const modules = modulesIn(status, stored, pending).map(module => {
@@ -1497,11 +1497,12 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
         // If this read fails, 04 is sent all the same.
         await elm.answers("0101", "4101").catch(() => undefined);
         const answers = await elm.answers("04", "44");
-        // Every module that reports codes has to confirm: a refusal or silence of one is not hidden by the others.
+        // Every module has to confirm: a refusal or silence of one is not hidden by the others. One is there also when its
+        // answer to 0101 cannot be used, or when it has only answered something else before.
         const confirmed = answers.flatMap(a => (a.module === null || a.error ? [] : a.module));
-        const open = [...answers.filter(a => a.error).map(a => a.error), ...elm.modules.filter(m => !answers.some(a => a.module === m)).map(m => `no answer from ${m}`)];
+        const open = [...answers.filter(a => a.error).map(a => a.error), ...elm.everyModule.filter(m => !answers.some(a => a.module === m)).map(m => `no answer from ${m}`)];
         if (open.length > 0) throw new Error(`Not every control module confirmed "04": ${open.join("; ")}${confirmed.length ? `; confirmed by ${confirmed.join(", ")}` : ""}`);
-        return wrap({ cleared: true, ...(confirmed.length ? { modules: confirmed } : {}), note: "DTCs cleared, MIL reset. Readiness monitors will read incomplete until drive cycles complete." });
+        return wrap({ cleared: true, ...(confirmed.length > 1 ? { modules: confirmed } : {}), note: "DTCs cleared, MIL reset. Readiness monitors will read incomplete until drive cycles complete." });
       } catch (err) {
         const error = String(err instanceof Error ? err.message : err);
         const hint = clearingHint(error);

@@ -67,10 +67,11 @@ export const CAN_SENDER = /^(?:7E[89A-F]|18DAF1[0-9A-F]{2})/;
  * "Request received, answer follows" (7F, the mode, 78): a module that needs longer says so first. With headers that
  * stands on CAN behind the address and the length, on the older protocols between three header bytes and a checksum
  * byte. A line of codes can look like the latter, but it begins with the answer code, or on CAN with the frame number.
+ * On J1850 PWM every header begins with 41, which is no sign of an answer to mode 01.
  */
 export function isPending(raw: string, cmd: string): boolean {
   const [line, text, address] = [plain(raw), `7F${cmd.slice(0, 2)}78`, CAN_SENDER.exec(plain(raw))?.[0]];
-  return line === text || (address ? line.startsWith(`03${text}`, address.length) : /^[0-9A-F]{14}$/.test(line) && line.startsWith(text, 6) && !line.startsWith(`4${cmd[1]}`));
+  return line === text || (address ? line.startsWith(`03${text}`, address.length) : /^[0-9A-F]{14}$/.test(line) && line.startsWith(text, 6) && !(isCodeList(`4${cmd[1]}`) && line.startsWith(`4${cmd[1]}`)));
 }
 
 /**
@@ -93,6 +94,9 @@ export function splitPending(raw: string[], cmd: string): { lines: string[]; wai
   }
   return { lines: raw.filter((_, i) => !done.has(i)), waits: waits.map(sender), pending };
 }
+
+/** Who refuses the request as not supported, in lines of the older protocols with headers. splitByModule leaves them out. */
+export const refusing = (raw: string[], cmd: string) => raw.map(plain).filter(line => isRefusal(line.slice(6, 12), cmd)).map(line => line.slice(4, 6));
 
 /**
  * What each module says, in lines with headers, sorted by address. A module that refuses the request as not supported
