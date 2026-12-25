@@ -11,7 +11,7 @@ Everything here only reads. Codes are not cleared, and the VIN or chassis number
 ### At home
 
 1. [Install obd2-mcp](../README.md#install) and try the simulated car once.
-2. The check in step 2 below runs in a terminal, without Claude. Install it for that, too, so that nothing has to be downloaded at the car. You need [Node.js](https://nodejs.org/) 22 or 24. Open the Terminal, or on Windows the Command Prompt (type `cmd` in the Start menu; PowerShell may refuse the commands), and enter these two lines:
+2. The check in step 2 below runs in a terminal, without Claude. Install obd2-mcp there, too, so that nothing has to be downloaded at the car. You need [Node.js](https://nodejs.org/) 22 or 24. Open the Terminal, or on Windows the Command Prompt (type `cmd` in the Start menu; PowerShell may refuse the commands), and enter these two lines:
 
    ```bash
    npm install -g https://github.com/shoka-jp/obd2-mcp/releases/download/v0.10.0/obd2-mcp-0.10.0.tgz
