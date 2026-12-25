@@ -8,7 +8,9 @@ import { codeInfo } from "./dtc-info.js";
 import { PID_BY_NAME, DEFAULT_PIDS, FREEZE_PIDS, oxygenLayoutError, resolvePidName, unknownPidMessage } from "./pids.js";
 import { requireBytes, sensorReader, type Reading } from "./sensors.js";
 import { allCodes, anyOn, decodeAnswers, listsEngineMonitors, moduleName, type ModuleAnswer, type ModuleValue } from "./modules.js";
-import { protocolNumber } from "./mode09.js";
+import { SUPPORT_MIDS, supportedMids, isNegative06, describeMid, parseMonitorTests, type MonitorTest } from "./mode06.js";
+import { CAN_PROTOCOLS, calibrationIds, calibrationVerificationNumbers, ecuName, isNegative, protocolKind, protocolName, protocolNumber, reassembleByHeader, supportedInfoPids } from "./mode09.js";
+import { discoverSupportedPids } from "./supported-pids.js";
 import { adapterNote } from "./adapter-note.js";
 import { connectionBroke, errorHint } from "./hints.js";
 import { withoutLateNumber, withoutNumber } from "./vin.js";
@@ -691,5 +693,251 @@ export function carReader(session: Session, { remember = () => {}, now = () => p
     };
   };
 
-  return { asText, wrap, fail, sensors, aboutAdapter, readDtcs, readPermanentDtcs, readOxygenSensors, readLiveData, readFreezeFrame, readReadiness, collectReport };
+  /** `more`: what else to say when the adapter answers. */
+  const connectionStatus = async (more: () => Record<string, unknown> = () => ({})) => {
+    try {
+      const identity = await session.elm.at("ATI");
+      const voltage = await session.elm.at("ATRV");
+      if (!identity || /^(\?|ERROR|NO DATA|STOPPED|UNABLE TO CONNECT)$/i.test(identity)) {
+        throw new Error(`Invalid adapter identity: ${identity || "(empty)"}`);
+      }
+      const voltageValid = /^\d+(?:\.\d+)?\s*V$/i.test(voltage);
+      return wrap({
+        connected: true,
+        adapter: identity,
+        ...aboutAdapter(identity),
+        vehicle_communication: "not_checked",
+        battery_voltage: voltageValid ? voltage : null,
+        ...(!voltageValid ? { battery_voltage_note: "Voltage unavailable or unsupported by this adapter." } : {}),
+        ...more(),
+      });
+    } catch (err) {
+      return fail(err);
+    }
+  };
+
+  const readSupportedPids = async () => {
+    const result = await discoverSupportedPids(session.elm);
+    // Discovery stops at the first range that fails, so an error in the first one means that nothing was read:
+    // name the cause at the top, as other tools do.
+    const error = result.blocks[0].error;
+    const hint = error && errorHint(error, session.elm.describe());
+    return { ...wrap({ ...(error ? { error } : {}), ...(hint ? { hint } : {}), ...result }), ...(!result.complete ? { isError: true } : {}) };
+  };
+
+  /**
+   * The protocol number (ATDPN); the adapter finds the vehicle's protocol on the first request. Some adapters never tell
+   * it. The headers of the answer to that request then show at least the kind of protocol.
+   */
+  const findProtocol = async (send: (cmd: string) => Promise<string[]>) => {
+    let protocol = protocolNumber(await send("ATDPN"));
+    if (!protocol) {
+      let answer: string[] = [];
+      try {
+        answer = await send("0100");
+      } catch (err) {
+        if (!(err instanceof NoDataError)) throw err;
+      }
+      protocol = protocolNumber(await send("ATDPN")) ?? protocolKind(answer);
+    }
+    return protocol;
+  };
+
+  const readEcuInfo = async () => {
+    try {
+      const result = await session.elm.withHeaders(async send => {
+        const protocol = await findProtocol(send);
+        if (!protocol) {
+          return { supported: false, modules: [], note: "The adapter has not found the vehicle's protocol, so module information could not be read. Check that the ignition is on, then try read_dtcs." };
+        }
+        const can = CAN_PROTOCOLS[protocol];
+        if (!can) {
+          return { supported: false, protocol: protocolName(protocol), modules: [], note: "Module information is read only on CAN vehicles (most cars from 2008 on). This vehicle uses an older protocol, so it is reported as not supported rather than guessed." };
+        }
+        let support: Map<string, number[] | Error>;
+        try {
+          support = reassembleByHeader(await send("0900"), can.headerHexDigits);
+        } catch (err) {
+          if (err instanceof NoDataError) {
+            return { supported: false, protocol: can.name, modules: [], note: "No module answered the request for supported vehicle information (mode 09 PID 00)." };
+          }
+          throw err;
+        }
+        type Module = { address: string; supports: Set<number>; info: Record<string, unknown>; not_supported: string[]; errors: Record<string, string> };
+        const modules = new Map<string, Module>();
+        for (const [address, payload] of [...support].sort(([a], [b]) => a.localeCompare(b))) {
+          const module: Module = { address, supports: new Set(), info: {}, not_supported: [], errors: {} };
+          if (payload instanceof Error) module.errors.supported_information = payload.message;
+          else if (!isNegative(payload)) {
+            try {
+              module.supports = supportedInfoPids(payload);
+            } catch (err) {
+              module.errors.supported_information = err instanceof Error ? err.message : String(err);
+            }
+          }
+          modules.set(address, module);
+        }
+        const fields = [
+          { pid: 0x0a, cmd: "090A", field: "name", parse: ecuName },
+          { pid: 0x04, cmd: "0904", field: "calibration_ids", parse: calibrationIds },
+          { pid: 0x06, cmd: "0906", field: "calibration_verification_numbers", parse: calibrationVerificationNumbers },
+        ] as const;
+        for (const { pid, cmd, field, parse } of fields) {
+          const asked = [...modules.values()].filter(m => m.supports.has(pid));
+          for (const m of modules.values()) if (!m.supports.has(pid) && !m.errors.supported_information) m.not_supported.push(field);
+          if (asked.length === 0) continue;
+          let answers: Map<string, number[] | Error>;
+          try {
+            answers = reassembleByHeader(await send(cmd), can.headerHexDigits);
+          } catch (err) {
+            const message = err instanceof NoDataError ? "advertised this information but did not answer" : (err instanceof Error ? err.message : String(err));
+            for (const m of asked) m.errors[field] = message;
+            continue;
+          }
+          for (const m of asked) {
+            const payload = answers.get(m.address);
+            if (!payload) m.errors[field] = "advertised this information but did not answer";
+            else if (payload instanceof Error) m.errors[field] = payload.message;
+            else if (isNegative(payload)) m.not_supported.push(field);
+            else {
+              try {
+                m.info[field] = parse(payload);
+              } catch (err) {
+                m.errors[field] = err instanceof Error ? err.message : String(err);
+              }
+            }
+          }
+        }
+        return {
+          supported: true,
+          protocol: can.name,
+          modules: [...modules.values()].map(m => ({
+            address: m.address,
+            ...m.info,
+            ...(m.not_supported.length ? { not_supported: m.not_supported } : {}),
+            ...(Object.keys(m.errors).length ? { errors: m.errors } : {}),
+          })),
+          note: "Calibration IDs name the software version in each module; a workshop can check them against the manufacturer's software updates. Calibration verification numbers are checksums of that software: only the manufacturer's reference values can tell whether it was changed, so do not conclude from them that a module was modified or tuned. Fields a module did not advertise are listed as not_supported.",
+        };
+      });
+      return wrap(result);
+    } catch (err) {
+      return fail(err);
+    }
+  };
+
+  const readMonitorTests = async ({ monitor }: { monitor?: string } = {}) => {
+    try {
+      const result = await session.elm.withHeaders(async send => {
+        const protocol = await findProtocol(send);
+        if (!protocol) {
+          return { supported: false, modules: [], note: "The adapter has not found the vehicle's protocol, so monitor tests could not be read. Check that the ignition is on, then try read_dtcs." };
+        }
+        const can = CAN_PROTOCOLS[protocol];
+        if (!can) {
+          return { supported: false, protocol: protocolName(protocol), modules: [], note: "Monitor test results are read only on CAN vehicles (most cars from 2008 on), where their layout is standard. This vehicle uses an older protocol, so they are reported as not supported rather than guessed." };
+        }
+        type Module = { address: string; mids: Set<number>; tests: MonitorTest[]; errors: Record<string, string> };
+        const modules = new Map<string, Module>();
+        const module = (address: string) => {
+          if (!modules.has(address)) modules.set(address, { address, mids: new Set(), tests: [], errors: {} });
+          return modules.get(address)!;
+        };
+        const hex = (n: number) => n.toString(16).toUpperCase().padStart(2, "0");
+        // Support ranges: every module answers 0600; later ranges only where a module advertised them.
+        for (const base of SUPPORT_MIDS) {
+          const asked = base === 0 ? null : [...modules.values()].filter(m => m.mids.has(base));
+          if (asked && asked.length === 0) break;
+          let answers: Map<string, number[] | Error>;
+          try {
+            answers = reassembleByHeader(await send(`06${hex(base)}`), can.headerHexDigits);
+          } catch (err) {
+            if (base === 0 && err instanceof NoDataError) {
+              return { supported: false, protocol: can.name, modules: [], note: "No module answered the request for supported monitor tests (Mode 06), so this vehicle may not provide them." };
+            }
+            if (base === 0) throw err;
+            const message = err instanceof NoDataError ? "advertised more monitor tests but did not answer" : (err instanceof Error ? err.message : String(err));
+            for (const m of asked!) m.errors[`support_${hex(base)}`] = message;
+            break;
+          }
+          for (const m of asked ?? []) if (!answers.has(m.address)) m.errors[`support_${hex(base)}`] = "advertised more monitor tests but did not answer";
+          for (const [address, payload] of answers) {
+            if (asked && !asked.some(m => m.address === address)) continue;
+            const m = module(address);
+            if (payload instanceof Error) m.errors[`support_${hex(base)}`] = payload.message;
+            else if (!isNegative06(payload)) {
+              try {
+                for (const mid of supportedMids(payload, base)) m.mids.add(mid);
+              } catch (err) {
+                m.errors[`support_${hex(base)}`] = err instanceof Error ? err.message : String(err);
+              }
+            }
+          }
+        }
+        const wanted = new Set<number>();
+        for (const m of modules.values()) {
+          for (const mid of m.mids) {
+            if (SUPPORT_MIDS.includes(mid)) continue;
+            if (!monitor || monitor === "all" || describeMid(mid).group === monitor) wanted.add(mid);
+          }
+        }
+        for (const mid of [...wanted].sort((a, b) => a - b)) {
+          const asked = [...modules.values()].filter(m => m.mids.has(mid));
+          let answers: Map<string, number[] | Error>;
+          try {
+            answers = reassembleByHeader(await send(`06${hex(mid)}`), can.headerHexDigits);
+          } catch (err) {
+            const message = err instanceof NoDataError ? "advertised this monitor but did not answer" : (err instanceof Error ? err.message : String(err));
+            for (const m of asked) m.errors[hex(mid)] = message;
+            continue;
+          }
+          for (const m of asked) {
+            const payload = answers.get(m.address);
+            if (!payload) m.errors[hex(mid)] = "advertised this monitor but did not answer";
+            else if (payload instanceof Error) m.errors[hex(mid)] = payload.message;
+            else if (!isNegative06(payload)) {
+              try {
+                m.tests.push(...parseMonitorTests(payload, mid));
+              } catch (err) {
+                m.errors[hex(mid)] = err instanceof Error ? err.message : String(err);
+              }
+            }
+          }
+        }
+        const list = [...modules.values()].sort((a, b) => a.address.localeCompare(b.address));
+        const all = list.flatMap(m => m.tests.map(t => ({ address: m.address, ...t })));
+        const misfire = all.filter(t => t.result === "counts");
+        const cylinders = new Map<string, Record<string, unknown>>();
+        for (const t of misfire) {
+          const key = `${t.address} ${t.mid}`;
+          const entry = cylinders.get(key) ?? { address: t.address, monitor: t.monitor };
+          entry[t.tid === "0B" ? "average_last_10_drives" : "this_or_last_drive"] = t.value;
+          cylinders.set(key, entry);
+        }
+        return {
+          supported: true,
+          protocol: can.name,
+          ...(monitor && monitor !== "all" ? { monitor } : {}),
+          failed_tests: all.filter(t => t.result === "fail"),
+          counts: {
+            pass: all.filter(t => t.result === "pass").length,
+            fail: all.filter(t => t.result === "fail").length,
+            not_run: all.filter(t => t.result === "not_run").length,
+          },
+          ...(cylinders.size ? { misfire_counts: [...cylinders.values()] } : {}),
+          modules: list.map(m => ({
+            address: m.address,
+            tests: m.tests.filter(t => t.result !== "counts"),
+            ...(Object.keys(m.errors).length ? { errors: m.errors } : {}),
+          })),
+          note: "Each test passes when its value is between min and max as the car itself judges; this is the car's own self-test, not an independent measurement. A test with value, min and max all zero has usually not run since codes were cleared or the battery was disconnected. Tests marked manufacturer_defined have a meaning and unit that only the manufacturer's information gives; unit null with scaling unknown means the numbers are raw. A failed test points to a system, not to a part that must be replaced.",
+        };
+      });
+      return wrap(result);
+    } catch (err) {
+      return fail(err);
+    }
+  };
+
+  return { asText, wrap, fail, sensors, aboutAdapter, connectionStatus, readSupportedPids, readDtcs, readPermanentDtcs, readOxygenSensors, readLiveData, readFreezeFrame, readReadiness, readEcuInfo, readMonitorTests, collectReport };
 }

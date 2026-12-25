@@ -8,7 +8,7 @@
 
 ### What a page can do with it
 
-- **Only read.** `dist/browser.js` offers the diagnostic report and nothing else. It does not ask for the VIN or chassis number and does not clear codes. A test watches every request.
+- **Only read.** `dist/browser.js` offers the diagnostic report and a check of the adapter, and nothing else. It does not ask for the VIN or chassis number and does not clear codes. A test watches every request.
 - **Send nothing.** The code asks no server. What becomes of the report is up to your page, so tell its readers.
 - **Where:** in browsers with these interfaces, for example Chrome and Edge on a computer. Chrome on Android has Web Bluetooth, and since version 138 it reaches paired Bluetooth adapters with Web Serial, too. Safari has neither, nor have Chrome and the other usual browsers on an iPhone. The pages linked above list the others. In your page, look for `navigator.serial` and `navigator.bluetooth`, not for the name of a browser. It needs `https:` or `localhost`.
 
@@ -63,13 +63,41 @@ await read(serialAdapter);
 - `new MockTransport("catalyst")` is a simulated car for trying, without an adapter. Call `readCar` with `mock: true` then, so that the report says so. It needs neither of the two interfaces, so it is there on an iPhone, too (going by the code, from Safari 15.4 on; not tried).
 - Say below the report that the adapter has to come out before the car is driven.
 
+### Is it the adapter or the car?
+
+When a reading fails, that is the owner's question. `checkCar` does the same as `obd2-mcp --check` and gives the result as data. With the example above:
+
+```js
+import { checkCar, Recording, renderCheck, verdictText } from "./dist/browser.js";
+
+async function check(adapter) {
+  const transport = new Recording({ transport: await adapter() }); // or without Recording
+  const result = await checkCar({ transport }, {
+    progress: (number, of) => show(`Step ${number} of ${of}`),
+    signal: stop.signal,
+  });
+  transport.end();
+  show(verdictText(result, "en")); // "ja" for Japanese
+  show(renderCheck(result)); // a table for a report on GitHub
+  show(transport.lines.join("\n")); // what was sent and received
+}
+
+await check(serialAdapter);
+```
+
+- `verdict(result)` is `no_adapter`, `adapter_lacks_commands`, `car_silent`, `partly` or `works`. `verdictText` says it to the owner, with what to do next: for a silent car the ignition first, then this adapter on another car, or a borrowed one on this car. A car that answers but refuses the usual questions, as some of the newest do, is `car_silent`, too, but has a sentence of its own. A copy of the chip that works is `works`; that it is a copy stands behind it.
+- Each of `result.steps` has its `name`, whether something was `read`, and an `error` if something went wrong. `nextStep` knows these errors, too.
+- `checkCar` throws an error only when your `signal` has stopped it. It takes longer than a report.
+- Nothing in the result, the table or the recording holds a port, an address or the number of the car. The table says only how many trouble codes there are. The recording holds the codes, sensor values, and names and software numbers of the control modules. Show the owner what you send, and say that a report on GitHub is public.
+- A recording helps us most: we can play it back without the car (`node test/replay.mjs <file>`).
+
 ## 日本語
 
 **開発者向けです。** 車を読むコードは、サーバーもNode.jsもAIも使わずに、Webページの中でも動きます。アダプタとは[Web Serial](https://developer.mozilla.org/docs/Web/API/Web_Serial_API)か[Web Bluetooth](https://developer.mozilla.org/docs/Web/API/Web_Bluetooth_API)でつながり、レポートは `format_diagnostic_report` と同じものです。**確かめたのは模擬の車と模擬のアダプタだけで、実物のアダプタでは未検証です。**
 
 ### ページでできること
 
-- **読むだけです。** `dist/browser.js` にあるのは診断レポートだけです。VINや車台番号は尋ねず、コードも消去しません。送るコマンドはすべてテストで確かめています。
+- **読むだけです。** `dist/browser.js` にあるのは、診断レポートとアダプタの確認だけです。VINや車台番号は尋ねず、コードも消去しません。送るコマンドはすべてテストで確かめています。
 - **どこにも送りません。** このコードはサーバーと通信しません。レポートをどう扱うかはページしだいなので、使う人に伝えてください。
 - **使えるブラウザー：** この2つの機能があるブラウザーです。たとえばパソコンのChromeとEdgeです。AndroidのChromeはWeb Bluetoothが使え、バージョン138からは、ペアリング済みのBluetoothアダプタにもWeb Serialでつながります。Safariと、iPhoneのChromeなど一般的なブラウザーには、どちらもありません。ほかのブラウザーは、上のリンク先の表で確認できます。ページの中では、ブラウザーの名前ではなく、`navigator.serial` と `navigator.bluetooth` があるかで判断してください。ページは `https:` か `localhost` で開く必要があります。
 
@@ -123,3 +151,31 @@ await read(serialAdapter);
 - 時間は車しだいです。多くは数秒、古い車では1〜2分かかります。その間は画面を消さないでください。
 - `new MockTransport("catalyst")` は、アダプタなしで試すための模擬の車です。このときは `readCar` に `mock: true` を渡すと、レポートにもそう書かれます。2つの機能がなくても動くので、iPhoneでも使えます（コードを見るかぎり、Safari 15.4以降。未検証）。
 - 走る前にアダプタを抜くよう、レポートの下で伝えてください。
+
+### アダプタのせいか、車のせいか
+
+読めなかったとき、持ち主が知りたいのはこれです。`checkCar` は `obd2-mcp --check` と同じことを行い、結果をデータで返します。上の例に続けて：
+
+```js
+import { checkCar, Recording, renderCheck, verdictText } from "./dist/browser.js";
+
+async function check(adapter) {
+  const transport = new Recording({ transport: await adapter() }); // or without Recording
+  const result = await checkCar({ transport }, {
+    progress: (number, of) => show(`Step ${number} of ${of}`),
+    signal: stop.signal,
+  });
+  transport.end();
+  show(verdictText(result, "en")); // 日本語は "ja"
+  show(renderCheck(result)); // GitHubで報告するための表
+  show(transport.lines.join("\n")); // 送った内容と受け取った内容
+}
+
+await check(serialAdapter);
+```
+
+- `verdict(result)` は、`no_adapter`、`adapter_lacks_commands`、`car_silent`、`partly`、`works` のどれかです。`verdictText` は、それを持ち主に、次にすることと合わせて伝えます。車が答えないときは、まずイグニッション、次に、このアダプタを別の車で試すか、借りたアダプタをこの車で試します。最新の車の一部のように、応答しても普通の問い合わせに答えない車も `car_silent` ですが、伝える文は別です。チップがコピー品でも、使えれば `works` で、コピー品であることは後ろに書きます。
+- `result.steps` の1つ1つに、`name`、何か読めたか（`read`）、問題があれば `error` が入っています。`nextStep` は、これらのエラーにも答えます。
+- `checkCar` がエラーを投げるのは、`signal` で中止したときだけです。レポートより時間がかかります。
+- 結果にも、表にも、記録にも、ポート、アドレス、車の番号は入りません。表に入るのは、故障コードの件数だけです。記録には、故障コード、センサーの値、制御ユニットの名前とソフトウェアの番号が入ります。送る前に内容を持ち主に見せ、GitHubの報告は公開されることを伝えてください。
+- いちばん助かるのは記録です。車がなくても再生して調べられます（`node test/replay.mjs <file>`）。
