@@ -54,7 +54,7 @@ body:
       label: "Connection / 接続方法"
       options:
         - "USB (serial)"
-        - "Bluetooth classic (serial port) / 従来型Bluetooth（シリアル）"
+        - "Bluetooth classic (serial port) / クラシックBluetooth（シリアル）"
         - "Bluetooth LE only (ble:, experimental) / Bluetooth LE専用（ble:、実験的）"
         - "WiFi (tcp:)"
         - "Other / その他"

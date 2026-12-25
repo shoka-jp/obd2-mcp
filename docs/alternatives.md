@@ -62,7 +62,7 @@ Two more projects put the pieces together differently. They are described as the
 
 Not everything that lets an assistant read a car is an MCP server. [danielrosehill/Claude-OBD-Diagnostics-Plugin](https://github.com/danielrosehill/Claude-OBD-Diagnostics-Plugin) (`obd-diagnostics`, MIT) is a plugin for Claude Code: skills, two slash commands and a Python script (python-OBD) that capture a reading from an ELM327-class adapter into JSON files, kept in a repository you own for each vehicle, and then decode codes, diagnose from symptoms and plan maintenance from those files. As its README puts it on 2026-12-03, it is a work in progress at v0.1.0, its capture script has never been run against a vehicle (only its dry run), and it deliberately does not clear codes. This project has not run it.
 
-The shape differs from obd2-mcp in two ways. A plugin works in Claude Code only, while an MCP server works in any MCP client. And it keeps a history of readings as files per vehicle, while obd2-mcp reads the car live during the conversation and saves a report only when you ask for one.
+The shape differs from obd2-mcp in two ways. A plugin works in Claude Code only, while an MCP server works in any MCP client. And it keeps a history of readings as files per vehicle, while obd2-mcp reads the car live during the conversation and keeps reports only if you set a folder for them.
 
 ### A standalone program that calls the AI itself
 
@@ -103,15 +103,15 @@ Is something here wrong or out of date? Please [open an issue](https://github.co
 ### obd2-mcp の特徴
 
 - **Node.js で動き、Python は不要です。** Claude Desktop には `.mcpb` ファイル 1 つで入れられ、Claude Code やほかの MCP クライアントにはリリースパッケージを `npx` で登録できます（[インストール](../README.ja.md#インストール)）。
-- **最初は模擬車両で動きます。** 8 つのモックシナリオ（触媒のコード、失火、コードを消した直後の車、ディーゼルなど）があり、アダプタを買う前にすべてのツールを試せます（[モックで試す](./try-mock.md)）。
-- **既定は読み取りのみです。** 任意のコマンドを送るツールはありません。実車のコード消去は、有効化したうえで確認を承認しない限り無効です。
-- **標準の OBD-II サービスに対応します。** 保存・保留・永久コード、フリーズフレーム、ライブセンサー、レディネスモニター、車の自己診断結果（Mode 06）、モジュール情報（Mode 09）、VIN を、20 のツールと 6 つのガイド付きプロンプトで読めます。
+- **最初は模擬車両で動きます。** 8 つのモックシナリオ（触媒のコード、失火、コードを消した直後の車、ディーゼルなど）があり、アダプタを買う前にすべてのツールを試せます（[モックで試す](./try-mock.md#日本語)）。
+- **既定は読み取りのみです。** 任意のコマンドを送るツールはありません。実車のコード消去は、有効化したうえで確認を承認しない限り無効です（[安全設計とスコープ](../README.ja.md#安全設計とスコープ)）。
+- **標準の OBD-II サービスに対応します。** 記録・保留・消去しても残るコード、フリーズフレーム、ライブセンサー、レディネスモニター、車の自己診断結果（Mode 06）、モジュール情報（Mode 09）、VIN を、20 のツールと 6 つのガイド付きプロンプトで読めます。
 - **人に渡せるレポートを作れます。** 整備工場に渡せる日本語・英語の診断レポートと、2 つのレポートの比較（修理や試走の前後）ができます。
 - **アダプタ:** ELM327 互換の USB、Bluetooth シリアル（Classic）、WiFi（[選び方](./adapters.md#日本語)）。
 
 ### obd2-mcp にできないこと
 
-- **プロジェクトとして実車・実アダプタでの検証はまだできていません。** テストは模擬車両に対して行っています。利用者からの報告は[報告された構成](./compatibility.md)にまとめています。
+- **プロジェクトとして実車・実アダプタでの検証はまだできていません。** テストは模擬車両に対して行っています。利用者からの報告は[動作報告のあった環境](./compatibility.md#日本語)にまとめています。
 - **Bluetooth LE 専用のアダプタは、動作を確認できていません。** v0.10.0 から[実験的な接続機能](./adapters.md#bluetooth-le専用アダプタ実験的)がありますが、追加パッケージが必要で、実際のアダプタでは未検証です。Claude Desktop 拡張機能では使えません。
 - **メーカー固有の診断や UDS には対応していません。** 排ガス関連の標準 OBD-II サービスだけを読むので、ABS・エアバッグ・ボディ系モジュールのコードは読めません。
 - **故障コードの意味は内蔵していません。** コードごとに、どの系統か、SAE とメーカーのどちらが意味を定めているか、SAE のよく知られた範囲ではその範囲が属する分野を返します。説明は AI アシスタントが行います（[automotive-ai-skills](https://github.com/shoka-jp/automotive-ai-skills) と組み合わせるなど）。
@@ -123,7 +123,7 @@ Is something here wrong or out of date? Please [open an issue](https://github.co
 | [petrpatek/obd2-mcp-server](https://github.com/petrpatek/obd2-mcp-server) | Python 3.10 以上（python-obd） | モジュールの一覧やコードの説明を含む 7 つのツール。macOS で Vgate vLinker FD を Bluetooth でペアリングして使う手順と、2010 年式 Ford Focus での利用が書かれています。初期のアルファ版とされています。 |
 | [ayhammouda/obd-mcp-server](https://github.com/ayhammouda/obd-mcp-server) | Python 3.11 以上 | 安全重視・読み取り専用。シミュレーターから始められ、ELM327 アダプタは任意、UDS プロファイルで拡張できます。プレリリースとされています。 |
 | [janspoerer/mcp_obd_ii](https://github.com/janspoerer/mcp_obd_ii) | Python 3.10 以上 | PID を 1 つずつ、またはまとめて読み、対応 PID の一覧、故障コードの読み取り、ポート・ボーレート・プロトコルの自動検出、モックモードがあります。 |
-| [iamsyc/obd-mcp-server](https://github.com/iamsyc/obd-mcp-server) | Python | スマートフォンの OpenMinis エージェント向け。Bluetooth LE の ELM327（VLinker MC+）に対応し、macOS のノートパソコンからも直接つなげ、走行中のデータ収集ができます。README は中国語です。 |
+| [iamsyc/obd-mcp-server](https://github.com/iamsyc/obd-mcp-server) | Python | スマホの OpenMinis エージェント向け。Bluetooth LE の ELM327（VLinker MC+）に対応し、macOS のノートパソコンからも直接つなげ、走行中のデータ収集ができます。README は中国語です。 |
 | [farzadnadiri/peykan](https://github.com/farzadnadiri/peykan) | Python 3.10 以上（`pip install peykan`） | python-can を通じて CAN バスを直接扱います（既定は仮想バス、Linux では SocketCAN も可）。生のフレーム、DBC によるデコード、OBD-II、ISO-TP 上の UDS、SAE J1939 に対応。故障シナリオ付きの ECU シミュレーターと記録済みログの解析があり、実機では既定で読み取り専用とする送信ポリシーが説明されています。 |
 | [harrisonfaulkner/canbus-mcp](https://github.com/harrisonfaulkner/canbus-mcp) | Python 3.11 以上、macOS または Windows | PEAK PCAN-USB インターフェースで CAN バスを解析（リバースエンジニアリング）するためのサーバー。フレームの記録、スナップショットの比較による変化の検出、信号への名前付け、DBC ファイルの読み込みと書き出しができます。標準の OBD-II PID の対応確認と読み取りもでき、生の OBD-II リクエストを送るツールがあります。クローンして Python の仮想環境に入れて使います。 |
 | [mbohaychuk/OBD-II-MCP-Server](https://github.com/mbohaychuk/OBD-II-MCP-Server) | Python 3.11 以上（`uv`、python-OBD） | ELM327 アダプタ（USB、Bluetooth シリアル、WiFi）経由で、コード、フリーズフレーム、ライブデータ、レディネスモニターを読みます。テストは ELM327 のエミュレーターに対して行われています。故障コードの説明データベースを同梱し、時間を決めてセンサー値を記録でき、VIN・リコール・苦情を米国 NHTSA の公開サービスで調べます（外部への通信が発生し、米国のデータです）。コードを消去するツールがあり、MCP クライアント上で確認を求めてから実行し、クライアントが確認を出せない場合は実行しないと説明されています。README（2026-12-03 時点）には実車での確認が 1 台（2015 年式 Ford F-150）とあり、古いプロトコルと Bluetooth は未確認とされています。v0.1.0、Apache-2.0。 |
@@ -132,7 +132,7 @@ Is something here wrong or out of date? Please [open an issue](https://github.co
 
 ### アダプタではなくクラウドサービスを使うサーバー
 
-上の各プロジェクトは、obd2-mcp と同じく車そのものと通信します。診断ポートに挿したアダプタや CAN インターフェースを手元のパソコンやスマートフォンにつなぐ方式です。これとは別に、車に直接つながない、または事業者のクラウドを経由して車のデータを取得する MCP サーバーがあります。そのサービスに登録し、API キーを設定するか OAuth でログインして使い、データはサービス側のサーバーから届きます。例（2026-12-02 時点の各リポジトリの説明による）: [carvectorio/carvector-mcp](https://github.com/carvectorio/carvector-mcp)（車両スペック、米国連邦のリコール、故障コードのリファレンス。手元の車は読みません）、[digitalhen/bouncie-mcp](https://github.com/digitalhen/bouncie-mcp)（車に挿したままにする Bouncie のトラッカーが Bouncie のクラウドに送る位置・走行履歴・診断・燃料のデータ）。MCP のカタログには、Smartcar のようなコネクテッドカー API を使うサーバーも掲載されています。こちらはメーカーのオンラインアカウント経由で車にアクセスします。いずれも、このプロジェクトでは動かして確認していません。
+上の各プロジェクトは、obd2-mcp と同じく車そのものと通信します。診断ポートに挿したアダプタや CAN インターフェースを手元のパソコンやスマホにつなぐ方式です。これとは別に、車に直接つながない、または事業者のクラウドを経由して車のデータを取得する MCP サーバーがあります。そのサービスに登録し、API キーを設定するか OAuth でログインして使い、データはサービス側のサーバーから届きます。例（2026-12-02 時点の各リポジトリの説明による）: [carvectorio/carvector-mcp](https://github.com/carvectorio/carvector-mcp)（車両スペック、米国連邦のリコール、故障コードのリファレンス。手元の車は読みません）、[digitalhen/bouncie-mcp](https://github.com/digitalhen/bouncie-mcp)（車に挿したままにする Bouncie のトラッカーが Bouncie のクラウドに送る位置・走行履歴・診断・燃料のデータ）。MCP のカタログには、Smartcar のようなコネクテッドカー API を使うサーバーも掲載されています。こちらはメーカーのオンラインアカウント経由で車にアクセスします。いずれも、このプロジェクトでは動かして確認していません。
 
 この 2 種類は、答えられる質問が違います。クラウドサービス型は、そばにいない車の状態、走行履歴、リコールやスペックの検索を扱えます。何ができるか、料金、対応地域と対応メーカー、データの扱いはそのサービスが決めるので、利用規約を確認してください。直接つなぐ型は、車のコンピューターがいま報告している内容を、車向けのクラウドサービスなしで読みます（AI クライアントには、ふつうインターネットが必要です）。人とアダプタと車が同じ場所にある必要があります。
 
@@ -154,7 +154,7 @@ obd2-mcp と比べると、この方式は Bluetooth LE のアダプタを使え
 
 AI アシスタントが車を読めるようにするものは、MCP サーバーだけではありません。[danielrosehill/Claude-OBD-Diagnostics-Plugin](https://github.com/danielrosehill/Claude-OBD-Diagnostics-Plugin)（`obd-diagnostics`、MIT）は Claude Code 用のプラグインです。スキル、2 つのスラッシュコマンド、Python のスクリプト（python-OBD）で構成され、ELM327 系のアダプタから読み取った内容を JSON ファイルにして、車ごとに自分で持つリポジトリに保存し、そのファイルをもとにコードの解読、症状からの診断、整備計画の作成を行います。2026-12-03 時点の README によると、v0.1.0 の開発途中で、読み取りスクリプトは実車で一度も実行されておらず（ドライランのみ）、コードの消去は意図的に実装していないとされています。このプロジェクトでは動かして確認していません。
 
-obd2-mcp との違いは 2 つあります。プラグインは Claude Code でだけ動きますが、MCP サーバーはどの MCP クライアントでも使えます。また、このプラグインは読み取り結果を車ごとのファイルとして蓄積しますが、obd2-mcp は会話の中でその場で車を読み、レポートは頼んだときだけ保存します。
+obd2-mcp との違いは 2 つあります。プラグインは Claude Code でだけ動きますが、MCP サーバーはどの MCP クライアントでも使えます。また、このプラグインは読み取り結果を車ごとのファイルとして蓄積しますが、obd2-mcp は会話の中でその場で車を読み、保存用のフォルダを設定したときだけレポートを残します。
 
 ### AI を自分で呼び出す単体のプログラム
 

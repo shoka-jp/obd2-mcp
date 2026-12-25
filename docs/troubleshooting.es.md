@@ -47,7 +47,7 @@ Los registros pueden contener tu nombre de usuario y rutas de carpetas. Elimína
 ## 4. El adaptador responde, pero el vehículo no
 
 - `connection_status` solo confirma el adaptador (`vehicle_communication: not_checked`).
-- `UNABLE TO CONNECT`, `BUS INIT` o `CAN ERROR` suelen significar que el adaptador no ha podido comunicarse con el vehículo: comprueba que el contacto está puesto y que el adaptador está bien encajado en el puerto OBD-II.
+- `UNABLE TO CONNECT`, `BUS INIT: ...ERROR` o `CAN ERROR` suelen significar que el adaptador no ha podido comunicarse con el vehículo: comprueba que el contacto está puesto y que el adaptador está bien encajado en el puerto OBD-II.
 - **Muchos coches eléctricos y algunos de los más nuevos** no responden a las peticiones OBD-II habituales, ni siquiera con el contacto puesto. Los más nuevos siguen una norma más reciente (SAE J1979-2) que obd2-mcp todavía no puede leer. Eso no dice nada sobre los códigos de avería: un taller puede leerlos.
 - `NO DATA` en una lectura significa que el vehículo no respondió a esa petición. Ejecuta `read_supported_pids` y pide solo los sensores compatibles. **Una lectura que falta no es un resultado correcto.**
 - Algunos adaptadores, incluidas las copias baratas, no admiten todos los comandos ELM327.

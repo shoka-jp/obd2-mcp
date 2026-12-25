@@ -19,7 +19,7 @@ This project has not yet verified a real vehicle or adapter combination. The exa
 
 ### Try it first without a car
 
-In the Claude Desktop extension settings, keep **Adapter connection** as `mock` and set **Mock scenario** to `cleared`. In other clients, set `OBD2MCP_MOCK_SCENARIO=cleared`. Then run the **used_car_check** prompt; when Claude offers to connect to a real car, say that you want to practise with the simulated one. Without an AI client, the demo prints the same readings (Node.js 22 or 24):
+In the Claude Desktop extension settings, keep **Adapter connection** as `mock` and set **Mock scenario** to `cleared`. In other clients, set `OBD2MCP_MOCK_SCENARIO=cleared`. Then run the **used_car_check** prompt; when Claude offers to connect to a real car, say that you want to practise with the simulated one. Without an AI client, the demo shows the same simulated car (Node.js 22 or 24):
 
 ```bash
 npm exec --yes --package=https://github.com/shoka-jp/obd2-mcp/releases/download/v0.10.0/obd2-mcp-0.10.0.tgz -- obd2-mcp --demo --summary --scenario cleared
@@ -69,7 +69,7 @@ Useful questions for this result: when were the codes cleared or the battery rep
 
 ### まず車なしで試す
 
-Claude Desktopの拡張機能の設定で **Adapter connection** を `mock` のままにし、**Mock scenario** を `cleared` にします。ほかのクライアントでは `OBD2MCP_MOCK_SCENARIO=cleared` を設定します。そのうえで **used_car_check** を実行し、Claudeが実車への接続を勧めたら、模擬車両で練習したいと伝えます。AIクライアントがなくても、デモで同じ読み取り結果を表示できます（Node.js 22または24）。
+Claude Desktopの拡張機能の設定で **Adapter connection** を `mock` のままにし、**Mock scenario** を `cleared` にします。ほかのクライアントでは `OBD2MCP_MOCK_SCENARIO=cleared` を設定します。そのうえで **used_car_check** を実行し、Claudeが実車への接続を勧めたら、模擬車両で練習したいと伝えます。AIクライアントがなくても、デモで同じ模擬車両を見られます（Node.js 22または24）。
 
 ```bash
 npm exec --yes --package=https://github.com/shoka-jp/obd2-mcp/releases/download/v0.10.0/obd2-mcp-0.10.0.tgz -- obd2-mcp --demo --summary --lang ja --scenario cleared
@@ -82,7 +82,7 @@ npm exec --yes --package=https://github.com/shoka-jp/obd2-mcp/releases/download/
 | 記録済み・保留中のコード | なし、警告灯消灯 | 今は何も検出されていない |
 | 消去しても残るコード | `P0420` | 触媒の効率低下が検出され、修理がまだ確認されていない |
 | レディネスモニター | 触媒・蒸発ガス・O2センサーが未完了、ほかは完了または非対応 | 最近コードを消したかバッテリーを外した、または修理後の走行がまだ足りない |
-| 前回のコード消去から | 暖機1回・12 km | ごく最近、スキャンツールで（多くの車ではバッテリーを外しても）コードが消去された |
+| 前回のコード消去から | 暖機1回・12 km | ごく最近、診断機で（多くの車ではバッテリーを外しても）コードが消去された |
 | 警告灯点灯後の走行距離 | 0 km | コード消去で0に戻るため、消去前に警告灯がどれだけ点いていたかは分からない |
 
 この結果で売り手に聞くとよいこと：いつ、なぜコードを消したか（またはバッテリーを交換したか）。触媒やO2センサーの修理をしたか、その記録はあるか。決める前に、もう少し走ってから再確認できるか。バッテリー交換は未完了のモニターの説明にはなりますが、消去しても残る `P0420` の説明にはなりません。
@@ -90,7 +90,7 @@ npm exec --yes --package=https://github.com/shoka-jp/obd2-mcp/releases/download/
 ### 現車確認の当日
 
 1. OBD-IIアダプタを挿してデータを読むことについて、**売り手の了承を得ます**。読むだけにし、自分の車ではないのでコードは絶対に消しません。
-2. 車を**停車**させ、ELM327アダプタをOBD-IIポート（多くは運転席側のダッシュボード下）に挿します。イグニッションをオンにするか、屋外でアイドリングします。
+2. 車を**停車**させ、ELM327アダプタをOBD-IIポート（多くは運転席側のダッシュボード下）に挿します。イグニッションをONにするか、屋外でアイドリングします。
 3. **読む前に、アダプタにつなぎます。** Bluetoothのアダプタはパソコンの設定でペアリングし、Claudeに「車のアダプタにつないで」と頼みます。アダプタが応答したと返ってくるまで待ってください。Claude Desktopは、起動するたびに模擬車両の状態から始まります（**Adapter connection** を変えた場合を除く）。答えに「模擬」とあれば、目の前の車のデータではありません。
 4. Claude Desktopの添付（＋）メニューから、obd2-mcpのプロンプト **used_car_check** を選びます。売り手の説明（例：「警告灯なし、先週バッテリー交換」）と返答言語は任意で入力できます。
 5. Claudeは了承を確認したあと、整備相談レポート、消去しても残るコード、対応していれば前回のコード消去からの暖機回数と走行距離、警告灯点灯後の走行距離、エンジン稼働時間、エンジンコンピューターが記録した走行距離（新しい車のみ）を読みます。最初に短い要約を示し、そのあとに売り手への質問をまとめます。走行距離が読めた場合はメーターの表示と比べてください。大きな差は売り手に聞くべきことですが、部品の交換でも差は出るため、改ざんの証拠ではありません。
