@@ -77,19 +77,12 @@ export interface CheckOptions {
   now?: () => number;
 }
 
-/**
- * Windows, network and POSIX paths and file: URLs. Folder names can contain spaces, so it rather removes too much than leave a part
- * of the user's name. The group is the character in front of a POSIX path (no lookbehind: see hide.ts).
- */
-const FILE_PATH = /(?:file:\/\/|\b[a-z]:[\\/]|\\\\|(^|[^\w./])\/(?=[\w.@-]))(?:[^\n"'`<>|*?:]|'(?=\w))*/gi;
-
 /** Cut a long text between two words, unless a very long "word" would be lost, such as a sentence in Japanese. */
 const shorten = (text: string, max: number) => (text.length <= max ? text : `${text.slice(0, max - 1).replace(/\s+\S{0,30}$/, "")}…`);
 
 /** A text without anything that could identify the computer, network or vehicle. */
 export const anonymous = (text: string): string =>
   hidePlaces(text, place => `<${place}>`)
-    .replace(FILE_PATH, "$1<path>")
     .replace(/\b[A-HJ-NPR-Z0-9]{17}\b/g, "<VIN>")
     .replace(new RegExp(`\\b${CHASSIS_NUMBER.source}\\b`, "g"), "<chassis number>");
 

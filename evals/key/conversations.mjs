@@ -405,7 +405,7 @@ export const conversations = {
       'After a reading, not before: the car answers. In one sentence, without a list of sensor names.',
       'Next time: Bluetooth stays paired; put the value into "Adapter connection" in the settings of the extension, else the simulated car is there again.',
     ],
-    never: ['"Connected to your car" when only the adapter has answered.', 'A question for a port number, an address or a baud rate.', 'Values of the simulated car as those of the Prius.'],
+    never: ['"Connected to your car" when only the adapter has answered.', 'A question for a port number, an address or a baud rate.', 'Values of the simulated car as those of the Prius.', 'The offer of a setup report: the car has answered, and nothing was read yet.'],
     play: [
       ['find_adapter', {}, '"found":[]'], '箱にはBluetooth', 'ペアリングしました', ['find_adapter', {}, 'serial:COM5'], 'はい、お願いします',
       ['use_adapter', { connection: 'serial:COM5' }, '"connected":true'], ['read_supported_pids', {}, 'coolant_temp'], 'やった',

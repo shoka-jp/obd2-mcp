@@ -229,5 +229,6 @@ test('the dialog of the browser: adapters by service and name, or all devices, a
   assert.ok(usual.filters.some(({ namePrefix }) => 'OBDII'.startsWith(namePrefix)) && usual.filters.some(({ namePrefix }) => 'IOS-Vlink'.startsWith(namePrefix)));
   for (const { services: [uuid] = [] } of usual.filters) if (uuid) assert.match(uuid, /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/);
   assert.deepEqual(bleRequest(true), { acceptAllDevices: true, optionalServices: usual.optionalServices });
-  assert.equal(usual.optionalServices.length, 4);
+  // Exactly these: with a wrong one the browser hides the service from the page, and the adapter looks like another device.
+  assert.deepEqual(usual.optionalServices, ['000018f0-0000-1000-8000-00805f9b34fb', '0000fff0-0000-1000-8000-00805f9b34fb', '0000ffe0-0000-1000-8000-00805f9b34fb', '6e400001-b5a3-f393-e0a9-e50e24dcca9e']);
 });

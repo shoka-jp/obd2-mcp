@@ -97,6 +97,8 @@ test('after a real car, and below everything else, a setup report is offered onc
       ['after a failure, too, but not while something is left to try', /\(d\) the adapter or the car did not answer and something is left to try\. Otherwise say/, /also if reading failed for good, /],
     ]) assert.match(offer, name === 'instructions' ? inInstructions : inPrompt, `${name}: ${what}`);
     if (name === 'check_engine_light') assert.match(body, /loss of power, also put a clear warning first: stop driving when safe and arrange an inspection\. Offer no setup report then\./);
+    // Connecting comes before the first reading. Without this rule, the one offer of the chat came before anybody knew what the adapter can read.
+    assert.equal(/^- If the car answers, offer no setup report yet: it belongs below the first reading of codes\.$/m.test(body), name === 'connect_adapter', name);
   });
 });
 

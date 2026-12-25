@@ -113,7 +113,7 @@ test('what was read before the adapter was lost is kept, without its address', a
   const car = carWith({ '7E8': { ...ENGINE, ...says({ stored: ['P0420'], permanent: [] }) }, '7E9': { ...GEARBOX, ...says({ permanent: [] }) } });
   const { sendRaw } = car;
   let gone = false;
-  car.sendRaw = async command => { if ((gone ||= command === '0A')) throw new Error('connect EHOSTUNREACH 192.168.0.10:35000 at tcp:janes-car.local:35000'); return sendRaw(command); };
+  car.sendRaw = async command => { if ((gone ||= command === '0A')) throw new Error('connect EHOSTUNREACH 192.168.0.10:35000 at tcp:janes-car.local:35000 (/home/jane doe/x.js)'); return sendRaw(command); };
   const { text, saved } = await readReport(real(car), 'en', dir);
   assert.match(text, /Stored codes: P0420/);
   for (const name of saved) assert.doesNotMatch(readFileSync(join(dir, name), 'utf8'), /192\.168|jane/, name);

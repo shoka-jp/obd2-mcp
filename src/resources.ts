@@ -3,6 +3,7 @@ import { McpServer, ResourceTemplate } from "@modelcontextprotocol/sdk/server/mc
 import { PIDS, PID_BY_NAME, DEFAULT_PIDS, FREEZE_PIDS } from "./pids.js";
 import { MOCK_SCENARIOS } from "./mock.js";
 import { describeDtc } from "./dtc-info.js";
+import { withoutPlaces } from "./hide.js";
 import { formatTime, renderReport } from "./report-text.js";
 import { unitSystem } from "./units.js";
 
@@ -60,8 +61,9 @@ const SCENARIOS: Record<string, string> = {
 
 const SCENARIO_NOTE = "Synthetic examples for trying the tools without a car, not diagnoses.";
 
+/** An error in a report can name the port or the address of the adapter, or a path. What is made to be attached does not. */
 function json(uri: string, data: unknown) {
-  return { contents: [{ uri, mimeType: "application/json", text: JSON.stringify(data, null, 2) }] };
+  return { contents: [{ uri, mimeType: "application/json", text: JSON.stringify(data, withoutPlaces, 2) }] };
 }
 
 function sensorInfo(name: string) {
