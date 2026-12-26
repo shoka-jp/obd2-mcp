@@ -100,7 +100,7 @@ npm exec --yes --package=https://github.com/shoka-jp/obd2-mcp/releases/download/
 
 **ポート名：** Claudeに `list_serial_ports` を実行してもらうか、ターミナルで `obd2-mcp --list-ports` を実行します。どちらも、ポートを開かずに `serial:` の値を一覧で示します（[どれがアダプタか分からないとき](./docs/troubleshooting.md#正しい接続先を調べる)）。
 
-**そのほかの設定：** `OBD2MCP_BAUD` はシリアルのボーレートです（既定は38400。115200が必要なアダプタもあります）。`OBD2MCP_UNITS=imperial` にすると、回答と読みやすいレポートを°F・mph・マイル・psiで表示します。ツールのデータはメートル法のままです。拡張機能とプラグインでの名前は「Serial baud rate」と「Units」です。
+**そのほかの設定：** `OBD2MCP_BAUD` はシリアルのボーレートです（既定は38400。115200が必要なアダプタもあります）。`OBD2MCP_UNITS=imperial` にすると、回答と読みやすいレポートを°F・mph・マイル・psiで表示します。ツールのデータはメートル法のままです。拡張機能とプラグインでの名前は「Serial baud rate」と「Units」です。コマンドでは、設定なしで `--units imperial` を付けても同じです（例：`obd2-mcp --report --lang ja --units imperial`）。
 
 **実車で試していただけませんか？** 報告はまだ1件もありません。[20分でできる最初の1件](./docs/first-real-car.md#日本語)をお待ちしています。動いた場合も動かなかった場合も、[動作報告](https://github.com/shoka-jp/obd2-mcp/issues/new?template=hardware-report.yml)をお願いします。報告は[動作報告のあった環境](./docs/compatibility.md#日本語)に掲載します。`obd2-mcp --check` は、報告に貼り付けられる要約を表示します。アダプタを挿してイグニッションをONにしてから実行すると、アダプタを探し、読み取り専用の確認を1つずつ行い、アダプタ、通信規格、電圧、手順ごとの結果を示します。車台番号、ポート名、アドレスは含みません。WiFiやBluetooth LEのアダプタでは `--wifi` や `--ble` を、接続先を指定するなら `--connection serial:COM3` を付けます。`--record my-car.txt` を付けると、アダプタと車が返した内容もファイルに残り、不具合の原因を調べるのに使えます。
 
