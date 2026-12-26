@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Changed
+
+- [Choosing an OBD-II MCP server](./docs/alternatives.md) (EN/JA): add eusef/obdlink-cx-mcp (Python, macOS, made for the OBDLink CX over Bluetooth LE, read-only by default, with a Claude Desktop extension for Apple silicon Macs) to the table of other open-source servers and to the line for Bluetooth LE-only adapters, as its README describes it on 2026-12-26. It was not run.
+
 ## [0.11.0] - 2026-12-26
 
 A report that broke off now says so in its first line, instead of beginning with "light off, none, none". Claude and `obd2-mcp --report` remind you to unplug the adapter before you drive. Nobody has reported a real car yet, so Claude offers, once in each chat, to write a short report about your setup. A chassis number that another program has asked for and that arrives late stays out of every text. And the code that reads the car now also runs in a browser: [this page](https://shoka-jp.github.io/automotive-ai-skills/tools/obd2-reader.html) shows a practice car at once and reads your own with an Android phone or a laptop, without this program. **None of this has been tried with a real adapter or a real car yet;** it was checked with simulated ones.
