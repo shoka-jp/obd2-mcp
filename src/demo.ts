@@ -4,11 +4,11 @@ import { Elm327 } from "./elm327.js";
 import { MockTransport, type MockScenario } from "./mock.js";
 import { monitorName, value } from "./report-text.js";
 import { buildServer } from "./server.js";
-import { unitSystem } from "./units.js";
+import { unitSystem, type UnitSystem } from "./units.js";
 import { VERSION } from "./version.js";
 
 /** Run a read-only simulation without requiring an external MCP client. */
-export async function runDemo(summary = false, lang: "en" | "ja" = "en", scenario: MockScenario = "catalyst"): Promise<void> {
+export async function runDemo(summary = false, lang: "en" | "ja" = "en", scenario: MockScenario = "catalyst", system: UnitSystem = unitSystem(process.env)): Promise<void> {
   const server = buildServer(new Elm327(new MockTransport(scenario)), true);
   const client = new Client({ name: "obd2-mcp-demo", version: VERSION });
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
@@ -48,8 +48,7 @@ export async function runDemo(summary = false, lang: "en" | "ja" = "en", scenari
       const distance = sinceClear.distance_since_clear?.value;
       const hasSinceClear = typeof warmups === "number" && typeof distance === "number";
       const mentionsP0420 = codes.stored_dtcs.includes("P0420") || (permanent ?? []).includes("P0420");
-      // OBD2MCP_UNITS=imperial shows US units, like the readable report.
-      const system = unitSystem(process.env);
+      // --units imperial or OBD2MCP_UNITS=imperial shows US units, like the readable report.
       const show = (number: number, unit: string) => value(number, unit, system);
       const open = incomplete.map(name => monitorName(name, lang)).join(lang === "ja" ? "、" : ", ");
       if (lang === "ja") {

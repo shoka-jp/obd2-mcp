@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Added
+
+- `--units metric|imperial`: US units (°F, mph, miles, psi) for one command, without setting `OBD2MCP_UNITS` first, for example `obd2-mcp --report --units imperial`. It works for `--report`, for `--demo --summary` and when an MCP client starts the server (`obd2-mcp --units imperial`), where Claude is then told to answer in US units, as with the setting. The option comes before the setting. Tool data stays metric, so `--demo` without `--summary` and `--check` do not take it and say so. Tested with simulated cars only.
+
 ### Changed
 
 - [Choosing an OBD-II MCP server](./docs/alternatives.md) (EN/JA): add eusef/obdlink-cx-mcp (Python, macOS, made for the OBDLink CX over Bluetooth LE, read-only by default, with a Claude Desktop extension for Apple silicon Macs) to the table of other open-source servers and to the line for Bluetooth LE-only adapters, as its README describes it on 2026-12-26. It was not run.

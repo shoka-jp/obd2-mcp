@@ -3,7 +3,7 @@ import { nextStep } from "./hints.js";
 import { saveReport } from "./history.js";
 import { readCar } from "./read-car.js";
 import { renderReport, type ReportLanguage } from "./report-text.js";
-import { unitSystem } from "./units.js";
+import { unitSystem, type UnitSystem } from "./units.js";
 
 /**
  * `obd2-mcp --report`: read the car without an AI app, for example where there is no internet, and ask about it later. It takes
@@ -74,11 +74,11 @@ export function notFound(command: string, lang: ReportLanguage, like?: { connect
   ]).join("\n");
 }
 
-export async function readReport(target: CheckTarget, language: ReportLanguage, folder: string | undefined, tell: (step: string) => void = () => {}): Promise<ReadReport> {
+export async function readReport(target: CheckTarget, language: ReportLanguage, folder: string | undefined, tell: (step: string) => void = () => {}, units: UnitSystem = unitSystem(process.env)): Promise<ReadReport> {
   const read = await readCar(target.transport, { mock: target.mock, progress: (_, __, ___, message) => tell(message) });
   if ("problem" in read) return { saved: [], problem: reasonFor(read.problem.error, target.transport.describe(), language) };
   const { report } = read;
-  const text = renderReport(report, language, unitSystem(process.env));
+  const text = renderReport(report, language, units);
   if (!folder || target.mock) return { text, saved: [] };
   const kept = saveReport(folder, report, text);
   if ("file" in kept) return { text, saved: [kept.text!, kept.file] };

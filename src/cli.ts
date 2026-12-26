@@ -1,7 +1,7 @@
 import { MOCK_SCENARIOS } from "./mock.js";
 import { VERSION } from "./version.js";
 
-const VALUE_OPTIONS = new Set(["--connection", "--lang", "--scenario", "--record", "--save"]);
+const VALUE_OPTIONS = new Set(["--connection", "--lang", "--scenario", "--record", "--save", "--units"]);
 const FLAGS = new Set(["--demo", "--summary", "--list-ports", "--check", "--report", "--wifi", "--ble", "--help", "-h", "--version", "-v"]);
 
 /**
@@ -35,8 +35,9 @@ export function helpText(): string {
   return `obd2-mcp ${VERSION} — read your car's OBD-II data through an ELM327 adapter (MCP server)
 
 Usage:
-  obd2-mcp [--connection <spec>]              Start the MCP server on stdio (MCP clients run this)
-  obd2-mcp --demo [--scenario <name>] [--summary [--lang en|ja]]
+  obd2-mcp [--connection <spec>] [--units metric|imperial]
+                                              Start the MCP server on stdio (MCP clients run this)
+  obd2-mcp --demo [--scenario <name>] [--summary [--lang en|ja] [--units metric|imperial]]
                                               Run the simulated vehicle demo and exit
   obd2-mcp --list-ports                       List serial ports with their connection values
   obd2-mcp --check [--connection <spec>] [--wifi] [--ble] [--record <file>]
@@ -45,10 +46,12 @@ Usage:
                                               --connection it finds the adapter (--wifi: WiFi too;
                                               --ble: Bluetooth LE too, experimental); --record
                                               also writes what was sent and received to a new file
-  obd2-mcp --report [--lang en|ja] [--save <folder>] [--connection <spec>] [--wifi] [--ble]
-                    [--record <file>]         Read a diagnostic report without an AI app, for example
+  obd2-mcp --report [--lang en|ja] [--units metric|imperial] [--save <folder>]
+                    [--connection <spec>] [--wifi] [--ble] [--record <file>]
+                                              Read a diagnostic report without an AI app, for example
                                               without internet at the car, and ask about it later;
                                               --save keeps it in a folder, as text and as data;
+                                              --units imperial shows degF, mph, miles and psi;
                                               the other options are those of --check
   obd2-mcp --help | --version
 
@@ -63,7 +66,7 @@ Environment:
   OBD2MCP_MOCK_SCENARIO  Mock scenario: ${MOCK_SCENARIOS.join(", ")} (default ${MOCK_SCENARIOS[0]});
                          --scenario selects one for --demo
   OBD2MCP_BAUD           Serial baud rate (default 38400)
-  OBD2MCP_UNITS          metric (default) or imperial
+  OBD2MCP_UNITS          metric (default) or imperial; --units comes before it
   OBD2MCP_REPORT_DIR     Folder to keep real-vehicle reports, also those of --report (optional)
   OBD2MCP_ENABLE_CLEAR   1 allows clearing codes on a real vehicle; the app still asks you every time
 

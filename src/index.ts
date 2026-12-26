@@ -16,6 +16,7 @@ import { reportDir } from "./history.js";
 import { BELOW, notFound, readReport } from "./read-report.js";
 import { RecordingTransport } from "./record.js";
 import { helpText, unknownArgumentError, unknownArguments } from "./cli.js";
+import { unitSystem, type UnitSystem } from "./units.js";
 import { VERSION } from "./version.js";
 
 async function main(): Promise<void> {
@@ -38,7 +39,7 @@ async function main(): Promise<void> {
   }
   const command = process.argv.includes("--check") ? "--check" : process.argv.includes("--report") ? "--report" : undefined;
   if (command) {
-    const others = ["--demo", "--summary", "--scenario", ...(command === "--check" ? ["--report", "--lang", "--save"] : [])].filter(flag => process.argv.includes(flag));
+    const others = ["--demo", "--summary", "--scenario", ...(command === "--check" ? ["--report", "--lang", "--save", "--units"] : [])].filter(flag => process.argv.includes(flag));
     if (others.length) throw new Error(`${command} cannot be combined with ${others.join(", ")}`);
     globalThis.console = new Console(process.stderr); // what is read goes to stdout, without the warnings of the Bluetooth library
     await readWithout(command);
@@ -61,7 +62,8 @@ async function main(): Promise<void> {
   }
   if (process.argv.includes("--demo")) {
     if (process.argv.includes("--connection")) throw new Error("--demo always uses a mock vehicle; do not combine it with --connection");
-    await runDemo(process.argv.includes("--summary"), lang, scenario);
+    if (process.argv.includes("--units") && !process.argv.includes("--summary")) throw new Error("--units requires --summary with --demo; the complete tool responses are always metric");
+    await runDemo(process.argv.includes("--summary"), lang, scenario, units());
     return;
   }
   if (process.argv.includes("--summary")) throw new Error("--summary requires --demo");
@@ -69,7 +71,7 @@ async function main(): Promise<void> {
   globalThis.console = new Console(process.stderr);
   const { transport, mock } = parseConnection(process.argv, process.env);
   const elm = new Elm327(transport);
-  const server = buildServer(elm, mock);
+  const server = buildServer(elm, mock, { units: units() });
   await server.connect(new StdioServerTransport());
   console.error(`obd2-mcp ready — connection: ${transport.describe()}`);
   // The client is gone when stdin ends, stdout breaks or the SDK closes the connection. Requests in progress are
@@ -103,6 +105,16 @@ function language(): "en" | "ja" {
   if (process.argv.indexOf("--lang", index + 1) !== -1) throw new Error("Specify --lang only once");
   const value = process.argv[index + 1];
   if (value !== "en" && value !== "ja") throw new Error("--lang requires en or ja");
+  return value;
+}
+
+/** --units metric|imperial: the units of what is shown. Without it, OBD2MCP_UNITS decides. */
+function units(): UnitSystem {
+  const index = process.argv.indexOf("--units");
+  if (index === -1) return unitSystem(process.env);
+  if (process.argv.indexOf("--units", index + 1) !== -1) throw new Error("Specify --units only once");
+  const value = process.argv[index + 1];
+  if (value !== "metric" && value !== "imperial") throw new Error("--units requires metric or imperial");
   return value;
 }
 
@@ -152,7 +164,7 @@ async function readFrom(target: CheckTarget, command: "--check" | "--report"): P
 async function report(target: CheckTarget): Promise<string | undefined> {
   const folder = reportFolder();
   const say = BELOW[language()];
-  const { text, saved: [readable, data], problem } = await readReport(target, language(), folder, step => console.error(`${step}…`));
+  const { text, saved: [readable, data], problem } = await readReport(target, language(), folder, step => console.error(`${step}…`), units());
   if (problem) process.exitCode = 1;
   if (text === undefined) return void console.error(`${say.nothing}\n${problem}\n${say.check}`);
   stdout.log(text);
@@ -166,7 +178,7 @@ async function report(target: CheckTarget): Promise<string | undefined> {
 /** obd2-mcp --check or --report: use the given connection, or find the adapter, then read. */
 async function readWithout(command: "--check" | "--report"): Promise<void> {
   recordingFile(); // a mistake in a name shows before the search for the adapter
-  if (command === "--report") [language(), reportFolder()];
+  if (command === "--report") [language(), units(), reportFolder()];
   const doing = command === "--check" ? "Checking the adapter" : "Reading the car";
   const given = process.argv.includes("--connection") || (process.env.OBD2MCP_CONNECTION?.trim() ?? "") !== "";
   if (given) {
