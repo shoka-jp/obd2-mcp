@@ -65,6 +65,8 @@ Every path starts with the simulated vehicle, so you can check the setup before 
 
 **Comparing OBD-II MCP servers?** [Choosing an OBD-II MCP server](./docs/alternatives.md) says plainly where obd2-mcp fits and where another project may suit you better.
 
+**Phone app prototype:** [Android/iPhone source and development status](./mobile/README.md). It is source code only: it is not in the app stores and has not been tested with a physical phone, adapter or vehicle.
+
 ## Claude Desktop: install as an extension
 
 Each [GitHub release](https://github.com/shoka-jp/obd2-mcp/releases/latest) includes `obd2-mcp-<version>.mcpb`, a Claude Desktop extension. It needs no Git, build step or JSON editing:
