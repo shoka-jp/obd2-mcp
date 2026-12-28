@@ -3,7 +3,7 @@
   "name": "io.github.shoka-jp/obd2-mcp",
   "title": "OBD-II Car Diagnostics (ELM327)",
   "description": "Let AI read your car's OBD-II codes and live data via an ELM327 adapter. Mock car included.",
-  "version": "0.10.0",
+  "version": "0.11.0",
   "repository": {
     "url": "https://github.com/shoka-jp/obd2-mcp",
     "source": "github"
@@ -11,8 +11,8 @@
   "packages": [
     {
       "registryType": "mcpb",
-      "identifier": "https://github.com/shoka-jp/obd2-mcp/releases/download/v0.10.0/obd2-mcp-0.10.0.mcpb",
-      "fileSha256": "5d6c0da701bad43f60e2e7c1741ee4f1dba7ea2f4637078bddd812abf2542a78",
+      "identifier": "https://github.com/shoka-jp/obd2-mcp/releases/download/v0.11.0/obd2-mcp-0.11.0.mcpb",
+      "fileSha256": "446c70f4b0e3dbd6b49ae52223b3413f17766540e41f2568e750c42bfea1200b",
       "transport": {
         "type": "stdio"
       }
