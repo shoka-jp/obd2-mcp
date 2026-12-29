@@ -26,7 +26,7 @@ Some newer cars also get the **OBD inspection (OBD検査)**, in which an officia
 | Certain trouble codes (特定DTC) | Reads the emission codes: `read_dtcs`. It does not know which of them count |
 | Safety systems, such as driver assistance and brakes | No |
 
-A 特定DTC fails the car even when no light is on. For the self-tests, a car fails when not a single one is complete, as the ministry counts it ([MLIT, June 2026](https://www.mlit.go.jp/jidosha/content/002008190.pdf), in Japanese; read in a search result). That can happen right after a battery change or cleared codes. This project does not know which voltage is enough.
+A 特定DTC fails the car even when no light is on. Such a car also fails when not a single self-test is complete ([MLIT, June 2026](https://www.mlit.go.jp/jidosha/content/002008190.pdf), in Japanese). That can happen right after a battery change or cleared codes. This project does not know whether one complete self-test is enough, or which voltage.
 
 ### Does your car get the OBD inspection?
 
@@ -50,7 +50,7 @@ Lights, tyres, brakes and papers matter just as much: see the [checklist for the
 
 ### Where this comes from
 
-From excerpts that a web search showed on 2026-12-25; the pages themselves have not been read. If something is wrong or has changed, please [open an issue](https://github.com/shoka-jp/obd2-mcp/issues).
+From excerpts that a web search showed on 2026-12-25, and on 2026-12-30 for the count of the ministry; the pages themselves have not been read. If something is wrong or has changed, please [open an issue](https://github.com/shoka-jp/obd2-mcp/issues).
 
 - What the official app judges: [its manual, chapter 6](https://www.obd.naltec.go.jp/wp-content/uploads/%E3%80%90%E7%89%B9%E5%AE%9ADTC%E7%85%A7%E4%BC%9A%E3%82%A2%E3%83%97%E3%83%AA%E3%80%90Android%E3%80%91%E6%93%8D%E4%BD%9C%E3%83%9E%E3%83%8B%E3%83%A5%E3%82%A2%E3%83%AB%E3%80%916%E7%AB%A0_OBD%E6%A4%9C%E6%9F%BB%E7%B5%90%E6%9E%9C%E3%82%92%E7%A2%BA%E8%AA%8D%E3%81%99%E3%82%8B.pdf)
 - Whom it is for: [its page in the app store](https://play.google.com/store/apps/details?id=jp.go.naltec.android.obd&hl=ja)
@@ -78,7 +78,7 @@ From excerpts that a web search showed on 2026-12-25; the pages themselves have 
 | 特定DTCと呼ばれる故障コードがないか | 排出ガス関係のコードは読めます：`read_dtcs`。どれが特定DTCかは分かりません |
 | 運転支援やブレーキなどの安全装置 | 読めません |
 
-特定DTCがあると、警告灯が点いていなくても不合格です。自己診断は、1つも終わっていない車が不適合です（[国土交通省の集計、2026年6月](https://www.mlit.go.jp/jidosha/content/002008190.pdf)。検索結果で読みました）。バッテリーの交換やコードの消去のすぐ後に起きることがあります。電圧が何ボルトあればよいかは、このプロジェクトでは分かっていません。
+特定DTCがあると、警告灯が点いていなくても不合格です。この検査では、自己診断が1つも終わっていない車も不合格です（[国土交通省の集計、2026年6月](https://www.mlit.go.jp/jidosha/content/002008190.pdf)）。バッテリーの交換やコードの消去のすぐ後に、起きることがあります。1つ終わっていれば足りるのか、電圧が何ボルトあればよいかは、このプロジェクトでは分かっていません。
 
 ### 自分の車はOBD検査の対象か
 
@@ -102,7 +102,7 @@ From excerpts that a web search showed on 2026-12-25; the pages themselves have 
 
 ### 出典
 
-2026年12月25日に、ウェブ検索の結果に出た抜粋で確かめました。ページそのものは、まだ読んでいません。違っているところや変わったところがあれば、[お知らせください](https://github.com/shoka-jp/obd2-mcp/issues)。
+2026年12月25日（国土交通省の集計は30日）に、ウェブ検索の結果に出た抜粋で確かめました。ページそのものは、まだ読んでいません。違っているところや変わったところがあれば、[お知らせください](https://github.com/shoka-jp/obd2-mcp/issues)。
 
 - 公式のアプリが判定すること：[操作マニュアルの6章](https://www.obd.naltec.go.jp/wp-content/uploads/%E3%80%90%E7%89%B9%E5%AE%9ADTC%E7%85%A7%E4%BC%9A%E3%82%A2%E3%83%97%E3%83%AA%E3%80%90Android%E3%80%91%E6%93%8D%E4%BD%9C%E3%83%9E%E3%83%8B%E3%83%A5%E3%82%A2%E3%83%AB%E3%80%916%E7%AB%A0_OBD%E6%A4%9C%E6%9F%BB%E7%B5%90%E6%9E%9C%E3%82%92%E7%A2%BA%E8%AA%8D%E3%81%99%E3%82%8B.pdf)
 - アプリの対象者：[アプリの配布ページ](https://play.google.com/store/apps/details?id=jp.go.naltec.android.obd&hl=ja)

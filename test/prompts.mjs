@@ -322,7 +322,7 @@ test('inspection_check reads readiness and permanent codes, explains typical rul
     assert.match(body, /\n\d+\. In the US, states that follow the rule of the EPA \(40 CFR 85\.2222\) fail a car when the warning light is commanded on, and turn it away when too many monitors are incomplete/);
     // The table of the Bureau of Automotive Repair (newsletter of 2025-10-15, changed 2025-12-02), gasoline and diesel, and that it can become stricter.
     assert.match(body, /California has limits of its own\. Gasoline: on model years 1996 to 1999 any one monitor may be incomplete, on 2000 and newer only EVAP\. Diesel: on 1998 to 2006 no monitor may be incomplete, on 2007 and newer only the PM filter and the NMHC catalyst\. These limits still decided at the end of 2025\. .*stricter, car by car: suggest a look at .*bar\.ca\.gov/);
-    assert.match(body, /California also fails 2010 and newer cars that report a permanent code, unless the car has done at least 15 warm-ups and 200 miles \(322 km\) since its codes were last cleared: warmups_since_clear and distance_since_clear show that\. .*Oregon does not accept an incomplete catalyst or EVAP monitor/);
+    assert.match(body, /California also fails 2010 and newer cars that report a permanent code, unless the car has done at least 15 warm-ups and 200 miles \(322 km\) since its codes were last cleared: warmups_since_clear and distance_since_clear show that, if the car reports them \(the warning light and the monitors still count\)\. .*Oregon does not accept an incomplete catalyst or EVAP monitor/);
     // The limits differ from state to state, so "in the US" is not enough.
     assert.match(body, /if nothing shows the country, ask\. In the US the state counts: if nothing shows it, ask for it, too\./);
     assert.match(body, /\n\d+\. In Japan, a warning light that stays on is enough to fail/);
@@ -331,8 +331,8 @@ test('inspection_check reads readiness and permanent codes, explains typical rul
     // Its official app judges more than the safety systems, and this tool can read a part of it. What nobody here knows gets no number.
     assert.match(body, /\n\d+\. For a marked car in Japan, or if the user cannot tell, call read_battery_voltage, too\. An official app judges the voltage, the warning light, the monitors, .*\(特定DTC\), which fail the car even when the light is off\. .*This tool cannot read the safety systems/);
     // The transport ministry counts a car as failed only when no monitor at all is complete (mlit.go.jp/jidosha/content/002008190.pdf, 2026-06-24).
-    assert.match(body, /a car fails for its monitors when not a single one is complete, which happens right after a battery change or cleared codes\./);
-    assert.match(body, /does not know which codes count or which voltage is enough\. Say so: a clean result here does not guarantee passing/);
+    assert.match(body, /such a car fails when not a single monitor is complete, which can happen right after a battery change or cleared codes\./);
+    assert.match(body, /does not know which codes count, whether one complete monitor is enough, or which voltage is enough\. Say so: a clean result here does not guarantee passing/);
     // A workshop may not run the app for everybody.
     assert.match(body, /asking the workshop that services the car to run its check mode \(OBD確認\) some weeks before the inspection\. .*only for cars that it has serviced/);
     // Driving for days completes monitors; it is no advice for a warning light.
