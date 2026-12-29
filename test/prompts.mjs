@@ -319,8 +319,10 @@ test('inspection_check reads readiness and permanent codes, explains typical rul
     // An owner in Japan was measured by American rules.
     assert.match(body, /the rules of the country where the car is inspected, and of no other.*車検 means Japan; if nothing shows the country, ask/);
     assert.match(body, /For any other country, say that you have no checked rules.*The inspection program sets the actual rules/);
-    assert.match(body, /\n\d+\. In the US, programs following EPA guidance fail a car when the warning light is commanded on/);
-    assert.match(body, /California allows only the EVAP monitor to be incomplete .* permanent code, and Oregon does not accept an incomplete catalyst or EVAP monitor/);
+    assert.match(body, /\n\d+\. In the US, states that follow the rule of the EPA \(40 CFR 85\.2222\) fail a car when the warning light is commanded on, and turn it away when too many monitors are incomplete/);
+    // The table of the Bureau of Automotive Repair (newsletter of 2025-10-15, changed 2025-12-02), gasoline and diesel, and that it can become stricter.
+    assert.match(body, /California has limits of its own: a gasoline car of 1996 to 1999 may have any one monitor incomplete, of 2000 and newer only EVAP; a diesel of 1998 to 2006 none, of 2007 and newer only the PM filter and the NMHC catalyst\. Since October 2025 .*stricter for some cars: suggest a look at .*bar\.ca\.gov/);
+    assert.match(body, /permanent code\. .*Oregon does not accept an incomplete catalyst or EVAP monitor/);
     assert.match(body, /\n\d+\. In Japan, a warning light that stays on is enough to fail/);
     // Which cars get the OBD inspection: the certificate says so, not the model year. The others are not measured by it.
     assert.match(body, /The model year does not tell which: these cars are marked "OBD検査対象" in the remarks \(備考\) .*If the user has not said whether this stands there, ask them to look\. An unmarked car gets no OBD inspection and, as far as this project knows, incomplete monitors do not count for it\.\n/);
@@ -376,5 +378,17 @@ test('README prompt tables (EN/JA) list exactly the registered prompts', async (
       assert.equal(new Set(listed).size, listed.length, `${file} lists each prompt once`);
       assert.deepEqual([...listed].sort(), registered, `${file} prompt table matches the registered prompts`);
     }
+  });
+});
+
+test('used_car_check also helps somebody who has already bought the car', async () => {
+  await withClient(async client => {
+    const { prompts } = await client.listPrompts(), prompt = prompts.find(({ name }) => name === 'used_car_check');
+    assert.match(prompt.title, /before or just after buying/);
+    const body = text(await client.getPrompt({ name: 'used_car_check', arguments: { language: 'English' } }));
+    assert.match(body, /thinking of buying, or have just bought/);
+    assert.match(body, /ask whether the car is already the user's own\. If not, confirm that the seller has agreed to the scan/);
+    assert.match(body, /already bought the car, the questions are for the shop that sold it: say to report what was found in writing and soon/);
+    assert.match(body, /Only read data with the seller's permission/);
   });
 });

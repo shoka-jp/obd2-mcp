@@ -21,6 +21,7 @@ import { findAdapters, NOT_CHECKED, type FindAdapterResult, type ProbeResult } f
 import { parseConnection, sessionConnectionError } from "./connection.js";
 import type { Transport } from "./transport.js";
 import { readCarNumber } from "./vin.js";
+import { LE_IN_A_BROWSER } from "./ble.js";
 
 /**
  * MCP tool annotations let clients decide how to present a tool, for example
@@ -230,7 +231,7 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
             ? `Found ${result.found.length} adapter(s). Ask the user, then ${connect(first)}`
             : result.checked.length > 0
               ? `${failed}${like ? `${like.connection} answers like an ELM327 adapter, but under a name that is not known (adapter in checked). Ask the user whether it is theirs; if so, ${connect(like)} Otherwise no` : "No"} adapter answered. Check that it is plugged into the car, the ignition is ON, and (for ${ble ? "classic " : ""}Bluetooth) that it is paired and nearby${wifi ? "; for WiFi, that this computer is on the adapter's network and the address is in its manual" : ""}; then try again.${lateStep}${bleStep}`
-              : `${failed}No port looks like an OBD-II adapter. Plug in the USB adapter, or pair the Bluetooth adapter in the operating system settings, then try again. ${WIFI_FIRST} ${WITHOUT_INTERNET} Once they have joined it, call find_adapter with include_wifi true.${bleStep || " A Bluetooth LE-only adapter (often sold for iPhone) never appears as a port on a computer: call find_adapter with include_ble true (experimental; needs an extra package, which the Claude Desktop extension cannot use; see docs/adapters.md)."}`;
+              : `${failed}No port looks like an OBD-II adapter. Plug in the USB adapter, or pair the Bluetooth adapter in the operating system settings, then try again. ${WIFI_FIRST} ${WITHOUT_INTERNET} Once they have joined it, call find_adapter with include_wifi true.${bleStep || ` A Bluetooth LE-only adapter (often sold for iPhone) never appears as a port on a computer: call find_adapter with include_ble true (experimental; needs an extra package, which the Claude Desktop extension cannot use; see docs/adapters.md). ${LE_IN_A_BROWSER}`}`;
         const payload = { ...result, current_connection: session.elm.describe(), next_step };
         return { content: [asText(payload)] };
       } catch (err) {

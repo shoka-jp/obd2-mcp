@@ -122,6 +122,8 @@ test('find_adapter explains next steps when no port looks like an adapter', asyn
   assert(!response.isError);
   assert.match(data.next_step, /pair the Bluetooth adapter/);
   assert.match(data.next_step, /Bluetooth LE-only adapter .* include_ble true \(experimental/);
+  // Whoever sits in the car with such an adapter and only the extension: the page in the browser is made for it.
+  assert.match(data.next_step, /works with a page in the browser instead: open https:\/\/shoka-jp\.github\.io\/automotive-ai-skills\/tools\/obd2-reader\.html in Chrome or Edge .*nobody has tried that with a real adapter yet/);
 });
 
 test('find_adapter says what to do about ports the search had no time for', async t => {

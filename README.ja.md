@@ -25,7 +25,7 @@ Claudeに「エンジン警告灯が点いたのはなぜ？」と聞くと、�
 ### 必要なもの
 
 - **車のそばに持って行けるパソコン。** [Claude Desktop](https://claude.ai/download)（Claudeのパソコン用アプリ）とClaudeのアカウントも必要です。obd2-mcpは無料ですが、Claudeの料金はプランによって異なります。Claudeで使うには、スマートフォンだけでは足りません。Claudeはネットがないと動かないため、車のそばでは、スマートフォンのテザリングなどでパソコンをネットにつなぎます。車のそばでネットが使えないときは、[先に読んで、後で聞けます](./docs/adapters.md#車のそばでネットが使えないとき)。パソコンがないときは、アダプタがあれば、AndroidのChromeで開く[ブラウザーのページ](https://shoka-jp.github.io/automotive-ai-skills/tools/obd2-reader.ja.html)でも故障コードを読めます（実験中で、本物のアダプタではまだだれも試していません）。
-- **ELM327アダプタ。** USBかクラシックBluetoothのものを選びます。iPhone用のもの（Bluetooth LEのみの製品）は、Claude Desktopの拡張機能でも、Claude Codeのプラグインでも使えません。
+- **ELM327アダプタ。** USBかクラシックBluetoothのものを選びます。iPhone用のもの（Bluetooth LEのみの製品）は、Claude Desktopの拡張機能でも、Claude Codeのプラグインでも使えません。すでに持っているなら、このパソコンのChromeかEdgeで[ブラウザーのページ](https://shoka-jp.github.io/automotive-ai-skills/tools/obd2-reader.ja.html)を開いて車を読み、その文章をClaudeに貼り付けてください（本物のアダプタでは、まだだれも試していません）。**見分け方：** ケーブルがあればUSB。ペアリングで番号（1234など）を聞かれるなら、クラシックBluetooth。自分でWiFiの電波を出すなら、WiFi。どれでもなければ、Bluetooth LEです。
 - **応答する車。** 多くの電気自動車、一部の最新の車、一部の古い車は応答しません。読めるのはエンジンと排出ガスに関する標準のデータだけで、ABSやエアバッグの警告灯のコードは読めません。
 
 アダプタを買う前に、[使えるアダプタと車](./docs/adapters.md#日本語)を確認してください。

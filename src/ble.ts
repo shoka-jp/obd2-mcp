@@ -77,6 +77,10 @@ const loadNoble: BleLoader = async () => {
   return mod.default ?? mod;
 };
 
+/** The way for whoever has such an adapter in the hand, at the car, without the package: nothing to install. */
+export const LE_IN_A_BROWSER =
+  "This adapter works with a page in the browser instead: open https://shoka-jp.github.io/automotive-ai-skills/tools/obd2-reader.html in Chrome or Edge on this computer, or in Chrome on an Android phone, read the car there, copy the text and give it to Claude (nobody has tried that with a real adapter yet).";
+
 export async function loadBle(load: BleLoader = loadNoble): Promise<BleCentral> {
   try {
     return await load();
@@ -85,7 +89,7 @@ export async function loadBle(load: BleLoader = loadNoble): Promise<BleCentral> 
     if ((error as NodeJS.ErrnoException).code === "ERR_MODULE_NOT_FOUND" && error.message.includes(BLE_PACKAGE)) {
       throw new Error(
         `Bluetooth LE needs the "${BLE_PACKAGE}" package, which is not installed with obd2-mcp (it is an optional dependency you add yourself). ` +
-          "The Claude Desktop extension cannot use it yet. See docs/adapters.md, or use a USB, classic Bluetooth or WiFi adapter."
+          `The Claude Desktop extension cannot use it yet. ${LE_IN_A_BROWSER} Or see docs/adapters.md, or use a USB, classic Bluetooth or WiFi adapter.`
       );
     }
     throw new Error(`Could not start Bluetooth LE: ${reason(error)}. ${DOCS}`);
