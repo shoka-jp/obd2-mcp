@@ -10,7 +10,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { MockTransport } from '../dist/mock.js';
 import { loadReports } from '../dist/history.js';
-import { notFound, readReport } from '../dist/read-report.js';
+import { BELOW, notFound, readReport } from '../dist/read-report.js';
 import { carWith, ENGINE, GEARBOX, says } from './car-fakes.mjs';
 
 const entry = fileURLToPath(new URL('../dist/index.js', import.meta.url));
@@ -83,6 +83,27 @@ test('in Japanese, what to do comes first, and the error follows as it is', asyn
   const file = join(folder(t), 'file');
   writeFileSync(file, '');
   assert.match((await readReport(real(new MockTransport('catalyst')), 'ja', join(file, 'inside'))).problem, /^レポートを保存できませんでした（[A-Z]+）。$/);
+});
+
+test('below a report with codes stands the page that explains them, with the codes where a browser keeps them', async t => {
+  const kept = await readReport(real(new MockTransport('catalyst')), 'en', folder(t));
+  assert.deepEqual([kept.codes, kept.saved.length], [['P0420'], 2], 'also when the report is kept as a file');
+  const several = await readReport(real(new MockTransport('catalyst')), 'en', undefined), none = await readReport(real(new MockTransport('healthy')), 'en', undefined);
+  assert.deepEqual([several.codes, none.codes], [['P0420'], []], 'stored, seen once and permanent: each code once');
+  // The lists of single modules, an incomplete one, codes seen once, and a freeze frame when no list could be read.
+  const codesOn = async modules => (await readReport(real(carWith(modules)), 'en', undefined)).codes;
+  assert.deepEqual(await codesOn({ '7E8': { ...ENGINE, ...says({ stored: ['P0420'], pending: ['P0301'] }) }, '7E9': { ...GEARBOX, ...says({ stored: ['P0740', 'P0750', 'P0755'] }), '03': { raw: ['7E9101143'] } } }), ['P0420', 'P0301'], 'one list is damaged');
+  assert.deepEqual(await codesOn({ '7E8': { ...ENGINE, ...says({ stored: ['P0171', 'P0300'] }), '0101': '410183076504' } }), ['P0171', 'P0300'], 'the car counts 3 and names 2');
+  assert.deepEqual(await codesOn({ '7E8': { ...ENGINE, ...says({ stored: ['P0420'] }), '020200': '4202000420', '03': { raw: ['BUS ERROR'] }, '07': { raw: ['BUS ERROR'] } } }), ['P0420'], 'only the freeze frame names it');
+  for (const [lang, page, begin, privacy] of [['en', 'trouble-codes.html', 'Once you are online, this page explains many trouble codes', 'are not sent to the website'], ['ja', 'trouble-codes.ja.html', 'ネットにつながったら、次のページを開いてください', 'サイトには送られません']]) {
+    const [said, address, ...more] = BELOW[lang].codes(['P0171', 'P0300']).split('\n');
+    assert.ok(said.startsWith(begin) && said.includes(privacy), said);
+    assert.deepEqual([address, more], [`https://shoka-jp.github.io/automotive-ai-skills/tools/${page}#P0171,P0300`, []], 'the address stands alone on its line');
+  }
+  const run = (...options) => spawnSync(process.execPath, [fileURLToPath(new URL('../dist/index.js', import.meta.url)), '--report', '--connection', 'mock', ...options], { encoding: 'utf8', env: { ...process.env, OBD2MCP_CONNECTION: '' } });
+  const { stdout, stderr } = run();
+  assert.match(stderr, /\nOnce you are online, .*\n\S*trouble-codes\.html#P0420\nTo ask about it later/);
+  assert.doesNotMatch(stdout, /trouble-codes/, 'the report itself, which a workshop may get, stays as it is');
 });
 
 test('when the search finds no adapter, the steps are there in both languages', () => {
