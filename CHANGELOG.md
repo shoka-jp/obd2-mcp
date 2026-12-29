@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-30
+
+Whoever has an adapter made for the iPhone (Bluetooth LE only) is told what works with it: a page in the browser. The prompt for used cars also helps after the purchase, and the one before an inspection has the official limits of California and what the transport ministry of Japan counts. Without an AI, a report on the command line leads to a page that explains many trouble codes to an owner. **None of this has been tried with a real adapter or a real car yet;** it was checked with simulated ones.
+
 ### Added
 
 - `obd2-mcp --report`: when the car has named a code, a link below the report leads to a [page for owners](https://shoka-jp.github.io/automotive-ai-skills/tools/trouble-codes.html) that explains many trouble codes, for later, when somebody is online: what they mean, what to look at first and what to ask a workshop, in English or Japanese. The codes stand behind the `#` of the address, so they are not sent to the website. An AI has written the explanations, and no mechanic has checked them; the page says so.
