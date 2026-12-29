@@ -93,8 +93,8 @@ test('when the search finds no adapter, the steps are there in both languages', 
   assert.match(notFound('--check', 'en'), /^No adapter answered\.\n- Plug the adapter into the car[^]*obd2-mcp --check --connection serial:COM3/);
   assert.match(notFound('--report', 'ja'), /^アダプタが見つかりませんでした。\n- アダプタを車に挿し[^]*--wifi[^]*--ble[^]*obd2-mcp --report --lang ja --connection serial:COM3/);
   // An adapter with Bluetooth LE only is read without the extra package in a browser.
-  assert.match(notFound('--report', 'en'), /\n- Bluetooth LE only[^\n]*--ble[^\n]*tools\/obd2-reader\.html in Chrome, on Windows, macOS or an Android phone \(nobody has tried it with a real adapter yet\)\.\n/);
-  assert.match(notFound('--check', 'ja'), /\n- Bluetooth LEだけ[^\n]*--ble[^\n]*WindowsかmacOSかAndroidのChromeで [^\n]*tools\/obd2-reader\.ja\.html を開きます（本物のアダプタでは、まだだれも試していません）。\n/);
+  assert.match(notFound('--report', 'en'), /\n- Bluetooth LE only[^\n]*--ble[^\n]*tools\/obd2-reader\.html in Chrome, on Windows, macOS or an Android phone; do not pair the adapter for it \(nobody has tried it with a real one yet\)\.\n/);
+  assert.match(notFound('--check', 'ja'), /\n- Bluetooth LEだけ[^\n]*--ble[^\n]*WindowsかmacOSかAndroidのChromeで [^\n]*tools\/obd2-reader\.ja\.html を開きます。アダプタはペアリングしません（本物のアダプタでは、まだだれも試していません）。\n/);
   for (const text of [en, ja]) assert.equal(text.split('\n').length, 6);
 });
 

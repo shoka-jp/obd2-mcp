@@ -295,7 +295,7 @@ test('used_car_check asks for permission, reads permanent codes and treats clear
     assert.ok(body.indexOf('read_diagnostic_report') < body.indexOf('read_supported_pids'), 'supported sensors are checked before reading distance_with_mil');
     assert.match(body, /survives a battery disconnect/);
     assert.match(body, /repaired recently/);
-    assert.match(body, /after the test drive, or after some days of normal driving, once parked/);
+    assert.match(body, /after the test drive, once parked/);
     assert.match(body, /not_supported do not apply/);
     assert.ok(body.indexOf('short summary first') > 0, 'summary comes first for on-site reading');
     assert.match(body, /"""\nBattery replaced last week\n"""/);
@@ -324,7 +324,7 @@ test('inspection_check reads readiness and permanent codes, explains typical rul
     assert.match(body, /California has limits of its own\. Gasoline: on model years 1996 to 1999 any one monitor may be incomplete, on 2000 and newer only EVAP\. Diesel: on 1998 to 2006 no monitor may be incomplete, on 2007 and newer only the PM filter and the NMHC catalyst\. These limits still decided at the end of 2025\. .*stricter, car by car: suggest a look at .*bar\.ca\.gov/);
     assert.match(body, /California also fails 2010 and newer cars that report a permanent code\. .*Oregon does not accept an incomplete catalyst or EVAP monitor/);
     // The limits differ from state to state, so "in the US" is not enough.
-    assert.match(body, /if nothing shows the country, ask, and in the US ask for the state, too\./);
+    assert.match(body, /if nothing shows the country, ask\. In the US the state counts: if nothing shows it, ask for it, too\./);
     assert.match(body, /\n\d+\. In Japan, a warning light that stays on is enough to fail/);
     // Which cars get the OBD inspection: the certificate says so, not the model year. The others are not measured by it.
     assert.match(body, /The model year does not tell which: these cars are marked "OBD検査対象" in the remarks \(備考\) .*If the user has not said whether this stands there, ask them to look\. An unmarked car gets no OBD inspection and, as far as this project knows, incomplete monitors do not count for it\.\n/);
