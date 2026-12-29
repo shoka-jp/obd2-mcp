@@ -4,14 +4,14 @@
 
 ### Added
 
-- Whoever has an adapter with Bluetooth LE only (often sold for iPhone) is no longer left alone in the car: when no adapter is found, or the extra package is missing, Claude now names the [page in the browser](https://shoka-jp.github.io/automotive-ai-skills/tools/obd2-reader.html) that is made for this kind. The README (English and Japanese) says the same and how to tell which kind an adapter is. Nobody has tried that page with a real adapter yet.
-- `used_car_check` also helps somebody who has just bought the car: no question for the seller's permission, and questions for the shop that sold it.
+- Whoever has an adapter with Bluetooth LE only (often sold for iPhone) is no longer left alone in the car: when no adapter is found, or the extra package is missing, Claude and the commands `--report` and `--check` now name the [page in the browser](https://shoka-jp.github.io/automotive-ai-skills/tools/obd2-reader.html) that is made for this kind. The README (English and Japanese) says the same and how to tell which kind an adapter is. Nobody has tried that page with a real adapter yet.
+- `used_car_check` also helps somebody who has just bought the car: no question for the seller's permission, what to report to whoever sold it, and no advice on giving it back.
 - `--units metric|imperial`: US units (°F, mph, miles, psi) for one command, without setting `OBD2MCP_UNITS` first, for example `obd2-mcp --report --units imperial`. It works for `--report`, for `--demo --summary` and when an MCP client starts the server (`obd2-mcp --units imperial`), where Claude is then told to answer in US units, as with the setting. The option comes before the setting. Tool data stays metric, so `--demo` without `--summary` and `--check` do not take it and say so. Tested with simulated cars only.
 
 ### Changed
 
-- `inspection_check` has California's own limits for unfinished self-tests from the page of its Bureau of Automotive Repair (gasoline 1996 to 1999 and 2000 and newer, diesel 1998 to 2006 and 2007 and newer), and says that they can become stricter for some cars. Before, it knew only those for gasoline cars of 2000 and newer. The limits of most other states are now named with their source, 40 CFR 85.2222.
-- The picture at the top of the README says that it leads from a practice car to your own. It had the title "Try car diagnostics without a car".
+- `inspection_check` has California's own limits for unfinished self-tests from the page of its Bureau of Automotive Repair (gasoline 1996 to 1999 and 2000 and newer, diesel 1998 to 2006 and 2007 and newer), and says that they can become stricter for some cars. Before, it knew only those for gasoline cars of 2000 and newer. The number for states that follow the rule of the EPA now has its source, 40 CFR 85.2222, and the prompt asks for the state.
+- The picture with the three steps in the README says that it leads from a practice car to your own. It had the title "Try car diagnostics without a car".
 - [Choosing an OBD-II MCP server](./docs/alternatives.md) (EN/JA): add eusef/obdlink-cx-mcp (Python, macOS, made for the OBDLink CX over Bluetooth LE, read-only by default, with a Claude Desktop extension for Apple silicon Macs) to the table of other open-source servers and to the line for Bluetooth LE-only adapters, as its README describes it on 2026-12-26. It was not run.
 
 ## [0.11.0] - 2026-12-26

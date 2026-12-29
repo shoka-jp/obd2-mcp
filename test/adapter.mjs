@@ -123,7 +123,7 @@ test('find_adapter explains next steps when no port looks like an adapter', asyn
   assert.match(data.next_step, /pair the Bluetooth adapter/);
   assert.match(data.next_step, /Bluetooth LE-only adapter .* include_ble true \(experimental/);
   // Whoever sits in the car with such an adapter and only the extension: the page in the browser is made for it.
-  assert.match(data.next_step, /works with a page in the browser instead: open https:\/\/shoka-jp\.github\.io\/automotive-ai-skills\/tools\/obd2-reader\.html in Chrome or Edge .*nobody has tried that with a real adapter yet/);
+  assert.match(data.next_step, /there is a page in the browser: open https:\/\/shoka-jp\.github\.io\/automotive-ai-skills\/tools\/obd2-reader\.html in Chrome or Edge on Windows or macOS, .*not on an iPhone.*Do not pair the adapter\..*Nobody has tried that with a real adapter yet/);
 });
 
 test('find_adapter says what to do about ports the search had no time for', async t => {
@@ -132,7 +132,7 @@ test('find_adapter says what to do about ports the search had no time for', asyn
   const { call } = await session(t, { findAdapters: async () => ({ found: [], checked: [silent], skipped }) });
   assert.doesNotMatch((await call('find_adapter')).data.next_step, /ran out of time/);
   skipped = [{ connection: 'serial:COM8', description: `COM8 ${NOT_CHECKED}` }];
-  assert.match((await call('find_adapter')).data.next_step, /^No adapter answered\..*ran out of time: an entry marked not checked in skipped may be the adapter, so ask the user, then try it with use_adapter\.$/);
+  assert.match((await call('find_adapter')).data.next_step, /^No adapter answered\..*ran out of time: an entry marked not checked in skipped may be the adapter, so ask the user, then try it with use_adapter\. For an adapter with Bluetooth LE only, there is a page in the browser: /);
 });
 
 const port =(path, extra = {}) => ({ connection: `serial:${path}`, path, description: null, manufacturer: null, vendor_id: null, product_id: null, usb_serial_chip: null, ...extra });

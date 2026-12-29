@@ -49,7 +49,7 @@ test('every next step is there in both languages for a chat, a terminal and a pa
       assert.ok(step?.length > 15, `${lang}, ${where}: ${message}`);
       met.add(`${lang} ${where} ${step}`);
       // Names of tools, commands and standards apart, a Japanese step is Japanese.
-      const words = step.replace(/https?:\S+|obd2-mcp(?: --[\w-]+)*|docs\/\S+|tcp:\S+|\b(?:Claude(?: Desktop)?|OBD-?II|OBDII|WiFi_OBDII|V-LINK|ELM327|SAE J1979-2|Bluetooth(?: LE)?|WiFi|USB|VIN|ON|Android|Chrome|Edge|Linux|dialout|serialport|\w+_\w+|reconnect|modules)\b/g, '');
+      const words = step.replace(/https?:\S+|obd2-mcp(?: --[\w-]+)*|docs\/\S+|tcp:\S+|\b(?:Claude(?: Desktop)?|OBD-?II|OBDII|WiFi_OBDII|V-LINK|ELM327|SAE J1979-2|Bluetooth(?: LE)?|WiFi|USB|VIN|ON|Android|iPhone|Windows|macOS|Chrome|Edge|Linux|dialout|serialport|\w+_\w+|reconnect|modules)\b/g, '');
       if (lang === 'ja') assert.doesNotMatch(words, /[A-Za-z]{2,}/, `${where}: ${message}`);
       else assert.doesNotMatch(step, /[\u3000-\u9fff]/, `${where}: ${message}`);
     }
@@ -98,4 +98,10 @@ test('Bluetooth LE: never "still paired", in both languages and all places', () 
     assert.match(nextStep(TIMEOUT, connection, { where, lang: 'ja' }), /ペアリングしないでください/);
   }
   assert.match(nextStep(TIMEOUT, 'serial:COM5@38400', { lang: 'ja' }), /ペアリングされていて/);
+});
+
+test('without the package for Bluetooth LE, the Japanese step names the page in the browser, too', () => {
+  const said = nextStep('Bluetooth LE needs the "@stoprocent/noble" package, which is not installed with obd2-mcp (it is an optional dependency you add yourself).', '', { lang: 'ja', where: 'terminal' });
+  assert.match(said, /https:\/\/shoka-jp\.github\.io\/automotive-ai-skills\/tools\/obd2-reader\.ja\.html を、WindowsかmacOSのChromeかEdge、またはAndroidのChromeで開いてください/);
+  assert.match(said, /iPhoneでは使えません.*アダプタはペアリングしないでください。本物のアダプタでは、まだだれも試していません。/);
 });

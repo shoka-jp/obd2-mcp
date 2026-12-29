@@ -255,7 +255,7 @@ export const WITH_ADVICE: Step[] = [
   },
   {
     when: /Bluetooth LE needs the "|"dbus-next" package/i,
-    ja: "Bluetooth LEのアダプタには、追加のパッケージが必要です。入れ方は docs/adapters.md にあります。何も入れずに読むなら、ブラウザーのページ https://shoka-jp.github.io/automotive-ai-skills/tools/obd2-reader.ja.html を、パソコンのChromeかEdge、またはAndroidのChromeで開いてください（本物のアダプタでは、まだだれも試していません）。",
+    ja: "Bluetooth LEのアダプタには、追加のパッケージが必要です。入れ方は docs/adapters.md にあります。何も入れずに読むなら、ブラウザーのページ https://shoka-jp.github.io/automotive-ai-skills/tools/obd2-reader.ja.html を、WindowsかmacOSのChromeかEdge、またはAndroidのChromeで開いてください（iPhoneでは使えません。LinuxのChromeでは特別な設定が必要です）。アダプタはペアリングしないでください。本物のアダプタでは、まだだれも試していません。",
     page: UNKNOWN,
   },
   {

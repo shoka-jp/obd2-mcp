@@ -429,6 +429,8 @@ test('a scan that is closed while it is still starting does not go on', async t 
 test('a missing Bluetooth package says what to do; other load errors keep their first line only', async () => {
   const missing = Object.assign(new Error("Cannot find package '@stoprocent/noble' imported from x"), { code: 'ERR_MODULE_NOT_FOUND' });
   await assert.rejects(loadBle(async () => { throw missing; }), /optional dependency.*docs\/adapters\.md/s);
+  // Whoever stands at the car without it can read in a browser: which ones, and that nobody has tried it.
+  await assert.rejects(loadBle(async () => { throw missing; }), /tools\/obd2-reader\.html in Chrome or Edge on Windows or macOS, or in Chrome on an Android phone \(not on an iPhone; on Linux, Chrome needs a special setting\)\. Do not pair the adapter\..*Nobody has tried that with a real adapter yet\./);
   await assert.rejects(loadBle(async () => { throw new Error('No native build was found for platform=win32\n    loaded from: C:\\Users\\alice\\obd2-mcp\n'); }), error => {
     assert.equal(error.message, 'Could not start Bluetooth LE: No native build was found for platform=win32. See docs/troubleshooting.md.');
     return true;

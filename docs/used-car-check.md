@@ -9,6 +9,7 @@ This project has not yet verified a real vehicle or adapter combination. The exa
 ### When this helps
 
 - **Before buying a used car.** Trouble codes can be cleared with a scan tool, or by disconnecting the battery, shortly before a viewing. The warning light then stays off for a while. Two things survive: **permanent trouble codes** (`read_permanent_dtcs`) stay until the car confirms the repair by itself, and **readiness monitors** stay incomplete until the car has been driven enough.
+- **Just after buying it.** The same reading shows what to report to whoever sold the car: in writing and soon, with the date and the mileage. Tell Claude that the car is already yours.
 - **After a repair.** If a permanent code is still there after the workshop cleared the codes, the car has not yet confirmed the fix. This does not mean the repair failed; it usually clears by itself after normal driving.
 
 ### At home, before the viewing
@@ -43,7 +44,7 @@ Useful questions for this result: when were the codes cleared or the battery rep
 2. With the car **parked**, plug the ELM327 adapter into the OBD-II port, usually under the dashboard on the driver's side. Turn the ignition on, or let the engine idle outdoors.
 3. **Connect before you read.** Pair a Bluetooth adapter in the computer's settings, then ask Claude: *"Connect to the car's adapter."* Wait until it says that the adapter answers. Claude Desktop starts with the simulated car every time (unless you changed **Adapter connection**): if an answer calls its data simulated, it is not about this car.
 4. In Claude Desktop, choose **used_car_check** from the obd2-mcp prompts in the attachment (+) menu. Optionally add what the seller said (for example "no warning lights, battery replaced last week") and your reply language.
-5. Claude asks you to confirm permission and then reads the diagnostic report, the permanent codes, and, if supported, the warm-ups and distance since codes were last cleared, the distance driven with the warning light on, the engine run time, and the odometer recorded by the engine computer (newer cars). It gives a short summary first, then questions for the seller. If the odometer was read, compare it with the dashboard: a large difference is a question for the seller, not proof, because modules can be replaced.
+5. Claude asks whether the seller has agreed, unless the car is already yours, and then reads the diagnostic report, the permanent codes, and, if supported, the warm-ups and distance since codes were last cleared, the distance driven with the warning light on, the engine run time, and the odometer recorded by the engine computer (newer cars). It gives a short summary first, then questions for the seller. If the odometer was read, compare it with the dashboard: a large difference is a question for the seller, not proof, because modules can be replaced.
 6. **For the test drive, unplug the adapter,** so that nothing is in the way of the pedals. Once parked again, plug it in, ask Claude to reconnect and to read again. It collects a second report and compares it with the first (`compare_diagnostic_reports`): a pending code that appears, or monitors that complete, are more evidence. One drive may not complete every monitor.
 7. Unplug the adapter, take the questions to the seller, and let a professional pre-purchase inspection check what a scan cannot see.
 
@@ -59,6 +60,7 @@ Useful questions for this result: when were the codes cleared or the battery rep
 ### 役立つ場面
 
 - **中古車を買う前。** 故障コードは、診断機やバッテリーの取り外しで現車確認の直前に消せます。そうすると、しばらくは警告灯も点きません。それでも残るものが2つあります。修理が確認されるまで残る**消去しても残る故障コード**（`read_permanent_dtcs`）と、十分に走るまで未完了のままの**レディネスモニター**です。
+- **買ったすぐ後。** 同じ読み取りで、売った相手に伝えることが分かります。日付と走行距離をつけて、早めに文章で伝えます。もう自分の車だと、Claudeに伝えてください。
 - **修理のあと。** 整備工場がコードを消したあとも消去しても残るコードがあれば、車はまだ修理を確認できていません。修理の失敗を意味するわけではなく、普段どおり走るうちに自然に消えるのが一般的です。
 
 ### 前日までに家ですること
@@ -93,7 +95,7 @@ npm exec --yes --package=https://github.com/shoka-jp/obd2-mcp/releases/download/
 2. 車を**停車**させ、ELM327アダプタをOBD-IIポート（多くは運転席側のダッシュボード下）に挿します。イグニッションをONにするか、屋外でアイドリングします。
 3. **読む前に、アダプタにつなぎます。** Bluetoothのアダプタはパソコンの設定でペアリングし、Claudeに「車のアダプタにつないで」と頼みます。アダプタが応答したと返ってくるまで待ってください。Claude Desktopは、起動するたびに模擬車両の状態から始まります（**Adapter connection** を変えた場合を除く）。答えに「模擬」とあれば、目の前の車のデータではありません。
 4. Claude Desktopの添付（＋）メニューから、obd2-mcpのプロンプト **used_car_check** を選びます。売り手の説明（例：「警告灯なし、先週バッテリー交換」）と返答言語は任意で入力できます。
-5. Claudeは了承を確認したあと、整備相談レポート、消去しても残るコード、対応していれば前回のコード消去からの暖機回数と走行距離、警告灯点灯後の走行距離、エンジン稼働時間、エンジンコンピューターが記録した走行距離（新しい車のみ）を読みます。最初に短い要約を示し、そのあとに売り手への質問をまとめます。走行距離が読めた場合はメーターの表示と比べてください。大きな差は売り手に聞くべきことですが、部品の交換でも差は出るため、改ざんの証拠ではありません。
+5. Claudeは、売り手の了承があるか（もう自分の車なら不要です）を確かめてから、整備相談レポート、消去しても残るコード、対応していれば前回のコード消去からの暖機回数と走行距離、警告灯点灯後の走行距離、エンジン稼働時間、エンジンコンピューターが記録した走行距離（新しい車のみ）を読みます。最初に短い要約を示し、そのあとに売り手への質問をまとめます。走行距離が読めた場合はメーターの表示と比べてください。大きな差は売り手に聞くべきことですが、部品の交換でも差は出るため、改ざんの証拠ではありません。
 6. **試乗の間はアダプタを抜き**、ペダルの邪魔になるものがないようにします。停車したら挿し直し、Claudeに再接続を頼んで、もう一度読んでもらいます。2回目のレポートを集め、1回目と比べます（`compare_diagnostic_reports`）。保留中のコードが出たり、未完了だったモニターが完了したりすれば、判断材料が増えます。1回の走行ですべてのモニターが完了するとは限りません。
 7. アダプタを抜き、まとめた質問を売り手に確認します。スキャンでは分からない部分は、プロの購入前点検で見てもらいます。
 
