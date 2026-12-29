@@ -329,7 +329,7 @@ test('inspection_check reads readiness and permanent codes, explains typical rul
     // Which cars get the OBD inspection: the certificate says so, not the model year. The others are not measured by it.
     assert.match(body, /The model year does not tell which: these cars are marked "OBD検査対象" in the remarks \(備考\) .*If the user has not said whether this stands there, ask them to look\. An unmarked car gets no OBD inspection and, as far as this project knows, incomplete monitors do not count for it\.\n/);
     // Its official app judges more than the safety systems, and this tool can read a part of it. What nobody here knows gets no number.
-    assert.match(body, /\n\d+\. For a marked car in Japan, or if the user cannot tell, call read_battery_voltage, too\. An official app judges the voltage, the warning light, the monitors, .*\(特定DTC\), which fail the car even when the light is off\. This tool cannot read the safety systems/);
+    assert.match(body, /\n\d+\. For a marked car in Japan, or if the user cannot tell, call read_battery_voltage, too\. An official app judges the voltage, the warning light, the monitors, .*\(特定DTC\), which fail the car even when the light is off\. .*This tool cannot read the safety systems/);
     // The transport ministry counts a car as failed only when no monitor at all is complete (mlit.go.jp/jidosha/content/002008190.pdf, 2026-06-24).
     assert.match(body, /a car fails for its monitors when not a single one is complete, which happens right after a battery change or cleared codes\./);
     assert.match(body, /does not know which codes count or which voltage is enough\. Say so: a clean result here does not guarantee passing/);
