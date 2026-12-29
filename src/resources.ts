@@ -5,7 +5,7 @@ import { MOCK_SCENARIOS } from "./mock.js";
 import { describeDtc } from "./dtc-info.js";
 import { withoutPlaces } from "./hide.js";
 import { formatTime, renderReport } from "./report-text.js";
-import { unitSystem } from "./units.js";
+import { unitSystem, type UnitSystem } from "./units.js";
 
 /**
  * MCP resources: reference material a user can attach to a conversation
@@ -84,7 +84,11 @@ function sensorInfo(name: string) {
 const startsWith = (options: Iterable<string>, value: string) =>
   [...options].filter(option => option.toLowerCase().startsWith(value.trim().toLowerCase())).slice(0, 100);
 
-export function registerResources(server: McpServer, record: SessionRecord): void {
+export function registerResources(
+  server: McpServer,
+  record: SessionRecord,
+  units: UnitSystem = unitSystem(process.env),
+): void {
   for (const guide of GUIDES) {
     server.registerResource(
       guide.name,
@@ -156,7 +160,7 @@ export function registerResources(server: McpServer, record: SessionRecord): voi
           uri: u.href,
           mimeType: "text/markdown",
           text: record.latestReport
-            ? renderReport(record.latestReport, lang, unitSystem(process.env))
+            ? renderReport(record.latestReport, lang, units)
             : lang === "ja"
               ? "まだ診断レポートがありません。先にClaudeにレポートの収集（read_diagnostic_report）を頼んでください。\n"
               : "No diagnostic report has been collected since the server started. Ask Claude to collect one (read_diagnostic_report) first.\n",
