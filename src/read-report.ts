@@ -16,6 +16,8 @@ export interface ReadReport {
   text?: string;
   /** The names of the files in the folder. */
   saved: string[];
+  /** Every trouble code of the report once: stored, seen once and permanent ones, of all control modules. */
+  codes?: string[];
   /** Why nothing could be read, and what to do; or why the report could not be kept. */
   problem?: string;
 }
@@ -24,7 +26,10 @@ export interface ReadReport {
  * What stands below the report, in its language. "unplug" is for whoever sits in the car now. The report itself does not
  * say it: a workshop gets it, and it is read again weeks later.
  */
-export const BELOW: Record<ReportLanguage, { nothing: string; check: string; kept: (folder: string, text: string, data: string) => string; attach: string; copy: string; save: string; simulated: string; unplug: string }> = {
+/** The page that explains codes to the owner of a car. The codes stand behind the #, which a browser sends to nobody. */
+const ABOUT_CODES = "https://shoka-jp.github.io/automotive-ai-skills/tools/trouble-codes";
+
+export const BELOW: Record<ReportLanguage, { nothing: string; check: string; kept: (folder: string, text: string, data: string) => string; attach: string; copy: string; save: string; simulated: string; codes: (codes: string[]) => string; unplug: string }> = {
   en: {
     nothing: "Nothing could be read, so there is no report.",
     check: "If that does not help, obd2-mcp --check shows which step fails, and what can be said about the adapter.",
@@ -33,6 +38,7 @@ export const BELOW: Record<ReportLanguage, { nothing: string; check: string; kep
     copy: "To ask about it later, copy this text into a chat with Claude or another AI app.",
     save: "With --save car-reports it is also kept as a file.",
     simulated: "The report of a simulated car is not kept.",
+    codes: codes => `The meaning of ${codes.join(", ")}, what to look at first and what to ask a workshop: ${ABOUT_CODES}.html#${codes.join(",")} (the codes stay in your browser)`,
     unplug: "When you are done, switch the ignition off and unplug the adapter before you drive. It can get in the way of your feet and, left in, drain the battery.",
   },
   ja: {
@@ -43,6 +49,7 @@ export const BELOW: Record<ReportLanguage, { nothing: string; check: string; kep
     copy: "後で聞くときは、この文章をコピーして、ClaudeなどのAIアプリのチャットに貼り付けてください。",
     save: "--save car-reports を付けると、ファイルにも残ります。",
     simulated: "模擬の車のレポートは保存しません。",
+    codes: codes => `${codes.join("、")}の意味と、先に見られる所、整備工場で聞くこと：${ABOUT_CODES}.ja.html#${codes.join(",")}（番号は、ブラウザーの外に出ません）`,
     unplug: "終わったらイグニッションをOFFにし、走る前にアダプタを抜いてください。足もとのじゃまになり、挿したままだとバッテリーが上がることもあります。",
   },
 };
@@ -74,14 +81,26 @@ export function notFound(command: string, lang: ReportLanguage, like?: { connect
   ]).join("\n");
 }
 
+/** What the car has named, in the order of the report. A list that is not there names nothing. */
+function codesOf(report: Record<string, unknown>): string[] {
+  const sections = report.sections as Record<string, { data?: Record<string, unknown> } | undefined>;
+  const parts = ["read_dtcs", "read_permanent_dtcs"].flatMap(name => {
+    const data = sections[name]?.data ?? {};
+    return [data, ...(Array.isArray(data.modules) ? (data.modules as Record<string, unknown>[]) : [])];
+  });
+  const lists = ["stored_dtcs", "stored_dtcs_incomplete", "pending_dtcs", "permanent_dtcs"].flatMap(key => parts.map(part => part[key]));
+  return [...new Set(lists.flatMap(list => (Array.isArray(list) ? list.filter((code): code is string => typeof code === "string") : [])))];
+}
+
 export async function readReport(target: CheckTarget, language: ReportLanguage, folder: string | undefined, tell: (step: string) => void = () => {}, units: UnitSystem = unitSystem(process.env)): Promise<ReadReport> {
   const read = await readCar(target.transport, { mock: target.mock, progress: (_, __, ___, message) => tell(message) });
   if ("problem" in read) return { saved: [], problem: reasonFor(read.problem.error, target.transport.describe(), language) };
   const { report } = read;
   const text = renderReport(report, language, units);
-  if (!folder || target.mock) return { text, saved: [] };
+  const codes = codesOf(report);
+  if (!folder || target.mock) return { text, saved: [], codes };
   const kept = saveReport(folder, report, text);
-  if ("file" in kept) return { text, saved: [kept.text!, kept.file] };
+  if ("file" in kept) return { text, saved: [kept.text!, kept.file], codes };
   const [, code] = /\((\w+)\)/.exec(kept.error) ?? [];
-  return { text, saved: [], problem: language === "ja" ? `レポートを保存できませんでした${code ? `（${code}）` : ""}。` : kept.error };
+  return { text, saved: [], codes, problem: language === "ja" ? `レポートを保存できませんでした${code ? `（${code}）` : ""}。` : kept.error };
 }

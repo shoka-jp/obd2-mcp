@@ -164,10 +164,11 @@ async function readFrom(target: CheckTarget, command: "--check" | "--report"): P
 async function report(target: CheckTarget): Promise<string | undefined> {
   const folder = reportFolder();
   const say = BELOW[language()];
-  const { text, saved: [readable, data], problem } = await readReport(target, language(), folder, step => console.error(`${step}…`), units());
+  const { text, saved: [readable, data], codes = [], problem } = await readReport(target, language(), folder, step => console.error(`${step}…`), units());
   if (problem) process.exitCode = 1;
   if (text === undefined) return void console.error(`${say.nothing}\n${problem}\n${say.check}`);
   stdout.log(text);
+  if (codes.length) console.error(say.codes(codes));
   if (problem) console.error(problem);
   if (folder && readable) console.error(say.kept(folder, readable, data));
   else if (folder && target.mock) console.error(say.simulated);

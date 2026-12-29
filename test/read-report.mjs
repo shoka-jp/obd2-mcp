@@ -10,7 +10,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { MockTransport } from '../dist/mock.js';
 import { loadReports } from '../dist/history.js';
-import { notFound, readReport } from '../dist/read-report.js';
+import { BELOW, notFound, readReport } from '../dist/read-report.js';
 import { carWith, ENGINE, GEARBOX, says } from './car-fakes.mjs';
 
 const entry = fileURLToPath(new URL('../dist/index.js', import.meta.url));
@@ -83,6 +83,22 @@ test('in Japanese, what to do comes first, and the error follows as it is', asyn
   const file = join(folder(t), 'file');
   writeFileSync(file, '');
   assert.match((await readReport(real(new MockTransport('catalyst')), 'ja', join(file, 'inside'))).problem, /^レポートを保存できませんでした（[A-Z]+）。$/);
+});
+
+test('below a report with codes stands the page that explains them, with the codes where a browser keeps them', async () => {
+  const several = await readReport(real(new MockTransport('catalyst')), 'en', undefined), none = await readReport(real(new MockTransport('healthy')), 'en', undefined);
+  assert.deepEqual([several.codes, none.codes], [['P0420'], []], 'stored, seen once and permanent: each code once');
+  for (const [lang, page, begin] of [['en', 'trouble-codes.html', 'The meaning of P0171, P0300, what to look at first'], ['ja', 'trouble-codes.ja.html', 'P0171、P0300の意味と、先に見られる所']]) {
+    const said = BELOW[lang].codes(['P0171', 'P0300']);
+    assert.ok(said.startsWith(begin), said);
+    const [address] = said.match(/https:[^ （]+/);
+    assert.equal(address, `https://shoka-jp.github.io/automotive-ai-skills/tools/${page}#P0171,P0300`);
+    assert.doesNotMatch(new URL(address).href.split('#')[0], /P0/, 'what is before the # goes to the server');
+  }
+  const run = (...options) => spawnSync(process.execPath, [fileURLToPath(new URL('../dist/index.js', import.meta.url)), '--report', '--connection', 'mock', ...options], { encoding: 'utf8', env: { ...process.env, OBD2MCP_CONNECTION: '' } });
+  const { stdout, stderr } = run();
+  assert.match(stderr, /\nThe meaning of P0420, .*trouble-codes\.html#P0420 \(the codes stay in your browser\)\nTo ask about it later/);
+  assert.doesNotMatch(stdout, /trouble-codes/, 'the report itself, which a workshop may get, stays as it is');
 });
 
 test('when the search finds no adapter, the steps are there in both languages', () => {
