@@ -55,3 +55,22 @@ test('every address of a release names the version of this package', () => {
     }
   }
 });
+
+test('both READMEs tell the kinds of adapters apart, and name the way for one with Bluetooth LE only', () => {
+  const line = file => read(file).split('\n').find(text => /^- \*\*(?:An ELM327 adapter|ELM327アダプタ)/.test(text));
+  for (const [file, page, kinds, limits] of [
+    ['README.md', 'obd2-reader.html', ['fits the computer: USB', 'network of its own: WiFi, which the page cannot use', '“2.0”, “2.1” or “3.0” is classic Bluetooth, even if pairing asks for no number', 'only “BLE”, “4.0” or “iPhone” is usually Bluetooth LE'], ['Windows or macOS', 'without pairing the adapter', 'not on an iPhone', 'nobody has tried it with a real adapter yet']],
+    ['README.ja.md', 'obd2-reader.ja.html', ['ケーブルがあれば、USB', '自分でWiFiの電波を出すなら、WiFi（ページでは使えません）', '「2.0」「2.1」「3.0」とあれば、クラシックBluetooth（ペアリングで番号を聞かれないものもあります）', '「BLE」「4.0」「iPhone」だけなら、多くはBluetooth LE'], ['WindowsかmacOS', 'ペアリングせずに', 'iPhoneでは使えません', '本物のアダプタでは、まだだれも試していません']],
+  ]) {
+    const text = line(file), at = kinds.map(kind => text.indexOf(kind));
+    assert.ok(at.every((place, i) => place > (at[i - 1] ?? 0)), `${file}: ${at}`);
+    for (const said of [`https://shoka-jp.github.io/automotive-ai-skills/tools/${page}`, ...limits]) assert.ok(text.includes(said), `${file}: ${said}`);
+  }
+});
+
+test('the title of each picture with the three steps is the heading that people see', () => {
+  for (const lang of ['en', 'ja']) {
+    const picture = read(`docs/images/get-started-${lang}.svg`), [, title] = /<title[^>]*>([^<]+)</.exec(picture), [, heading] = /<text[^>]*>([^<]+)</.exec(picture);
+    assert.equal(title, heading, lang);
+  }
+});
