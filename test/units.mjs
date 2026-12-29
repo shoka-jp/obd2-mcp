@@ -52,6 +52,10 @@ test('imperial: the readable report uses US units, tool data stays metric, and t
   assert.match(text, /\| Intake manifold absolute pressure \| 5\.95 psi \|/);
   const metric = (await client.callTool({ name: 'format_diagnostic_report', arguments: { units: 'metric' } })).content[0].text;
   assert.match(metric, /\| Vehicle speed \| 98 km\/h \|/);
+  const latestEn = (await client.readResource({ uri: 'obd2://report/latest.md' })).contents[0].text;
+  assert.match(latestEn, /\| Engine coolant temperature \| 190\.4°F \|/);
+  const latestJa = (await client.readResource({ uri: 'obd2://report/latest.ja.md' })).contents[0].text;
+  assert.match(latestJa, /\| 冷却水温 \| 190\.4°F \|/);
 });
 
 test('metric by default, with no units instruction', async t => {
@@ -106,6 +110,10 @@ test('--units tells the assistant, too, when it starts the server', async () => 
       await client.callTool({ name: 'read_diagnostic_report', arguments: {} });
       const text = (await client.callTool({ name: 'format_diagnostic_report', arguments: {} })).content[0].text;
       assert.match(text, expected ? /\| Engine coolant temperature \| 190\.4°F \|/ : /\| Engine coolant temperature \| 88°C \|/, units);
+      for (const uri of ['obd2://report/latest.md', 'obd2://report/latest.ja.md']) {
+        const res = (await client.readResource({ uri })).contents[0].text;
+        assert.match(res, expected ? /190\.4°F/ : /88°C/, `${uri} (${units})`);
+      }
     } finally { await client.close(); }
   }
 });

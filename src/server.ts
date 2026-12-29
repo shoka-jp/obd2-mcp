@@ -689,7 +689,7 @@ export function buildServer(elm: Elm327, mock: boolean, deps: ServerDeps = {}): 
   );
 
   registerPrompts(server);
-  registerResources(server, record);
+  registerResources(server, record, units);
   return server;
 }
 
