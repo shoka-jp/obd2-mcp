@@ -26,7 +26,7 @@ Some newer cars also get the **OBD inspection (OBD検査)**, in which an officia
 | Certain trouble codes (特定DTC) | Reads the emission codes: `read_dtcs`. It does not know which of them count |
 | Safety systems, such as driver assistance and brakes | No |
 
-A 特定DTC fails the car even when no light is on. This project does not know how many self-tests may be open, or which voltage is enough.
+A 特定DTC fails the car even when no light is on. For the self-tests, a car fails when not a single one is complete, as the ministry counts it ([MLIT, June 2026](https://www.mlit.go.jp/jidosha/content/002008190.pdf), in Japanese; read in a search result). That can happen right after a battery change or cleared codes. This project does not know which voltage is enough.
 
 ### Does your car get the OBD inspection?
 
@@ -78,7 +78,7 @@ From excerpts that a web search showed on 2026-12-25; the pages themselves have 
 | 特定DTCと呼ばれる故障コードがないか | 排出ガス関係のコードは読めます：`read_dtcs`。どれが特定DTCかは分かりません |
 | 運転支援やブレーキなどの安全装置 | 読めません |
 
-特定DTCがあると、警告灯が点いていなくても不合格です。自己診断がいくつ終わっていればよいか、電圧が何ボルトあればよいかは、このプロジェクトでは分かっていません。
+特定DTCがあると、警告灯が点いていなくても不合格です。自己診断は、1つも終わっていない車が不適合です（[国土交通省の集計、2026年6月](https://www.mlit.go.jp/jidosha/content/002008190.pdf)。検索結果で読みました）。バッテリーの交換やコードの消去のすぐ後に起きることがあります。電圧が何ボルトあればよいかは、このプロジェクトでは分かっていません。
 
 ### 自分の車はOBD検査の対象か
 
