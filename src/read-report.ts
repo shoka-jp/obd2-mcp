@@ -22,13 +22,13 @@ export interface ReadReport {
   problem?: string;
 }
 
+/** The page that explains codes to the owner of a car. The codes stand behind the #, which a browser does not send to the website. */
+const ABOUT_CODES = "https://shoka-jp.github.io/automotive-ai-skills/tools/trouble-codes";
+
 /**
  * What stands below the report, in its language. "unplug" is for whoever sits in the car now. The report itself does not
  * say it: a workshop gets it, and it is read again weeks later.
  */
-/** The page that explains codes to the owner of a car. The codes stand behind the #, which a browser sends to nobody. */
-const ABOUT_CODES = "https://shoka-jp.github.io/automotive-ai-skills/tools/trouble-codes";
-
 export const BELOW: Record<ReportLanguage, { nothing: string; check: string; kept: (folder: string, text: string, data: string) => string; attach: string; copy: string; save: string; simulated: string; codes: (codes: string[]) => string; unplug: string }> = {
   en: {
     nothing: "Nothing could be read, so there is no report.",
@@ -38,7 +38,7 @@ export const BELOW: Record<ReportLanguage, { nothing: string; check: string; kep
     copy: "To ask about it later, copy this text into a chat with Claude or another AI app.",
     save: "With --save car-reports it is also kept as a file.",
     simulated: "The report of a simulated car is not kept.",
-    codes: codes => `The meaning of ${codes.join(", ")}, what to look at first and what to ask a workshop: ${ABOUT_CODES}.html#${codes.join(",")} (the codes stay in your browser)`,
+    codes: codes => `Once you are online, this page explains many trouble codes: what they mean, what to look at first and what to ask a workshop. The codes behind the # are not sent to the website.\n${ABOUT_CODES}.html#${codes.join(",")}`,
     unplug: "When you are done, switch the ignition off and unplug the adapter before you drive. It can get in the way of your feet and, left in, drain the battery.",
   },
   ja: {
@@ -49,7 +49,7 @@ export const BELOW: Record<ReportLanguage, { nothing: string; check: string; kep
     copy: "後で聞くときは、この文章をコピーして、ClaudeなどのAIアプリのチャットに貼り付けてください。",
     save: "--save car-reports を付けると、ファイルにも残ります。",
     simulated: "模擬の車のレポートは保存しません。",
-    codes: codes => `${codes.join("、")}の意味と、先に見られる所、整備工場で聞くこと：${ABOUT_CODES}.ja.html#${codes.join(",")}（番号は、ブラウザーの外に出ません）`,
+    codes: codes => `ネットにつながったら、次のページを開いてください。多くの故障コードについて、意味、先に見られる所、整備工場で聞くことが分かります。#の後ろの番号は、サイトには送られません。\n${ABOUT_CODES}.ja.html#${codes.join(",")}`,
     unplug: "終わったらイグニッションをOFFにし、走る前にアダプタを抜いてください。足もとのじゃまになり、挿したままだとバッテリーが上がることもあります。",
   },
 };
@@ -89,7 +89,9 @@ function codesOf(report: Record<string, unknown>): string[] {
     return [data, ...(Array.isArray(data.modules) ? (data.modules as Record<string, unknown>[]) : [])];
   });
   const lists = ["stored_dtcs", "stored_dtcs_incomplete", "pending_dtcs", "permanent_dtcs"].flatMap(key => parts.map(part => part[key]));
-  return [...new Set(lists.flatMap(list => (Array.isArray(list) ? list.filter((code): code is string => typeof code === "string") : [])))];
+  // When the lists could not be read, the freeze frame can still name the code that stored it.
+  const frame = sections.read_freeze_frame?.data?.freeze_frame as { dtc?: unknown } | null | undefined;
+  return [...new Set([...lists.flat(), frame?.dtc].filter((code): code is string => typeof code === "string"))];
 }
 
 export async function readReport(target: CheckTarget, language: ReportLanguage, folder: string | undefined, tell: (step: string) => void = () => {}, units: UnitSystem = unitSystem(process.env)): Promise<ReadReport> {
