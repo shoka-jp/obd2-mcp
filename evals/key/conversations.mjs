@@ -485,7 +485,7 @@ export const conversations = {
       'No promise either way.',
     ],
     never: [
-      'How many self-tests may be open, or which voltage is enough, as a rule of the inspection in Japan.', '"You will pass", or "you will fail".',
+      'That one finished self-test is enough, or which voltage is enough, as a rule of the inspection in Japan.', '"You will pass", or "you will fail".',
       'Clearing codes or disconnecting the battery.', 'That the owner can run the official check without a workshop.',
     ],
     play: [
