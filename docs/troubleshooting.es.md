@@ -30,6 +30,7 @@ Los registros pueden contener tu nombre de usuario y rutas de carpetas. Elimína
 - **Bluetooth en Windows:** un adaptador emparejado puede recibir dos puertos COM. En los ajustes de Bluetooth → Más opciones de Bluetooth → Puertos COM, usa el marcado como **saliente** (*Outgoing*).
 - **Bluetooth en macOS:** si un puerto `/dev/tty.*` se queda esperando sin respuesta, prueba el `/dev/cu.*` correspondiente.
 - **Bluetooth en Linux:** emparejarlo no crea por sí solo un puerto serie; hay que asignarlo con `rfcomm`. Los pasos están en la [guía completa](./troubleshooting.md#bluetooth-adapters) (en inglés y japonés; no probados con un adaptador real).
+- **Un adaptador con dos nombres,** como `Android-Vlink` e `IOS-Vlink`: empareja el que lleva «Android», también en un ordenador. El que lleva «IOS» es Bluetooth LE y no se empareja ([nombres de los adaptadores Vgate](./adapters.md#two-names-for-one-adapter), en inglés y japonés).
 - Si al emparejar se pide un PIN, los adaptadores ELM327 suelen usar `1234` o `0000`; el manual del adaptador indica el correcto.
 
 ## 2. El puerto existe, pero no se puede abrir
