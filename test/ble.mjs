@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { BleTransport, loadBle, parseBleId, scanBleDevices, selectBleLink } from '../dist/ble.js';
 import { parseConnection, sessionConnectionError } from '../dist/connection.js';
-import { BLE_PROBE, findAdapters } from '../dist/discover.js';
+import { adapterCandidates, BLE_PROBE, findAdapters } from '../dist/discover.js';
 import { Elm327 } from '../dist/elm327.js';
 import { errorHint } from '../dist/hints.js';
+import { bleRequest } from '../dist/web.js';
 import { Characteristic, Device, ID, Radio } from './ble-fakes.mjs';
 
 // Simulated Bluetooth devices only: this does not show that a real adapter works.
@@ -458,6 +460,26 @@ test('adapter names are recognized, but not inside other words', async () => {
   const adapters = ['iOBD2', 'OBDII', 'OBD2', 'EOBD', 'OBDLink CX', 'V-LINK', 'vLinker MC-IOS', 'IOS-Vlink', 'Android-Vlink', 'VEEPEAK', 'Vgate iCar Pro', 'ELM327', 'ELM 327 v1.5', 'BLE_OBD', 'Viecar', 'Carista', 'KONNWEI'];
   assert.deepEqual((await names(adapters)).sort(), [...adapters].sort());
   assert.deepEqual(await names(['BobDesk', 'JacobD’s AirPods', 'MobDevice', 'TVLink-4F', 'LiveLink']), []);
+});
+
+test('the names of Vgate adapters in the guide are recognized, and their usual layout is chosen', async () => {
+  const names = async list => (await scanBleDevices({ load: async () => central(list.map((name, i) => device({ id: String(i).padStart(12, '0'), name }))), timeoutMs: 150 })).map(d => d.name);
+  const guide = readFileSync(new URL('../docs/adapters.md', import.meta.url), 'utf8'), { filters } = bleRequest();
+  for (const [heading, end] of [['### Two names for one adapter', '### Bluetooth LE-only adapters'], ['### 名前が2つ出るアダプタ', '### Bluetooth LE専用アダプタ']]) {
+    const rows = guide.split(heading)[1].split(end)[0].split('\n').filter(line => /^\| (?:iCar|vLinker)/.test(line)).map(line => line.split('|').slice(2, 4).map(cell => [...cell.matchAll(/`([^`]+)`/g)].map(([, name]) => name)));
+    // Made before September 2020: another name for the same.
+    const classic = rows.flatMap(([names]) => names), le = [...rows.flatMap(([, names]) => names), 'vLinker MC+', 'vLinker BM+', 'vLinker FD+'];
+    assert.deepEqual([classic.length, le.length], [7, 7]);
+    assert.deepEqual((await names(le)).sort(), [...le].sort());
+    for (const name of le) assert.ok(filters.some(({ namePrefix }) => namePrefix && name.startsWith(namePrefix)), `the dialog of the browser: ${name}`);
+    // macOS calls the port of a paired adapter by its name.
+    const ports = classic.map(name => ({ path: `/dev/cu.${name.replaceAll(' ', '')}` }));
+    assert.deepEqual(adapterCandidates(ports).candidates.map(({ port }) => port), ports);
+  }
+  // Each of the LE models has a second service with one characteristic for both directions. It is left alone.
+  const second = { uuid: 'e7810a71-73ae-499d-8c15-faa9aef0c3f2', characteristics: [new Characteristic('bef8d6c9-9c21-4c9e-b632-bd58c1009f9f', ['read', 'write', 'writeWithoutResponse', 'notify', 'indicate'])] };
+  const usual = { uuid: long('18f0'), characteristics: [new Characteristic(long('2af0'), ['notify', 'indicate']), new Characteristic(long('2af1'), ['write', 'writeWithoutResponse'])] };
+  assert.deepEqual([selectBleLink([second, usual]).write, selectBleLink([second])], [usual.characteristics[1], undefined]);
 });
 
 test('find_adapter looks for BLE adapters only when asked, and contacts only likely ones', async t => {

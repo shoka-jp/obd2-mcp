@@ -40,7 +40,7 @@ The OBD-II port is a 16-pin socket, usually **under the dashboard on the driver'
 ### At the car
 
 1. Park safely. Plug the adapter in and turn the **ignition on** (the engine can stay off, or idle outdoors).
-2. Connect the USB cable, pair the Bluetooth adapter in the computer's settings (a PIN is often `1234` or `0000`), or join the WiFi adapter's network.
+2. Connect the USB cable, pair the Bluetooth adapter in the computer's settings (a PIN is often `1234` or `0000`; [two names? which one to pair](#two-names-for-one-adapter)), or join the WiFi adapter's network.
 3. Ask Claude: *"Connect to my car's adapter."* It finds the adapter and connects after asking you. If something fails, Claude explains the next step, and the [troubleshooting guide](./troubleshooting.md) has more.
 4. **Unplug the adapter when you are done.** Many adapters draw power all the time and can drain the battery if left in for days. Do not drive with a cable or adapter in the way of the pedals.
 
@@ -65,6 +65,26 @@ It shows a report that you can read yourself, and keeps it in the folder `car-re
 
 - **Attach the text file to a chat** with Claude or another AI app, also on the phone if you send it there: *"What do these readings mean, and what should I check first?"*
 - **Claude Desktop extension:** choose this folder once as **Report history folder** in the settings of the extension, and restart Claude Desktop. From then on, ask: *"Show me the last saved report of my car, and explain it."* Claude can also compare it with later ones.
+
+### Two names for one adapter
+
+An adapter with both kinds of Bluetooth can appear twice, for example as `Android-Vlink` and `IOS-Vlink`. **In the Bluetooth settings, pair the one with "Android" in its name,** also on a Mac or a Windows computer: that is classic Bluetooth. The one with "IOS" is Bluetooth LE. Do not pair it; it is for the [two ways below](#bluetooth-le-only-adapters-experimental).
+
+These are the names of some Vgate adapters, from a [list in issue #224](https://github.com/shoka-jp/obd2-mcp/issues/224#issuecomment-8205965376) of 30 December 2026:
+
+| Vgate adapter | Classic Bluetooth: pair it | Bluetooth LE: do not pair it |
+|---|---|---|
+| iCar Pro, iCar Pro 2S | `Android-Vlink` | `IOS-Vlink` |
+| vLinker MC+ | `vLinker MC-Android` | `vLinker MC-IOS` |
+| vLinker BM+ | `vLinker BM-Android` | `vLinker BM-IOS` |
+| vLinker FD+ | `vLinker FD-Android` | `vLinker FD-IOS` |
+| vLinker MC, BM, FD | `vLinker MC`, `vLinker BM`, `vLinker FD` | none |
+
+- **PIN:** `1234`.
+- **Made before 10 September 2020:** a vLinker MC+ shows up as `vLinker MC` (classic) and `vLinker MC+` (Bluetooth LE). Pair the one without the plus. It is the same with BM+ and FD+.
+- **WiFi models:** the network has the name `vLinker MC`, `vLinker BM` or `vLinker FD`, and the adapter is at `192.168.0.10`, port `35000`.
+
+obd2-mcp recognizes all of these Bluetooth names, and the list says that every Bluetooth LE model uses a layout that it knows (`18F0`). **Nobody has tried one of these adapters with obd2-mcp yet.** The list was posted in the name of Vgate; this project has not checked it.
 
 ### Bluetooth LE-only adapters (experimental)
 
@@ -119,7 +139,7 @@ OBD-IIポートは16ピンのコネクタで、多くは**運転席側のダッ�
 ### 車のそばですること
 
 1. 安全な場所に停車します。アダプタを挿し、**イグニッションをON**にします（エンジンは止めたまま、または屋外でアイドリング）。
-2. USBはケーブルをパソコンにつなぎます。Bluetoothはパソコンの設定でペアリングします（PINは `1234` か `0000` が多いです）。WiFiはアダプタのWiFiにつなぎます。
+2. USBはケーブルをパソコンにつなぎます。Bluetoothはパソコンの設定でペアリングします（PINは `1234` か `0000` が多いです。[名前が2つ出たら、どちらをペアリングするか](#名前が2つ出るアダプタ)）。WiFiはアダプタのWiFiにつなぎます。
 3. Claudeに「車のアダプタにつないで」と頼みます。アダプタを探し、確認のうえ接続します。うまくいかないときはClaudeが次の手順を説明します。詳しくは[トラブルシューティング](./troubleshooting.md#日本語)を参照してください。
 4. **使い終わったらアダプタを抜きます。** 常に電気を使うアダプタが多く、何日も挿したままだとバッテリーが上がることがあります。ケーブルやアダプタがペダルの邪魔になる状態で運転しないでください。
 
@@ -144,6 +164,26 @@ obd2-mcp --report --lang ja --save car-reports
 
 - **文章のファイルを、チャットに添付する。** Claudeでも、ほかのAIアプリでも構いません。スマートフォンにファイルを送れば、スマートフォンからでも聞けます。「この読み取り結果は何を意味しますか？最初に何を確認すればいいですか？」と聞きます。
 - **Claude Desktopの拡張機能を使う。** 拡張機能の設定の **Report history folder** に一度このフォルダを選び、Claude Desktopを再起動します。その後は、「保存してある最新の車のレポートを見せて、説明して」と頼むだけです。後のレポートと比べることもできます。
+
+### 名前が2つ出るアダプタ
+
+両方のBluetoothに対応したアダプタは、`Android-Vlink` と `IOS-Vlink` のように、名前が2つ出ることがあります。**Bluetoothの設定では、MacでもWindowsでも、「Android」と付くほうをペアリングします。** こちらがクラシックBluetoothです。「IOS」と付くほうはBluetooth LEです。ペアリングはせず、[下の2つの方法](#bluetooth-le専用アダプタ実験的)で使います。
+
+Vgateのアダプタのうち、一部の名前です。[Issue #224に書き込まれた一覧](https://github.com/shoka-jp/obd2-mcp/issues/224#issuecomment-8205965376)（2026年12月30日）によります。
+
+| Vgateのアダプタ | クラシックBluetooth（ペアリングする） | Bluetooth LE（ペアリングしない） |
+|---|---|---|
+| iCar Pro、iCar Pro 2S | `Android-Vlink` | `IOS-Vlink` |
+| vLinker MC+ | `vLinker MC-Android` | `vLinker MC-IOS` |
+| vLinker BM+ | `vLinker BM-Android` | `vLinker BM-IOS` |
+| vLinker FD+ | `vLinker FD-Android` | `vLinker FD-IOS` |
+| vLinker MC、BM、FD | `vLinker MC`、`vLinker BM`、`vLinker FD` | なし |
+
+- **PIN：** `1234`
+- **2020年9月10日より前に作られたもの：** vLinker MC+は、`vLinker MC`（クラシック）と `vLinker MC+`（Bluetooth LE）の2つの名前で出ます。「+」の付かないほうをペアリングします。BM+とFD+も同じです。
+- **WiFiのモデル：** WiFiの名前は `vLinker MC`、`vLinker BM`、`vLinker FD` のどれかで、アダプタのアドレスは `192.168.0.10`、ポートは `35000` です。
+
+obd2-mcpは、これらのBluetoothの名前をすべて見分けられます。一覧によると、Bluetooth LEのモデルは、どれもobd2-mcpが対応している構成（`18F0`）です。**ただし、これらのアダプタをobd2-mcpで試した人は、まだいません。** 一覧はVgateの名前で書き込まれたもので、このプロジェクトでは、まだ確かめていません。
 
 ### Bluetooth LE専用アダプタ（実験的）
 
