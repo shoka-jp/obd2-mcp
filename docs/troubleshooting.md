@@ -47,6 +47,7 @@ On Linux systems without `udevadm` (some containers, minimal installs and WSL se
 - **Windows:** a paired adapter can get two COM ports. In Bluetooth settings → More Bluetooth settings → COM Ports, use the one marked **Outgoing**.
 - **macOS:** if opening a `/dev/tty.*` path waits without a response, try the matching `/dev/cu.*` path.
 - **Linux:** pairing alone does not create a serial port. Pair and trust the adapter (for example with `bluetoothctl`: `scan on`, `pair <address>`, `trust <address>`), then bind it to a serial device: `sudo rfcomm bind 0 <address>` creates `/dev/rfcomm0`, which `find_adapter` and `list_serial_ports` can then see (`serial:/dev/rfcomm0`). The binding is gone after a restart, so run it again. The `rfcomm` command is part of BlueZ; some distributions ship it in a separate package for deprecated BlueZ tools. `Permission denied` on `/dev/rfcomm0` is the same serial-group issue as for USB below.
+- **Two names for one adapter,** such as `Android-Vlink` and `IOS-Vlink`: pair the one with "Android" ([why, and the names of Vgate adapters](./adapters.md#two-names-for-one-adapter)).
 - If pairing asks for a PIN, ELM327 adapters commonly use `1234` or `0000`; the adapter's manual has the right one.
 - After pairing, the operating system may show the adapter as "Paired" but not "Connected". That is normal for a serial-port adapter: the connection is made only while a program has the port open.
 - **Connecting can take about 10 seconds.** Some adapters are reported to lose the first command right after the link is up. When there is no answer, obd2-mcp sends it again since v0.10.0, up to three times in all. This was checked with simulated adapters only.
@@ -154,6 +155,7 @@ Open a [real setup report](https://github.com/shoka-jp/obd2-mcp/issues/new?templ
 - **Windows:** ペアリングしたアダプタに、COMポートが2つ割り当てられることがあります。Bluetoothの設定 →「その他のBluetooth設定（オプション）」→「COMポート」で、**発信**と表示されたポートを使います。
 - **macOS:** `/dev/tty.*` を開いたまま応答がない場合は、対応する `/dev/cu.*` を試してください。
 - **Linux:** ペアリングだけではシリアルポートは作られません。アダプタをペアリングして信頼済みにし（例: `bluetoothctl` で `scan on`、`pair <アドレス>`、`trust <アドレス>`）、シリアルデバイスに割り当てます。`sudo rfcomm bind 0 <アドレス>` で `/dev/rfcomm0` が作られ、`find_adapter` と `list_serial_ports` から見えるようになります（`serial:/dev/rfcomm0`）。この割り当ては再起動で消えるので、その都度実行してください。`rfcomm` コマンドはBlueZの一部で、ディストリビューションによっては非推奨ツールの別パッケージに入っています。`/dev/rfcomm0` で `Permission denied` になる場合は、下のUSBと同じシリアル用グループの問題です。
+- **`Android-Vlink` と `IOS-Vlink` のように、名前が2つ出る場合：** 「Android」と付くほうをペアリングします（[理由と、Vgateのアダプタの名前](./adapters.md#名前が2つ出るアダプタ)）。
 - ペアリングでPINを求められた場合、ELM327アダプタでは `1234` か `0000` がよく使われます。正しい値はアダプタの説明書で確認してください。
 - ペアリング後、OSの表示が「ペアリング済み」のままで「接続済み」にならないことがあります。シリアルポート型のアダプタでは正常で、プログラムがポートを開いている間だけ接続されます。
 - **接続に10秒ほどかかることがあります。** つながった直後の最初のコマンドを取りこぼすアダプタがあると報告されています。v0.10.0からは、応答がなければ同じコマンドを送り直します（合計で最大3回）。模擬のアダプタだけで確認しています。
