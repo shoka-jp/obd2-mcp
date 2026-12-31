@@ -1,2 +1,2 @@
 /** The version of package.json; npm test compares the two. A page in a browser cannot read that file. */
-export const VERSION = "0.11.0";
+export const VERSION = "0.12.0";
