@@ -2,7 +2,7 @@
 
 ## [Unreleased]
 
-## [0.12.0] - 2026-12-30
+## [0.12.0] - 2026-12-31
 
 Whoever has an adapter made for the iPhone (Bluetooth LE only) is told what works with it: a page in the browser. The prompt for used cars also helps after the purchase, and the one before an inspection has the official limits of California and what the transport ministry of Japan counts. Without an AI, a report on the command line leads to a page that explains many trouble codes to an owner. **None of this has been tried with a real adapter or a real car yet;** it was checked with simulated ones.
 
