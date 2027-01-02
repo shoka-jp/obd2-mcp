@@ -5,7 +5,7 @@ import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { Elm327 } from '../dist/elm327.js';
 import { MockTransport } from '../dist/mock.js';
 import { buildServer } from '../dist/server.js';
-import { codesSince, compareReports, parseSavedReport, MAX_SAVED_REPORT_CHARS } from '../dist/compare.js';
+import { codesSince, compareReports, drivenSince, parseSavedReport, MAX_SAVED_REPORT_CHARS } from '../dist/compare.js';
 import { renderComparison } from '../dist/compare-text.js';
 import { KEPT_REPORTS } from '../dist/resources.js';
 
@@ -363,110 +363,225 @@ test('two engine modules with different names are not taken for the same one', (
 });
 
 // What has become of each code, for example after a repair.
-const since = (codes, later, earlier) => codesSince(codes, later, earlier);
 const one = (code, later, earlier) => codesSince([code], later, earlier)[0];
+const state = (code, later, earlier) => one(code, later, earlier).state;
+/** [warm-ups, km] since the codes were cleared. */
+const counts = (warmups_since_clear, distance_since_clear) => ({ warmups_since_clear, distance_since_clear });
 
 test('a code that is gone is a good sign only when the car has looked at that part again', () => {
   const before = report({ mil: true, stored: ['P0420'] });
-  assert.deepEqual(one('P0420', report({ monitors: { catalyst: 'incomplete' } }), before), { code: 'P0420', now: 'gone', state: 'open', self_test: { monitor: 'catalyst', state: 'incomplete' } });
+  assert.deepEqual(one('P0420', report({ monitors: { catalyst: 'incomplete' } }), before), { code: 'P0420', now: 'gone', state: 'open', why: 'test', self_test: { monitor: 'catalyst', state: 'incomplete' } });
   assert.deepEqual(one('P0420', report(), before), { code: 'P0420', now: 'gone', state: 'quiet', self_test: { monitor: 'catalyst', state: 'complete' } });
-  // The other tests say nothing about it.
-  assert.equal(one('P0420', report({ monitors: { evaporative_system: 'incomplete', oxygen_sensor: 'incomplete' } }), before).state, 'quiet');
-  assert.equal(one('P0456', report({ monitors: { evaporative_system: 'incomplete' } })).state, 'open');
+  // The other tests say nothing about it, and no distance stands in for its own test.
+  assert.equal(state('P0420', report({ monitors: { evaporative_system: 'incomplete', oxygen_sensor: 'incomplete' } }), before), 'quiet');
+  assert.equal(state('P0420', report({ monitors: { catalyst: 'incomplete' }, live: counts(200, 9000) })), 'open');
+  assert.equal(state('P0455', report({ monitors: { evaporative_system: 'incomplete' } })), 'open');
+  // A very small leak: the test can count as complete after the part for larger ones, so it needs driving, too.
+  assert.deepEqual([state('P0455', report()), one('P0456', report()).why, state('P0456', report({ live: counts(15, 322) }))], ['quiet', 'driving', 'quiet']);
   // There again, confirmed or only once, in a whole list or in one that is not.
   assert.deepEqual(one('P0420', report({ stored: ['P0420'] }), before), { code: 'P0420', now: 'stored', state: 'again' });
   assert.deepEqual(one('P0420', report({ pending: ['P0420'] }), before), { code: 'P0420', now: 'pending', state: 'again' });
   const part = report();
   part.sections.read_dtcs.data = { mil_on: true, dtc_count: 3, stored_dtcs: null, stored_dtcs_incomplete: ['P0420'], pending_dtcs: [] };
-  assert.deepEqual(since(['P0420', 'P0171'], part).map(({ now, state }) => `${now} ${state}`), ['stored again', 'unknown unknown']);
+  assert.deepEqual(codesSince(['P0420', 'P0171'], part).map(({ now, state }) => `${now} ${state}`), ['stored again', 'unknown unknown']);
+  // Its freeze frame is still there: nobody has cleared it, or not all of it.
+  assert.equal(one('P0420', report({ ff: 'P0420' }), before).why, 'unclear');
 });
 
-test('misfire, mixture and all codes without a test of their own: only driving shows something, and "complete" nothing', () => {
-  const driven = (warmups_since_clear, distance_since_clear) => report({ live: { warmups_since_clear, distance_since_clear } });
+test('misfire, mixture and all codes without a test of their own: driving decides, and "complete" says nothing', () => {
   for (const code of ['P0301', 'P0171', 'P0128', 'P0335']) {
-    assert.deepEqual(one(code, report()), { code, now: 'gone', state: 'open' }, 'nobody knows how far it was driven');
-    assert.equal(one(code, driven(1, 12)).state, 'open');
-    assert.equal(one(code, driven(14, 5000)).state, 'open');
-    assert.equal(one(code, driven(100, 321)).state, 'open');
-    assert.equal(one(code, driven(null, 5000)).state, 'open');
-    assert.equal(one(code, driven(15, 322)).state, 'quiet');
+    assert.deepEqual(one(code, report()), { code, now: 'gone', state: 'open', why: 'driving' }, 'nobody knows how far it was driven');
+    for (const few of [[1, 12], [14, 5000], [100, 321], [null, 999], [100, null]]) assert.equal(state(code, report({ live: counts(...few) })), 'open', `${code} ${few}`);
+    for (const much of [[15, 322], [null, 1000]]) assert.equal(state(code, report({ live: counts(...much) })), 'quiet', `${code} ${much}`);
   }
-  // Driving does not stand in for a test that has not finished, nor for one that this car does not have.
-  const far = { warmups_since_clear: 200, distance_since_clear: 9000 };
-  assert.equal(one('P0420', report({ monitors: { catalyst: 'incomplete' }, live: far })).state, 'open');
+  // "Incomplete" does say something: right after the clearing, some cars have hardly begun to watch.
+  const far = counts(200, 9000), after = monitors => report({ live: far, monitors });
+  for (const [code, monitor, other] of [['P0301', 'misfire', 'fuel_system'], ['P0171', 'fuel_system', 'components']]) {
+    assert.deepEqual(one(code, after({ [monitor]: 'incomplete' })), { code, now: 'gone', state: 'open', why: 'test', self_test: { monitor, state: 'incomplete' } });
+    assert.equal(state(code, after({ [other]: 'incomplete' })), 'quiet');
+    assert.equal(one(code, report({ live: counts(1, 12), monitors: { [monitor]: 'incomplete' } })).why, 'driving', 'how much further is known, and this comes first');
+  }
+  // The one for all other parts would only mislead: "the test of that part" of an engine that is too hot is not "components".
+  assert.deepEqual([one('P0217', after({ components: 'incomplete' })), one('P0217', report({ monitors: { components: 'incomplete' } }))], [{ code: 'P0217', now: 'gone', state: 'quiet' }, { code: 'P0217', now: 'gone', state: 'open', why: 'driving' }]);
+  // A car without the test goes by the driving; one whose tests could not be read does not.
   assert.deepEqual(one('P0411', report({ live: far })), { code: 'P0411', now: 'gone', state: 'quiet' });
+  const unread = report({ live: far, errors: { read_readiness: 'NO DATA' } });
+  assert.deepEqual([one('P0411', unread), state('P0335', unread)], [{ code: 'P0411', now: 'gone', state: 'open', why: 'unclear' }, 'quiet']);
 });
 
-test('a permanent code: as long as it stays, the car has not confirmed the repair; when the car takes it back, it has', () => {
+test('only what was driven after the repair counts: since the clearing, or since the earlier report when nothing shows one', () => {
+  const before = report({ stored: ['P0301'], live: counts(200, 5000) });
+  assert.deepEqual(drivenSince(report({ live: counts(3, 40) }), before), { km: 40, warmups: 3, since: 'clear', enough: false, more_km: 282 });
+  assert.deepEqual(drivenSince(report({ live: counts(20, 400) }), before), { km: 400, warmups: 20, since: 'clear', enough: true, more_km: 0 });
+  assert.deepEqual([counts(3, 400), counts(null, 400), counts(20, null)].map(live => drivenSince(report({ live }), before)).map(({ enough, more_km }) => [enough, more_km]), [[false, 0], [false, 600], [false, null]]);
+  // Nobody has cleared anything: 5003 km would be a good sign, and three are none.
+  assert.deepEqual(drivenSince(report({ live: counts(201, 5003) }), before), { km: 3, warmups: 1, since: 'earlier_report', enough: false, more_km: 319 });
+  assert.deepEqual([state('P0301', report({ live: counts(201, 5003) }), before), state('P0301', report({ live: counts(216, 5400) }), before)], ['open', 'quiet']);
+  // An earlier report without these numbers, as from an older version: only a test that is open again shows a clearing.
+  const old = report({ stored: ['P0301'] });
+  assert.deepEqual(drivenSince(report({ live: counts(20, 400) }), old), { km: null, warmups: null, since: 'earlier_report', enough: false, more_km: null });
+  assert.deepEqual(drivenSince(report({ live: counts(20, 400), monitors: { catalyst: 'incomplete' } }), old), { km: 400, warmups: 20, since: 'clear', enough: true, more_km: 0 });
+  // Nothing was cleared: a test that is complete can be from before the code. That holds for a code that was stored, too, when the counters have gone on.
+  for (const was of [{ pending: ['P0420'] }, { stored: ['P0420'] }]) {
+    const counted = report({ ...was, live: counts(200, 5000) }), then = state_ => state('P0420', report(state_), counted);
+    assert.deepEqual([then({ live: counts(201, 5010) }), then({ live: counts(2, 30) }), then({ live: counts(220, 5500) })], ['open', 'quiet', 'quiet'], JSON.stringify(was));
+    assert.equal(then({ live: counts(201, 5010), monitors: { oxygen_sensor: 'incomplete' } }), 'open', 'also when another test is open again');
+  }
+  // A car that counts nothing: a code that was stored does not go within days unless somebody clears it, and then the tests begin again. One that
+  // was found once does. Another test that is open again shows that all of them have begun again.
+  const uncounted = was => report(was), now = monitors => report({ monitors });
+  assert.deepEqual([state('P0420', now(), uncounted({ stored: ['P0420'] })), state('P0420', now(), uncounted({ pending: ['P0420'] })), state('P0420', now({ oxygen_sensor: 'incomplete' }), uncounted({ pending: ['P0420'] }))], ['quiet', 'open', 'quiet']);
+  // A counter that has come to its end stands still: nobody knows how far it was.
+  const full = (...now) => drivenSince(report({ live: counts(...now) }), report({ live: counts(255, 65_000) })), end = report({ live: counts(255, 65_535) });
+  assert.deepEqual([full(255, 65_500), full(255, 65_535).km, drivenSince(end, end)], [{ km: 500, warmups: null, since: 'earlier_report', enough: false, more_km: 500 }, 535, { km: null, warmups: null, since: 'earlier_report', enough: false, more_km: null }]);
+  assert.deepEqual(drivenSince(end), { km: 65_535, warmups: 255, since: 'clear', enough: true, more_km: 0 });
+  // Each control module has a counter of its own.
+  const from = module => { const r = report({ live: counts(2, 30) }); for (const value of Object.values(r.sections.read_live_data.data.live_data)) value.module = module; return r; };
+  assert.deepEqual([drivenSince(from('7E9'), from('7E8')).km, drivenSince(from('7E8'), from('7E8')).km], [null, 0]);
+});
+
+test('another code of the same kind: the fault can be there under another number', () => {
+  const live = counts(50, 2000);
+  assert.deepEqual(one('P0455', report({ live, stored: ['P0457'] })), { code: 'P0455', now: 'gone', state: 'open', why: 'same_kind', self_test: { monitor: 'evaporative_system', state: 'complete' }, same_kind: ['P0457'] });
+  assert.deepEqual(one('P0301', report({ live, pending: ['P0302', 'P0113'] })), { code: 'P0301', now: 'gone', state: 'open', why: 'same_kind', same_kind: ['P0302'] });
+  assert.deepEqual([state('P0171', report({ live, stored: ['P0174'] })), state('P0335', report({ live, stored: ['P0340'] })), state('P0420', report({ live, stored: ['P0301'] }))], ['open', 'quiet', 'quiet']);
+  // A large leak is closed, and a small one is left. A code that only stays in the memory counts, too.
+  assert.deepEqual(one('P0455', report({ live, stored: ['P0456'] })).same_kind, ['P0456']);
+  const misfire = report({ stored: ['P0301'], permanent: ['P0301'], live: counts(200, 5000) });
+  assert.deepEqual([one('P0301', report({ live, permanent: ['P0302'] }), misfire).why, one('P0301', report({ live, permanent: ['P0301'] }), misfire).same_kind], ['same_kind', undefined]);
+});
+
+test('soot in a particulate filter: low after the work in any case, so that the code is gone never says much', () => {
+  for (const code of ['P2458', 'P2459', 'P2463', 'P242F']) {
+    for (const live of [{}, counts(3, 40), counts(60, 1999)]) assert.deepEqual(one(code, report({ live })), { code, now: 'gone', state: 'open', why: 'soot' });
+    assert.equal(state(code, report({ live: counts(60, 2000) })), 'quiet', 'by then it would have come back');
+  }
+  assert.equal(state('P2002', report({ monitors: { pm_filter: 'complete' } })), 'quiet', 'this one is about what the filter holds back');
+});
+
+test('a permanent code: as long as it stays, the car has not confirmed the repair; "confirmed" needs the finished test, too', () => {
   const before = report({ mil: true, stored: ['P0420'], permanent: ['P0420'] });
   assert.deepEqual(one('P0420', report({ permanent: ['P0420'] }), before), { code: 'P0420', now: 'permanent', state: 'open', self_test: { monitor: 'catalyst', state: 'complete' } });
-  assert.equal(one('P0420', report(), before).state, 'confirmed');
-  assert.equal(one('P0301', report(), report({ stored: ['P0301'], permanent: ['P0301'] })).state, 'confirmed');
-  // By the rules, only a passed test takes it back. Gone before the test has finished, it proves nothing.
-  assert.equal(one('P0420', report({ monitors: { catalyst: 'incomplete' } }), before).state, 'open');
-  // Without an answer about permanent codes, or for a code that somebody only knows from a bill, the test decides.
-  for (const permanent of [null, 'omit']) {
-    assert.equal(one('P0420', report({ permanent }), before).state, 'quiet');
-    assert.equal(one('P0420', report({ permanent, monitors: { catalyst: 'incomplete' } }), before).state, 'open');
-  }
-  assert.equal(one('P0420', report()).state, 'quiet');
+  assert.equal(state('P0420', report(), before), 'confirmed');
+  // By the rules, only a passed test takes it back. Gone before that, it proves nothing: a new or reprogrammed engine control, for example.
+  const open = report({ monitors: { catalyst: 'incomplete' } });
+  assert.equal(state('P0420', open, before), 'open');
+  const misfire = report({ stored: ['P0301'], permanent: ['P0301'], live: counts(200, 5000) });
+  assert.deepEqual([state('P0301', report({ live: counts(0, 0) }), misfire), state('P0301', report({ live: counts(15, 322) }), misfire)], ['open', 'confirmed']);
+  const said = compare(before, open).observations;
+  assert(said.some(o => /^Permanent code\(s\) no longer reported: P0420\. Normally only the car itself takes them back/.test(o)) && !said.some(o => /how a repair is confirmed/.test(o)));
+  assert(compare(before, report()).observations.some(o => /P0420\. The car's own monitor found that fault no longer present, which is how a repair is confirmed/.test(o)));
+  // The list that had it was not read this time, so nobody knows. For a car that never sends it, or a code that somebody only knows from a bill, the test decides.
+  const plain = report({ stored: ['P0420'], permanent: null });
+  for (const permanent of [null, 'omit']) assert.deepEqual([state('P0420', report({ permanent }), before), state('P0420', report({ permanent }), plain), state('P0420', report({ permanent }))], ['unknown', 'quiet', 'quiet']);
+  // One of two control modules had it, and is silent this time.
+  const rows = (...modules) => { const r = report(); r.sections.read_permanent_dtcs.data = { permanent_dtcs: modules.flatMap(row => row.permanent_dtcs), modules }; return r; };
+  const engine = { address: '7E8', permanent_dtcs: ['P0420'] }, gearbox = { address: '7E9', permanent_dtcs: ['P0730'] };
+  assert.deepEqual([state('P0730', rows(engine), rows(engine, gearbox)), state('P0730', rows(engine, { ...gearbox, permanent_dtcs: [] }), rows(engine, gearbox))], ['unknown', 'open']);
 });
 
-test('a list that was not read, or a control module that was silent this time, is never "gone"', () => {
-  const before = report({ stored: ['P0420'] });
-  const without = key => { const r = report(); r.sections.read_dtcs.data[key] = null; return r; };
-  for (const broken of [report({ errors: { read_dtcs: 'NO DATA' } }), without('stored_dtcs'), without('pending_dtcs')]) {
-    assert.deepEqual(one('P0420', broken, before), { code: 'P0420', now: 'unknown', state: 'unknown' });
-  }
-  // Without the self-tests, nobody can say more than that it is gone.
-  assert.deepEqual(one('P0420', report({ errors: { read_readiness: 'NO DATA' } }), before), { code: 'P0420', now: 'gone', state: 'open' });
-  const modules = (...rows) => { const r = report(); Object.assign(r.sections.read_dtcs.data, { modules: rows, stored_dtcs: rows.flatMap(row => row.stored_dtcs) }); return r; };
+test('a list that was not read, or a control module that was silent this time, is never "gone"; an older car that is silent about pending codes is', () => {
+  const before = report({ stored: ['P0420'] }), unknown = { code: 'P0420', now: 'unknown', state: 'unknown' };
+  const changed = (data, r = report()) => { Object.assign(r.sections.read_dtcs.data, data); return r; };
+  for (const broken of [report({ errors: { read_dtcs: 'NO DATA' } }), changed({ stored_dtcs: null }), changed({ pending_dtcs: null, errors: { pending_dtcs: 'CAN ERROR' } }), changed({ pending_dtcs: null, reason: 'lost' })]) assert.deepEqual(one('P0420', broken, before), unknown);
+  // It may send no list of pending codes when it has none. Then only enough driving is a good sign: by then a fault would be stored. But a car that
+  // has sent an empty one before is no such car.
+  const silent = (now = {}) => changed({ pending_dtcs: null }, report(now)), much = { live: counts(15, 322) }, older = silent({ stored: ['P0420'], live: counts(200, 5000) });
+  assert.deepEqual([state('P0420', silent({ live: counts(3, 40) }), older), state('P0420', silent(much), older), state('P0420', silent(much)), state('P0420', silent(much), before)], ['open', 'quiet', 'quiet', 'unknown']);
+  assert.equal(state('P0420', silent(much), report({ stored: ['P0420'], pending: ['P0420'], live: counts(200, 5000) })), 'quiet', 'it had one to send');
+  const modules = (...rows) => changed({ modules: rows, stored_dtcs: rows.flatMap(row => row.stored_dtcs) }, report({ live: counts(50, 2000) }));
   const engine = { address: '7E8', mil_on: false, stored_dtcs: [], pending_dtcs: [] }, gearbox = { address: '7E9', mil_on: false, stored_dtcs: ['P0730'], pending_dtcs: [] };
   assert.deepEqual(one('P0730', modules(engine), modules(engine, gearbox)), { code: 'P0730', now: 'unknown', state: 'unknown' });
+  // Somebody knows the code from a bill, and one module is silent: it may have it. When one could not be read, the others still name theirs.
+  assert.equal(state('P0730', changed({ modules: [engine, { ...gearbox, stored_dtcs: null }] })), 'unknown');
+  const failed = modules(engine, gearbox);
+  Object.assign(failed.sections.read_dtcs, { is_error: true, data: { error: '7EA did not answer', modules: [engine, gearbox] } });
+  assert.deepEqual(codesSince([' p0730 ', 'P0420'], failed).map(({ code, state }) => `${code} ${state}`), ['P0730 again', 'P0420 unknown']);
   assert.equal(one('P0730', modules(engine, { ...gearbox, stored_dtcs: [] }), modules(engine, gearbox)).now, 'gone');
+  // A gearbox that never sends its pending codes, beside an engine that does: then the driving decides, and not nobody for ever.
+  const mute = { ...gearbox, pending_dtcs: null }, driven = (r, ...live) => { r.sections.read_live_data.data.live_data = report({ live: counts(...live) }).sections.read_live_data.data.live_data; return r; };
+  const shifts = [[3, 40], [20, 400]].map(live => state('P0730', driven(modules(engine, { ...mute, stored_dtcs: [] }), ...live), driven(modules(engine, mute), 200, 5000)));
+  assert.deepEqual(shifts, ['open', 'quiet']);
+  // Only the module that had the code has to answer: the engine has, and the gearbox never does so for permanent codes, or answers now for the first time.
+  const stay = (r, ...rows) => { r.sections.read_permanent_dtcs.data = { permanent_dtcs: rows.flatMap(row => row.permanent_dtcs ?? []), modules: rows }; return r; };
+  const both = (...rows) => modules({ ...engine, stored_dtcs: rows[0] }, { ...gearbox, stored_dtcs: [] });
+  const had = stay(both(['P0420']), { address: '7E8', permanent_dtcs: ['P0420'] }, { address: '7E9', permanent_dtcs: null });
+  assert.equal(state('P0420', stay(both([]), { address: '7E8', permanent_dtcs: [] }, { address: '7E9', permanent_dtcs: null }), had), 'confirmed');
+  assert.equal(one('P0420', modules(engine, { ...gearbox, stored_dtcs: [] }), modules({ ...engine, stored_dtcs: ['P0420'] })).now, 'gone');
+  // One that appears only among the permanent codes: when the other lists were not read at all, nobody knows.
+  const only = stay(report({ live: counts(200, 5000) }), { address: '7E8', permanent_dtcs: [] }, { address: '7E9', permanent_dtcs: ['P0730'] }), none = [{ address: '7E8', permanent_dtcs: [] }, { address: '7E9', permanent_dtcs: [] }];
+  assert.deepEqual([stay(report({ live: counts(20, 400) }), ...none), stay(report({ live: counts(20, 400), errors: { read_dtcs: 'NO DATA' } }), ...none)].map(now => state('P0730', now, only)), ['confirmed', 'unknown']);
+  // A code that stays is there, also when another list was not read.
+  assert.equal(one('P0420', stay(report({ errors: { read_dtcs: 'NO DATA' } }), { address: '7E8', permanent_dtcs: ['P0420'] }), had).now, 'permanent');
 });
 
 test('which code belongs to which test, for every code there is', () => {
   const run = (from, to) => Array.from({ length: to - from + 1 }, (_, i) => `P${String(from + i).padStart(4, '0')}`);
   const expected = {
     catalyst: [...run(420, 422), ...run(430, 432)],
-    evaporative_system: [...run(440, 442), 'P0446', ...run(455, 457), 'P0496', 'P0497'],
-    secondary_air_system: ['P0410', 'P0411', 'P0491', 'P0492'],
-    egr_system: [...run(400, 402), 'P0404'],
+    evaporative_system: ['P043E', 'P043F', ...run(440, 442), 'P0446', ...run(455, 457), 'P0496', 'P0497', 'P2421', 'P2422', 'P2450', 'P2451'],
+    secondary_air_system: ['P0410', 'P0411', 'P0491', 'P0492', ...run(2440, 2447)],
+    egr_system: [...run(400, 402), 'P0404', 'P042E', 'P042F', 'P2457'],
     oxygen_sensor_heater: [...run(30, 32), ...run(36, 38), ...run(42, 44), ...run(50, 64), 'P0135', 'P0141', 'P0147', 'P0155', 'P0161', 'P0167'],
-    oxygen_sensor: [...run(130, 134), ...run(136, 140), ...run(142, 146), ...run(150, 154), ...run(156, 160), ...run(162, 166)],
-    pm_filter: ['P2002', 'P2003'], nox_scr: ['P20EE', 'P20EF'],
+    oxygen_sensor: [...run(130, 134), ...run(136, 139), ...'ABCDEF'].flatMap(code => (code.length > 1 ? [code] : [`P013${code}`])).concat('P0140', ...run(142, 146), ...[...'ABCDEF'].map(c => `P014${c}`), ...run(150, 154), ...run(156, 159), ...[...'ABCD'].map(c => `P015${c}`), 'P0160', ...run(162, 166), ...run(2195, 2198), ...run(2270, 2277), ...run(2700, 2705).map(code => code.replace('P27', 'P2A'))),
+    pm_filter: ['P2002', 'P2003'], nox_scr: ['P2000', 'P2001', 'P204F', 'P207F', 'P20EE', 'P20EF'], boost_pressure: ['P0234', 'P0299', 'P2263'],
   };
   const all = Object.fromEntries(Object.keys(expected).map(name => [name, 'complete']));
   const codes = Array.from({ length: 0x4000 }, (_, i) => `P${i.toString(16).toUpperCase().padStart(4, '0')}`), found = {};
-  for (const { code, self_test } of since(codes, report({ monitors: all }))) if (self_test) (found[self_test.monitor] ??= []).push(code);
-  assert.deepEqual(found, expected);
-  // A diesel has the other name for the same kind of test.
-  assert.equal(one('P0401', report({ monitors: { egr_system: undefined, egr_vvt_system: 'incomplete' } })).self_test.monitor, 'egr_vvt_system');
+  for (const { code, self_test } of codesSince(codes, report({ monitors: all }))) if (self_test) (found[self_test.monitor] ??= []).push(code);
+  assert.deepEqual(found, Object.fromEntries(Object.entries(expected).map(([name, list]) => [name, [...list].sort()])));
+  // A diesel has other names for the same kinds of test, and a petrol car with a particulate filter the old name of another one.
+  const gone = Object.fromEntries(Object.keys(ALL_COMPLETE).map(name => [name, undefined]));
+  const monitorOf = (code, monitors) => one(code, report({ monitors: { ...gone, ...monitors } })).self_test?.monitor;
+  const diesel = { egr_vvt_system: 'complete', nmhc_catalyst: 'complete', exhaust_gas_sensor: 'complete' };
+  assert.deepEqual(['P0401', 'P0420', 'P0130', 'P0135'].map(code => monitorOf(code, diesel)), ['egr_vvt_system', 'nmhc_catalyst', 'exhaust_gas_sensor', 'exhaust_gas_sensor']);
+  assert.equal(monitorOf('P2002', { ac_refrigerant: 'complete' }), 'ac_refrigerant');
 });
 
 test('the comparison has all this as data and in a sentence, and says nothing about a code that is simply still there', () => {
-  const before = report({ mil: true, stored: ['P0420', 'P0301'], live: { warmups_since_clear: 18, distance_since_clear: 350 } });
-  const cleared = { started: '2026-12-01T10:00:00.000Z', live: { warmups_since_clear: 1, distance_since_clear: 12 } };
+  const before = report({ mil: true, stored: ['P0420', 'P0301'], live: counts(18, 350) });
+  const cleared = { started: '2026-12-01T10:00:00.000Z', live: counts(1, 12) };
   const soon = compare(before, report({ ...cleared, monitors: { catalyst: 'incomplete' } }));
   assert.deepEqual(soon.codes.map(({ code, state }) => `${code} ${state}`), ['P0420 open', 'P0301 open']);
-  assert.deepEqual(soon.since_clear, { distance_km: 12, warmups: 1, cleared_between_reports: true });
-  assert(soon.observations.some(o => /^P0420 \(catalyst\): the self-test in brackets has not finished/.test(o)));
-  assert(soon.observations.some(o => /^P0301: no readiness monitor shows .* \(so far 12 km and 1 warm-up since the codes were cleared\)\.$/.test(o)));
+  assert.deepEqual([soon.codes_cleared_between, soon.driven], [true, { km: 12, warmups: 1, since: 'clear', enough: false, more_km: 310 }]);
+  // Every code of the earlier report, also those found once and the ones that stay, and with what the earlier one says about it.
+  const three = compare(report({ stored: ['P0420'], pending: ['P0113'], permanent: ['P0300', 'P0420'], live: counts(200, 5000) }), report({ live: counts(20, 400) }));
+  assert.deepEqual(three.codes.map(({ code, state }) => `${code} ${state}`), ['P0420 confirmed', 'P0113 quiet', 'P0300 confirmed']);
+  const says = (result, pattern) => assert(result.observations.some(o => pattern.test(o)), `${pattern}\n${result.observations.join('\n')}`);
+  says(soon, /^P0420 \(catalyst\): gone, but the self-test in brackets has not finished.*After a repair that is normal: the workshop clears the codes/);
+  says(soon, /^P0301: gone, but these reports cannot show yet .* \(so far 12 km and 1 warm-up since the codes were cleared\)\./);
   const back = compare(before, report({ ...cleared, pending: ['P0301'], monitors: { evaporative_system: 'incomplete' } }));
-  assert(back.observations.some(o => /^P0301: there again although the codes were cleared/.test(o)));
+  says(back, /^P0301: there again although the codes were cleared/);
+  says(back, /^P0420 \(catalyst\): gone, and the self-test in brackets is complete.*A good sign, not a proof\.$/);
   // A test that starts again can have other reasons, such as a battery change that leaves the codes: then nobody says that the code has come back.
   const reset = compare(before, report({ started: cleared.started, stored: ['P0301'], monitors: { catalyst: 'incomplete' } }));
-  assert.equal(reset.since_clear.cleared_between_reports, false);
+  assert.equal(reset.codes_cleared_between, null, 'nothing was counted');
   assert(!reset.observations.some(o => /there again/.test(o)));
-  assert(back.observations.some(o => /^P0420 \(catalyst\): the self-test in brackets is complete/.test(o)));
-  const later = compare(before, report({ ...cleared, live: { warmups_since_clear: 20, distance_since_clear: 400 } }));
-  assert(later.observations.some(o => /^P0301: not back after 400 km and 20 warm-ups since the codes were cleared\. A good sign, not a proof\.$/.test(o)));
+  // The counters have gone on, and nothing has begun again. With a test that is open again, they may have begun anew and come further since.
+  assert.equal(compare(before, report({ ...cleared, live: counts(19, 360), monitors: { catalyst: 'incomplete' } })).codes_cleared_between, null);
+  const open = report({ stored: ['P0420', 'P0301'], live: counts(18, 350), monitors: { catalyst: 'incomplete' } });
+  const went_on = compare(open, report({ ...cleared, live: counts(19, 360), monitors: { catalyst: 'incomplete' } }));
+  assert.equal(went_on.codes_cleared_between, false);
+  for (const code of ['P0420', 'P0301']) assert(went_on.observations.some(o => o.startsWith(code) && /do not show that its codes were cleared/.test(o) && !/workshop clears/.test(o)), went_on.observations.join('\n'));
+  // What was not read is not there again, and not gone.
+  const broken = compare(before, report({ ...cleared, errors: { read_dtcs: 'NO DATA' } }));
+  assert.deepEqual(broken.codes.map(({ state }) => state), ['unknown', 'unknown']);
+  assert(!broken.observations.some(o => /P0420|P0301/.test(o)), broken.observations.join('\n'));
+  const later = compare(before, report({ ...cleared, live: counts(17, 340) }));
+  says(later, /^P0301: gone, and not back after 340 km and 17 warm-ups since the codes were cleared\. A good sign, not a proof\.$/);
+  says(compare(before, report({ ...cleared, stored: ['P0302'] })), /^P0301 \(P0302\): gone, but the code in brackets is there, and it is of the same kind/);
+  says(compare(report({ stored: ['P2463'] }), report()), /^P2463: gone, but it is about the soot/);
+  says(compare(before, report({ ...cleared, ff: 'P0420' })), /^P0420: gone, but the later report cannot show .* Read the car again\.$/);
   const same = compare(before, before);
   assert.deepEqual(same.codes.map(({ state }) => state), ['again', 'again']);
   assert(!same.observations.some(o => /P0420|P0301/.test(o)), same.observations.join('\n'));
   assert(!('different_car' in same));
-  assert.deepEqual(compare(before, report({ monitors: { egr_system: 'complete' } })).different_car, ['supported monitors']);
+  // Two cars, a simulated one beside a real one, or the later reading first: then nobody can say what has become of a code.
+  const other = compare(before, report({ ...cleared, monitors: { egr_system: 'complete' } }));
+  assert.deepEqual(other.different_car, ['supported monitors']);
+  for (const no of [other, compare(before, report({ ...cleared, simulated: true })), compare(report({ started: cleared.started, stored: ['P0420'] }), report())]) {
+    assert(!['codes', 'driven', 'codes_cleared_between'].some(key => key in no) && !no.observations.some(o => /A good sign|how a repair is confirmed/.test(o)), no.observations.join('\n'));
+  }
 });
 
 test('before and after side by side, in both languages: what a report does not have is not available, and never none', () => {
@@ -482,11 +597,15 @@ test('before and after side by side, in both languages: what a report does not h
   assert.deepEqual(cell(ja, 'コード消去後の走行距離'), ['350 km', '12 km']);
   assert.deepEqual(cell(en, 'Driven since codes were cleared'), ['217.48 mi', '7.46 mi']);
   assert.deepEqual(cell(en, 'Engine coolant temperature'), ['192.2°F', '68°F']);
-  assert.deepEqual(cell(en, 'Mass air flow rate'), ['3 g/s', 'not available']);
+  // A value that only one of the two has cannot be compared: some are read only because of a code.
+  assert.equal(cell(en, 'Mass air flow rate'), undefined);
   assert.equal(rows(ja).length, rows(en).length);
   assert(rows(ja).every(cells => cells.length === 3));
-  // These three are complete on every car, also right after a repair.
+  assert.match(cell(ja, '読み取った日時')[0], /^2026-11-27 \d\d:00$/);
+  // Most cars report these three as complete at once, also right after a repair. Unfinished, they do say something.
   assert.doesNotMatch(ja, /失火|燃料系統|包括的部品/);
+  assert.deepEqual(cell(renderComparison(before, report({ monitors: { misfire: 'incomplete' } }), 'ja'), '失火'), ['完了', '**未完了**']);
+  assert.ok(ja.includes('「完了」は、検査が終わったという意味です。合格という意味ではありません。') && en.includes('“Complete” means that the test has run, not that it was passed.'));
   assert.match(ja, /値は、温度、速度、エンジンの負荷で変わります/);
   assert.doesNotMatch(ja + en, /模擬|Simulated/);
   assert.match(renderComparison(before, report({ simulated: true }), 'ja'), /模擬データです/);
@@ -497,4 +616,10 @@ test('before and after side by side, in both languages: what a report does not h
   assert.deepEqual(cell(broken, '記録されたコード'), ['少なくともP0420', '少なくともP0420']);
   assert.equal(cell(broken, '1回だけ検出（未確定）'), undefined);
   assert.doesNotMatch(broken, /触媒|ライブデータ/);
+  // One of two control modules was silent, or nobody could read the light.
+  const silent = report(), engine = { address: '7E8', mil_on: null, stored_dtcs: ['P0420'], pending_dtcs: [] };
+  silent.sections.read_dtcs.data = { mil_on: null, dtc_count: null, stored_dtcs: ['P0420'], pending_dtcs: null, modules: [engine, { ...engine, address: '7E9', stored_dtcs: null, pending_dtcs: null }] };
+  delete silent.sections.read_readiness.data.mil_on;
+  const half = renderComparison(before, silent, 'en');
+  assert.deepEqual(['Check-engine light', 'Stored codes', 'Detected once, not confirmed'].map(name => cell(half, name)), [['**on**', 'not available'], ['P0420', 'at least P0420'], ['none', 'not available']]);
 });

@@ -71,15 +71,21 @@ Before and after a repair, for example. Keep the first `report` (it is plain dat
 import { compareReports, renderComparison } from "./dist/browser.js";
 
 function compare(before, after, lang) {
-  const { codes, since_clear, different_car } = compareReports({ report: before }, { report: after });
+  const { codes, driven, codes_cleared_between, different_car } = compareReports({ report: before }, { report: after });
   show(renderComparison(before, after, lang)); // "en" or "ja": both side by side, as Markdown
-  return { codes, since_clear, different_car };
+  return { codes, driven, codes_cleared_between, different_car };
 }
 ```
 
-- `codes` has one entry for each code of the first report. `state` is `again` (it is there), `open` (it is gone, but the car has not looked at that part again, so nobody can say yet), `quiet` (the car has looked, or was driven enough, and has not found it), `confirmed` (the car itself has taken back its permanent code) or `unknown` (a list was not read). Only clearing the codes makes them go, too, so never say “repaired” because a code is gone.
-- `since_clear` has the distance and the warm-ups since the codes were cleared, as far as the car counts them, and `cleared_between_reports`. It is `true` when these numbers went down, so somebody has cleared the codes in between; `false` only means that the numbers do not show it.
-- `different_car` is there only if the two do not seem to be from the same car. Then the rest means nothing.
+- `codes` has one entry for each code of the first report, with its `state`:
+  - `again`: it is there.
+  - `open`: it is gone, but these readings cannot show whether the fault is, too. After a repair that is normal, because a workshop clears the codes. `why` has the reason: the car has not finished its own test of that part (`test`, with its name in `self_test`), it was not driven enough (`driving`), another code of the same kind is there (`same_kind`), it is about the soot in a particulate filter, which is low for some time after the work in any case (`soot`), or the self-tests were not read or the freeze frame of this code is still there (`unclear`). A code with `now: "permanent"` stays until the car itself has confirmed the repair.
+  - `quiet`: the car has looked again, or was driven enough, and has not found it. `confirmed`: in addition, it has taken back its permanent code. Both are good signs, no proof.
+  - `unknown`: a list was not read, or the control module that had the code was silent.
+- `driven` has the distance and the warm-ups since the codes were cleared, or since the first reading when nothing shows a clearing (`since`), as far as the car counts them. `enough` means 15 warm-ups and 322 km, or 1,000 km when the car does not count its warm-ups, and `more_km` is what is still missing.
+- `codes_cleared_between` is `true` when the car has begun to count anew, so somebody has cleared the codes in between. `false` means that its counters do not show that, and `null` that nobody can tell.
+- `different_car` is there only if the two do not seem to be from the same car. A new engine control can look like that, too. Then the three above are missing, as they are when only one of the two is simulated, or when the first reading is not the older one.
+- Before you tell anybody to drive on, look at the light and at the codes: some faults nobody feels.
 - Whoever has no first reading but knows the code, from a bill for example, can ask for it alone: `codesSince(["P0420"], after)`.
 
 ### Is it the adapter or the car?
@@ -185,15 +191,21 @@ await read(serialAdapter);
 import { compareReports, renderComparison } from "./dist/browser.js";
 
 function compare(before, after, lang) {
-  const { codes, since_clear, different_car } = compareReports({ report: before }, { report: after });
+  const { codes, driven, codes_cleared_between, different_car } = compareReports({ report: before }, { report: after });
   show(renderComparison(before, after, lang)); // "ja" か "en"。2回分を並べたMarkdown
-  return { codes, since_clear, different_car };
+  return { codes, driven, codes_cleared_between, different_car };
 }
 ```
 
-- `codes` には、最初のレポートにあったコードが1つずつ入ります。`state` は、`again`（今もある）、`open`（消えたが、車がその部分をまだ調べ直していないので、何とも言えない）、`quiet`（車が調べ直したか、十分に走ったが、出ていない）、`confirmed`（車自身が、消去しても残るコードを取り下げた）、`unknown`（一覧を読めなかった）のどれかです。コードは消去しただけでも消えます。消えたことを理由に「直った」と伝えないでください。
-- `since_clear` は、コード消去後の走行距離と暖機回数（車が数えている場合）です。`cleared_between_reports` が `true` なら、この数が減っているので、2回の読み取りの間にコードが消去されています。`false` は、この数からは分からない、という意味です。
-- `different_car` は、2つが同じ車のものではなさそうなときだけあります。そのときは、ほかの結果に意味はありません。
+- `codes` には、最初のレポートにあったコードが1つずつ、`state` と一緒に入ります。
+  - `again`：今もあります。
+  - `open`：消えましたが、故障もなくなったかどうかは、この2回の読み取りからは分かりません。修理のあとは、工場がコードを消すので、ふつうのことです。理由は `why` にあります。車がその部分の検査をまだ終えていない（`test`。検査の名前は `self_test`）、まだ十分に走っていない（`driving`）、同じ種類の別のコードが出ている（`same_kind`）、フィルターのすすのコードで、作業のあとしばらくは、どのみち少ない（`soot`）、車が自分でする検査を読めなかったか、このコードのフリーズフレームがまだ残っている（`unclear`）のどれかです。`now: "permanent"` のコードは、車が自分で修理を確かめるまで残ります。
+  - `quiet`：車が調べ直したか、十分に走りましたが、出ていません。`confirmed`：そのうえ、消去しても残るコードを、車自身が取り下げました。どちらもよい知らせですが、証明ではありません。
+  - `unknown`：一覧を読めなかったか、コードを持っていた制御ユニットが答えませんでした。
+- `driven` は、コードを消してからの走行距離と暖機回数です（車が数えている場合）。消した形跡がないときは、最初の読み取りからの分になります（`since`）。`enough` は、暖機15回と322 kmです（車が暖機を数えていなければ、1,000 km）。`more_km` は、そこまでの残りです。
+- `codes_cleared_between` が `true` なら、車が数え直しているので、2回の読み取りの間にコードが消去されています。`false` は、車の数字に消した形跡がないという意味で、`null` は、分からないという意味です。
+- `different_car` は、2つが同じ車のものではなさそうなときだけあります。エンジンのコンピューターを交換したときも、そう見えます。このとき、上の3つはありません。片方だけが模擬データのときや、最初の読み取りのほうが新しいときも、同じです。
+- 走ってよいと伝える前に、警告灯とコードを見てください。だれも気づかない故障もあります。
 - 最初の読み取りがなくても、請求書などでコードが分かっていれば、`codesSince(["P0420"], after)` で、そのコードだけを調べられます。
 
 ### アダプタのせいか、車のせいか

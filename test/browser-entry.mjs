@@ -70,7 +70,7 @@ test('it asks the adapter and the car only: no clearing, no number of the car', 
     assert.ok(sent.includes('090A') && sent.includes('0600'));
   }
   // A page gets no way to send a command of its own through what reads the car.
-  assert.deepEqual(Object.keys(entry).sort(), ['MOCK_SCENARIOS', 'MockTransport', 'Recording', 'StreamTransport', 'VERSION', 'WebBluetoothTransport', 'WebSerialTransport', 'bleRequest', 'checkCar', 'codesSince', 'compareReports', 'nextStep', 'partsOf', 'probeSerial', 'readCar', 'renderCheck', 'renderComparison', 'renderReport', 'sinceClear', 'verdict', 'verdictText']);
+  assert.deepEqual(Object.keys(entry).sort(), ['MOCK_SCENARIOS', 'MockTransport', 'Recording', 'StreamTransport', 'VERSION', 'WebBluetoothTransport', 'WebSerialTransport', 'bleRequest', 'checkCar', 'codesSince', 'compareReports', 'nextStep', 'partsOf', 'probeSerial', 'readCar', 'renderCheck', 'renderComparison', 'renderReport', 'verdict', 'verdictText']);
 });
 
 test('the examples in docs/browser.md work, in both languages', () => {
@@ -98,7 +98,7 @@ test('the examples in docs/browser.md work, in both languages', () => {
     const once = 'Part 1 of 5\\n[^]*?Part 5 of 5\\n# Vehicle diagnostic report\\n[^]*?Stored codes: P0420[^]*?as normal\\.\\n+';
     const checked = 'Step 1 of 9\\n[^]*?Step 9 of 9\\nIt works: .*\\n### obd2-mcp check\\n[^]*?hardware-report\\.yml\\n# obd2-mcp .* recording of --check · serial [^]*?\\n# end\\n';
     const not = 'The adapter does not answer\\. .*\\nCould not connect to the adapter\\. .*\\nYou stopped the reading, .*\\n';
-    const compared = '# Before and after\\n[^]*?\\| Stored codes \\| P0420 \\| none \\|[^]*?{"codes":\\[{"code":"P0420","now":"permanent","state":"open"[^]*?"distance_km":12[^]*?\\n# 前と後の比較\\n[^]*?"distance_km":12[^\\n]*\\n';
+    const compared = '# Before and after\\n[^]*?\\| Stored codes \\| P0420 \\| none \\|[^]*?{"codes":\\[{"code":"P0420","now":"permanent","state":"open"[^]*?"km":12[^]*?\\n# 前回と今回の比較\\n[^]*?"km":12[^\\n]*\\n';
     assert.match(stdout, new RegExp(`^${once}${once}No adapter was chosen\\. Connect again .*\\n${checked}${not}${compared}$`));
   }
 });

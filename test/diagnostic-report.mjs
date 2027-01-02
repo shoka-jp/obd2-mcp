@@ -168,6 +168,14 @@ test('a report says how far the car was driven since its codes were cleared, if 
   const older = (await read({ '0130': 'NO DATA\r', '0131': 'NO DATA\r' })).live;
   assert(!('warmups_since_clear' in older) && !('distance_since_clear' in older));
   assert.equal(older.coolant_temp.value, 89);
+  // A damaged answer, no time left and a broken connection are no such car: then something is missing.
+  const damaged = (await read({ '0131': '41 31 0\r' })).live;
+  assert.ok(damaged.distance_since_clear.error, JSON.stringify(damaged.distance_since_clear));
+  let time = 0, gone = false;
+  const late = await reportWith(command => { if (command === '0130') time = 46_000; }, { now: () => time });
+  assert.match(late.read_live_data.data.live_data.distance_since_clear.error, /^Not read: /);
+  const broke = await reportWith(command => { gone ||= command === '0130'; if (gone) throw new Error('The connection to the adapter was closed'); });
+  assert.ok(broke.read_live_data.data.live_data.distance_since_clear.error, JSON.stringify(broke.read_live_data.data).slice(0, 600));
   // Whoever names the sensors gets only these.
   const named = await read({}, { pids: ['rpm'] });
   assert.deepEqual(Object.keys(named.live), ['rpm']);

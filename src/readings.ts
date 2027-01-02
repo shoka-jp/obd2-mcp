@@ -661,8 +661,7 @@ export function carReader(session: Session, { remember = () => {}, now = () => p
       if (name === "read_live_data" && usesDefaults && data.live_data && typeof data.live_data === "object") {
         const live = data.live_data as Record<string, { value?: unknown; error?: string }>;
         for (const sensor of SINCE_CLEAR) {
-          const { error = "" } = live[sensor] ?? {};
-          if (error && error !== NO_TIME && !connectionBroke(error)) delete live[sensor]; // many older cars do not count this
+          if (live[sensor]?.error?.startsWith("No data")) delete live[sensor]; // many older cars do not count this, so nothing is missing
         }
       }
       if (name === "read_live_data" && matched.size > 0 && data.live_data && typeof data.live_data === "object") {
