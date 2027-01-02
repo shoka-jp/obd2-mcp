@@ -4,7 +4,7 @@
 
 ### Changed
 
-- The Claude Desktop extension will contain hono 4.13.28 (a dependency of the MCP SDK) instead of 4.13.23, which security scanners report. obd2-mcp never loads this package, so nothing changes in use, and v0.12.0 is safe to keep.
+- The Claude Desktop extension will contain hono 4.13.28 (a dependency of the MCP SDK) instead of 4.13.23, for which there is a security notice of low severity. obd2-mcp never loads this package, so nothing changes in use, and nobody has to update from v0.12.0 because of it.
 
 ## [0.12.0] - 2026-12-31
 
