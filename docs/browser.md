@@ -63,6 +63,25 @@ await read(serialAdapter);
 - `new MockTransport("catalyst")` is a simulated car for trying, without an adapter. Call `readCar` with `mock: true` then, so that the report says so. It needs neither of the two interfaces, so it is there on an iPhone, too (going by the code, from Safari 15.4 on; not tried).
 - Say below the report that the adapter has to come out before the car is driven.
 
+### Two readings of one car
+
+Before and after a repair, for example. Keep the first `report` (it is plain data, without the chassis number), read the car again later, and compare:
+
+```js
+import { compareReports, renderComparison } from "./dist/browser.js";
+
+function compare(before, after, lang) {
+  const { codes, since_clear, different_car } = compareReports({ report: before }, { report: after });
+  show(renderComparison(before, after, lang)); // "en" or "ja": both side by side, as Markdown
+  return { codes, since_clear, different_car };
+}
+```
+
+- `codes` has one entry for each code of the first report. `state` is `again` (it is there), `open` (it is gone, but the car has not looked at that part again, so nobody can say yet), `quiet` (the car has looked, or was driven enough, and has not found it), `confirmed` (the car itself has taken back its permanent code) or `unknown` (a list was not read). Only clearing the codes makes them go, too, so never say “repaired” because a code is gone.
+- `since_clear` has the distance and the warm-ups since the codes were cleared, as far as the car counts them, and `cleared_between_reports`. It is `true` when these numbers went down, so somebody has cleared the codes in between; `false` only means that the numbers do not show it.
+- `different_car` is there only if the two do not seem to be from the same car. Then the rest means nothing.
+- Whoever has no first reading but knows the code, from a bill for example, can ask for it alone: `codesSince(["P0420"], after)`.
+
 ### Is it the adapter or the car?
 
 When a reading fails, that is the owner's question. `checkCar` does the same as `obd2-mcp --check` and gives the result as data. With the example above:
@@ -157,6 +176,25 @@ await read(serialAdapter);
 - 時間は車しだいです。多くは数秒、古い車では1〜2分かかります。その間は画面を消さないでください。
 - `new MockTransport("catalyst")` は、アダプタなしで試すための模擬の車です。このときは `readCar` に `mock: true` を渡すと、レポートにもそう書かれます。2つの機能がなくても動くので、iPhoneでも使えます（コードを見るかぎり、Safari 15.4以降。未検証）。
 - 走る前にアダプタを抜くよう、レポートの下で伝えてください。
+
+### 1台の車の、2回の読み取り
+
+たとえば、修理の前と後です。最初の `report` を取っておき（ただのデータで、車台番号は入っていません）、あとでもう一度読んで、比べます。
+
+```js
+import { compareReports, renderComparison } from "./dist/browser.js";
+
+function compare(before, after, lang) {
+  const { codes, since_clear, different_car } = compareReports({ report: before }, { report: after });
+  show(renderComparison(before, after, lang)); // "ja" か "en"。2回分を並べたMarkdown
+  return { codes, since_clear, different_car };
+}
+```
+
+- `codes` には、最初のレポートにあったコードが1つずつ入ります。`state` は、`again`（今もある）、`open`（消えたが、車がその部分をまだ調べ直していないので、何とも言えない）、`quiet`（車が調べ直したか、十分に走ったが、出ていない）、`confirmed`（車自身が、消去しても残るコードを取り下げた）、`unknown`（一覧を読めなかった）のどれかです。コードは消去しただけでも消えます。消えたことを理由に「直った」と伝えないでください。
+- `since_clear` は、コード消去後の走行距離と暖機回数（車が数えている場合）です。`cleared_between_reports` が `true` なら、この数が減っているので、2回の読み取りの間にコードが消去されています。`false` は、この数からは分からない、という意味です。
+- `different_car` は、2つが同じ車のものではなさそうなときだけあります。そのときは、ほかの結果に意味はありません。
+- 最初の読み取りがなくても、請求書などでコードが分かっていれば、`codesSince(["P0420"], after)` で、そのコードだけを調べられます。
 
 ### アダプタのせいか、車のせいか
 

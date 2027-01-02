@@ -34,6 +34,28 @@ const MONITORS = [
   "egr_vvt_system",
 ] as const;
 const MONITOR_STATES = new Set(["complete", "incomplete", "not_supported"]);
+/**
+ * The car's own test that looks for the fault behind a code, by the number of the code. Only tests that run once in a while are here:
+ * when one of them is complete, the car has looked at that part since its codes were cleared. Misfire, fuel mixture and single
+ * components are watched all the time, and cars report those three as complete at once, so they say nothing about a repair
+ * (California's inspection ignores them, too: https://www.bar.ca.gov/obd-test-reference). Circuit codes of the vapor, EGR and secondary
+ * air systems are left out as well: the car finds those without the test, which can take weeks.
+ */
+const TEST_OF_CODE: Array<[RegExp, Array<(typeof MONITORS)[number]>]> = [
+  [/^P04[23][0-2]$/, ["catalyst"]],
+  [/^P04(?:4[0126]|5[5-7]|9[67])$/, ["evaporative_system"]],
+  [/^P04(?:1[01]|9[12])$/, ["secondary_air_system"]],
+  [/^P040[0124]$/, ["egr_system", "egr_vvt_system"]],
+  [/^P01(?:35|41|47|55|61|67)$|^P00(?:3[0-26-8]|4[2-4]|5\d|6[0-4])$/, ["oxygen_sensor_heater"]],
+  [/^P01(?:3[0-46-9]|4[02-6]|5[0-46-9]|6[02-6])$/, ["oxygen_sensor"]],
+  [/^P200[23]$/, ["pm_filter"]],
+  [/^P20E[EF]$/, ["nox_scr"]],
+];
+/**
+ * For a code without such a test, driving has to do: from here on, we call it a good sign that the code has not come back. California uses the
+ * same numbers, 15 warm-ups and 200 miles since the codes were cleared, to stop failing a car for a permanent code (same page).
+ */
+const DRIVEN_ENOUGH = { warmups: 15, km: 322 };
 const CODE = /^[PCBU][0-3][0-9A-F]{3}$/;
 const ISO_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z$/;
 /** Largest saved report accepted as earlier_report_json. */
@@ -159,12 +181,83 @@ function liveValues(report: Report): Record<string, { value: number | null; modu
   return out;
 }
 
+/** What one report says, part by part, to put two of them side by side. `null`: it does not say it, or not to its end. */
+export function factsOf(report: Report) {
+  const known = <T>(part: Known<T>) => (part.known ? part.value : null);
+  return {
+    ...describe(report),
+    mil_on: known(milState(report, "")),
+    stored: known(codeList(report, "stored_dtcs", "")), pending: known(codeList(report, "pending_dtcs", "")), permanent: known(codeList(report, "permanent_dtcs", "")),
+    /** Codes that it names although the list is not whole. */
+    some: { stored: storedIn(report), pending: pendingIn(report), permanent: permanentIn(report) },
+    monitors: known(monitors(report, "")) ?? {},
+    live: Object.fromEntries(Object.entries(liveValues(report) ?? {}).map(([name, { value }]) => [name, value])),
+  };
+}
+
 function describe(report: Report, number?: number) {
   return {
     ...(number !== undefined ? { report_number: number } : {}),
     started_at: typeof report.started_at === "string" && ISO_TIME.test(report.started_at) ? report.started_at : null,
     simulated: typeof report.simulated === "boolean" ? report.simulated : null,
   };
+}
+
+/** Every code that a report names in these lists, also in the list of a single control module and in one that is not complete. */
+function named(report: Report, name: string, ...keys: string[]): string[] {
+  const sec = section(report, name, "");
+  if (!sec.known) return [];
+  const rows = [sec.value, ...(Array.isArray(sec.value.modules) ? sec.value.modules : [])].filter(isObject);
+  return [...new Set(rows.flatMap(row => keys.flatMap(key => (Array.isArray(row[key]) ? row[key] as unknown[] : []))))].filter((c): c is string => typeof c === "string" && CODE.test(c));
+}
+const storedIn = (report: Report) => named(report, "read_dtcs", "stored_dtcs", "stored_dtcs_incomplete");
+const pendingIn = (report: Report) => named(report, "read_dtcs", "pending_dtcs");
+const permanentIn = (report: Report) => named(report, "read_permanent_dtcs", "permanent_dtcs");
+/** All codes of a report, each one once. */
+export const codesOf = (report: Report): string[] => [...new Set([...storedIn(report), ...pendingIn(report), ...permanentIn(report)])];
+
+export interface CodeSince {
+  code: string;
+  /** Where the later report has it. "unknown": a list that could hold it was not read to its end. */
+  now: "stored" | "pending" | "permanent" | "gone" | "unknown";
+  /**
+   * "again": it is there. "open": it is gone, but nobody can say yet whether the fault is, too. "quiet": the car has looked again, or was
+   * driven enough, and has not found it. "confirmed": the car itself has taken back its permanent code. None of them is a proof.
+   */
+  state: "again" | "open" | "quiet" | "confirmed" | "unknown";
+  /** The car's own test for this kind of fault, if this car has one that shows whether it has run. */
+  self_test?: { monitor: string; state: string };
+}
+
+/**
+ * What has become of these codes, for example after a repair: those of an earlier report, or ones that somebody knows from a bill. A code that is
+ * gone only says that somebody has cleared it. Whether the fault has gone, too, shows when the car has looked at that part again.
+ */
+export function codesSince(codes: string[], later: Report, earlier?: Report): CodeSince[] {
+  const [stored, pending, permanent] = [storedIn(later), pendingIn(later), permanentIn(later)];
+  const lists = [codeList(later, "stored_dtcs", "later"), codeList(later, "pending_dtcs", "later")];
+  // A module that was silent this time may still have its code.
+  const before = earlier ? [codeList(earlier, "stored_dtcs", "earlier"), codeList(earlier, "pending_dtcs", "earlier")] : [];
+  const whole = lists.every((list, i) => list.known && (!before[i]?.known || sameSources(before[i].from, list.from)));
+  const stay = codeList(later, "permanent_dtcs", "later"), tests = monitors(later, "later"), driven = sinceClear(later);
+  const enough = driven.warmups !== null && driven.km !== null && driven.warmups >= DRIVEN_ENOUGH.warmups && driven.km >= DRIVEN_ENOUGH.km;
+  return codes.map(code => {
+    if (stored.includes(code) || pending.includes(code)) return { code, now: stored.includes(code) ? "stored" : "pending", state: "again" };
+    if (!whole) return { code, now: "unknown", state: "unknown" };
+    const monitor = tests.known ? TEST_OF_CODE.find(([codes]) => codes.test(code))?.[1].find(name => ["complete", "incomplete"].includes(tests.value[name])) : undefined;
+    const test = monitor && tests.known ? { self_test: { monitor, state: tests.value[monitor] } } : {};
+    if (permanent.includes(code)) return { code, now: "permanent", state: "open", ...test };
+    const tested = monitor && tests.known ? tests.value[monitor] === "complete" : undefined;
+    // By the rules, only a passed test takes a permanent code back. If that test has not finished, something else has: another control module, or its memory was written anew.
+    const takenBack = stay.known && earlier !== undefined && permanentIn(earlier).includes(code) && tested !== false;
+    return { code, now: "gone", state: takenBack ? "confirmed" : tested ?? enough ? "quiet" : "open", ...test };
+  });
+}
+
+/** How much the car was driven since somebody cleared its codes, as far as it counts that. */
+export function sinceClear(report: Report): { km: number | null; warmups: number | null } {
+  const live = liveValues(report) ?? {};
+  return { km: live.distance_since_clear?.value ?? null, warmups: live.warmups_since_clear?.value ?? null };
 }
 
 const round = (n: number) => Math.round(n * 100) / 100;
@@ -183,6 +276,22 @@ function diffCodes(a: Known<string[]>, b: Known<string[]>) {
     new: b.value.filter(c => !a.value.includes(c)),
     gone: a.value.filter(c => !b.value.includes(c)),
   };
+}
+
+/** What the states mean, in sentences. A code that is simply still there is no change, so nothing is said about it. */
+function aboutCodes(codes: CodeSince[], { km, warmups }: { km: number | null; warmups: number | null }, cleared: boolean): string[] {
+  const again = codes.filter(c => c.state === "again").map(c => c.code), gone = codes.filter(c => c.now === "gone");
+  const tested = (state: CodeSince["state"]) => gone.filter(c => c.state === state && c.self_test).map(c => `${c.code} (${c.self_test!.monitor})`);
+  const untested = (state: CodeSince["state"]) => gone.filter(c => c.state === state && !c.self_test).map(c => c.code);
+  const driven = [km !== null && `${km} km`, warmups !== null && `${warmups} warm-up${warmups === 1 ? "" : "s"}`].filter(Boolean).join(" and ");
+  const sentence = (codes: string[], text: string) => (codes.length > 0 ? [`${list(codes)}: ${text}`] : []);
+  return [
+    ...sentence(cleared ? again : [], "there again although the codes were cleared in between, so the car has found this fault once more."),
+    ...sentence(tested("open"), "the self-test in brackets has not finished since the codes were cleared, so the car has not looked at that part again, and it is too early to call the fault fixed. Some days of normal driving, then another report."),
+    ...sentence(tested("quiet"), "the self-test in brackets is complete, so the car has looked at that part since its codes were cleared and has found no fault. A good sign, not a proof."),
+    ...sentence(untested("open"), `no readiness monitor shows whether the car has looked for this fault again. What counts is driving without the code coming back${driven ? ` (so far ${driven} since the codes were cleared)` : ""}.`),
+    ...sentence(untested("quiet"), `not back after ${driven} since the codes were cleared. A good sign, not a proof.`),
+  ];
 }
 
 export interface CompareInput {
@@ -261,11 +370,11 @@ export function compareReports(earlierInput: CompareInput, laterInput: CompareIn
     };
   }
 
+  const different = carDifferences(earlier, later);
   const observations: string[] = [];
   if (e.simulated !== null && l.simulated !== null && e.simulated !== l.simulated) {
     observations.push("One report comes from the simulated vehicle and the other does not, so their differences say nothing about the car.");
   } else {
-    const different = carDifferences(earlier, later);
     if (different.length > 0) {
       observations.push(`The reports do not seem to come from the same car (different: ${list(different)}). If they come from two cars, the differences below say nothing about either of them.`);
     }
@@ -311,6 +420,8 @@ export function compareReports(earlierInput: CompareInput, laterInput: CompareIn
   if (permanent.status === "compared" && permanent.new.length > 0) {
     observations.push(`New permanent code(s): ${list(permanent.new)}. The car turned the warning light on for this fault; clearing codes or disconnecting the battery does not remove it until the car confirms the repair.`);
   }
+  const codes = codesSince(codesOf(earlier), later, earlier);
+  observations.push(...aboutCodes(codes, sinceClear(later), counterDrop.length > 0));
   if (warningLight.status === "compared" && warningLight.changed) {
     observations.push(warningLight.later ? "The warning light came on since the earlier report." : "The warning light went off since the earlier report.");
   }
@@ -336,7 +447,10 @@ export function compareReports(earlierInput: CompareInput, laterInput: CompareIn
     earlier: e,
     later: l,
     hours_between: hoursBetween,
+    ...(different.length > 0 ? { different_car: different } : {}),
     observations,
+    codes,
+    since_clear: { distance_km: sinceClear(later).km, warmups: sinceClear(later).warmups, cleared_between_reports: counterDrop.length > 0 },
     warning_light: warningLight,
     stored_dtcs: stored,
     pending_dtcs: pending,

@@ -151,6 +151,29 @@ test('report selects requested live sensors and keeps unknown names visible', as
   } finally { await client.close(); await server.close(); }
 });
 
+test('a report says how far the car was driven since its codes were cleared, if the car counts that', async () => {
+  const read = async (responses, args = {}) => {
+    const { client, server, commands } = await session(responses);
+    try {
+      const report = JSON.parse((await client.callTool({ name: 'read_diagnostic_report', arguments: args })).content[0].text);
+      return { live: report.sections.read_live_data.data.live_data, commands };
+    } finally {
+      await client.close();
+      await server.close();
+    }
+  };
+  const { live } = await read();
+  assert.deepEqual([live.warmups_since_clear, live.distance_since_clear], [{ value: 18, unit: 'count' }, { value: 350, unit: 'km' }]);
+  // Many older cars do not count it: then nothing is missing, and the other values are there.
+  const older = (await read({ '0130': 'NO DATA\r', '0131': 'NO DATA\r' })).live;
+  assert(!('warmups_since_clear' in older) && !('distance_since_clear' in older));
+  assert.equal(older.coolant_temp.value, 89);
+  // Whoever names the sensors gets only these.
+  const named = await read({}, { pids: ['rpm'] });
+  assert.deepEqual(Object.keys(named.live), ['rpm']);
+  assert(!named.commands.includes('0130') && !named.commands.includes('0131'));
+});
+
 test('the report description names every code group that adds sensors, and the result says what one reading cannot show', async () => {
   // [a code of the group, its name in the description, its caution in the result]
   for (const [code, name, caution] of [
