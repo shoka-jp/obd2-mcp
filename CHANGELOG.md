@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Changed
+
+- The Claude Desktop extension will contain hono 4.13.28 (a dependency of the MCP SDK) instead of 4.13.23, for which there is a security notice of low severity. obd2-mcp never loads this package, so nothing changes in use, and nobody has to update from v0.12.0 because of it.
+
 ## [0.12.0] - 2026-12-31
 
 Whoever has an adapter made for the iPhone (Bluetooth LE only) is told what works with it: a page in the browser. The prompt for used cars also helps after the purchase, and the one before an inspection has the official limits of California and what the transport ministry of Japan counts. Without an AI, a report on the command line leads to a page that explains many trouble codes to an owner. **None of this has been tried with a real adapter or a real car yet;** it was checked with simulated ones.
