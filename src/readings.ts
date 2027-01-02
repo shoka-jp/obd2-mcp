@@ -45,6 +45,12 @@ const REPORT_SECONDS = 45;
 const NO_TIME = `Not read: this report had already taken ${REPORT_SECONDS} seconds, and many programs give up after 60. Read this part on its own.`;
 
 /**
+ * How much the car was driven since its codes were cleared. Every report with the default sensors has them if the car answers: after a
+ * repair, and on a used car, "no codes" means little before that.
+ */
+const SINCE_CLEAR = ["warmups_since_clear", "distance_since_clear"];
+
+/**
  * Sensors the default report reads in addition when a related code is present. The code ranges
  * come from widely published code lists: evaporative system P0440-P0459, misfire P0300-P0312, mixture too lean or too rich P0171, P0172,
  * P0174 and P0175, catalyst efficiency of bank 1 P0420-P0424 and of bank 2 P0430-P0434 (the oxygen sensor voltages and the catalyst temperatures of that bank), coolant warm-up and thermostat P0125, P0126 and P0128, mass air flow sensor circuit P0100-P0104, bank 1 oxygen sensor circuit and heater P0130-P0135 (sensor 1) and P0136-P0141 (sensor 2), bank 2 oxygen sensor circuit and heater P0150-P0155 (sensor 1) and P0156-P0161 (sensor 2), exhaust gas recirculation (EGR) P0400-P0409, fuel pressure and fuel rail pressure sensor P0087-P0094 and P0190-P0194, throttle and accelerator pedal position sensor circuits P0120-P0124 and P0220-P0229, intake air temperature sensor circuit P0110-P0114. The bank 1 mixture codes (P0171, P0172) and the bank 1 sensor 1 codes also ask for the measured lambda of a wide-range upstream sensor (PID 24 or 34), which such a car reports instead of a sensor voltage. Two entries may name the same sensors; each sensor is read once.
@@ -617,7 +623,7 @@ export function carReader(session: Session, { remember = () => {}, now = () => p
       ["read_freeze_frame", "freeze frame", () => readFreezeFrame(late)],
       ["read_live_data", "live data", async () => {
         if (needsLayout()) additionLayout = (await readOxygenSensors())?.pid ?? null;
-        return readLiveData({ pids: matched.size > 0 ? [...DEFAULT_PIDS, ...addedPids()] : pids }, late);
+        return readLiveData({ pids: usesDefaults ? [...DEFAULT_PIDS, ...addedPids(), ...SINCE_CLEAR] : pids }, late);
       }],
       ["read_readiness", "readiness monitors", readReadiness],
     ] as const;
@@ -650,6 +656,12 @@ export function carReader(session: Session, { remember = () => {}, now = () => p
             matched.add(addition);
             if (!addedCodes.includes(code)) addedCodes.push(code);
           }
+        }
+      }
+      if (name === "read_live_data" && usesDefaults && data.live_data && typeof data.live_data === "object") {
+        const live = data.live_data as Record<string, { value?: unknown; error?: string }>;
+        for (const sensor of SINCE_CLEAR) {
+          if (live[sensor]?.error?.startsWith("No data")) delete live[sensor]; // many older cars do not count this, so nothing is missing
         }
       }
       if (name === "read_live_data" && matched.size > 0 && data.live_data && typeof data.live_data === "object") {

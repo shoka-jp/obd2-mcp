@@ -1,4 +1,5 @@
 import type { CheckTarget } from "./check.js";
+import { codesOf, type Report } from "./compare.js";
 import { nextStep } from "./hints.js";
 import { saveReport } from "./history.js";
 import { readCar } from "./read-car.js";
@@ -81,17 +82,11 @@ export function notFound(command: string, lang: ReportLanguage, like?: { connect
   ]).join("\n");
 }
 
-/** What the car has named, in the order of the report. A list that is not there names nothing. */
-function codesOf(report: Record<string, unknown>): string[] {
+/** What the car has named, in the order of the report. When the lists could not be read, the freeze frame can still name the code that stored it. */
+function namedIn(report: Report): string[] {
   const sections = report.sections as Record<string, { data?: Record<string, unknown> } | undefined>;
-  const parts = ["read_dtcs", "read_permanent_dtcs"].flatMap(name => {
-    const data = sections[name]?.data ?? {};
-    return [data, ...(Array.isArray(data.modules) ? (data.modules as Record<string, unknown>[]) : [])];
-  });
-  const lists = ["stored_dtcs", "stored_dtcs_incomplete", "pending_dtcs", "permanent_dtcs"].flatMap(key => parts.map(part => part[key]));
-  // When the lists could not be read, the freeze frame can still name the code that stored it.
   const frame = sections.read_freeze_frame?.data?.freeze_frame as { dtc?: unknown } | null | undefined;
-  return [...new Set([...lists.flat(), frame?.dtc].filter((code): code is string => typeof code === "string"))];
+  return [...new Set([...codesOf(report), ...(typeof frame?.dtc === "string" ? [frame.dtc] : [])])];
 }
 
 export async function readReport(target: CheckTarget, language: ReportLanguage, folder: string | undefined, tell: (step: string) => void = () => {}, units: UnitSystem = unitSystem(process.env)): Promise<ReadReport> {
@@ -99,7 +94,7 @@ export async function readReport(target: CheckTarget, language: ReportLanguage, 
   if ("problem" in read) return { saved: [], problem: reasonFor(read.problem.error, target.transport.describe(), language) };
   const { report } = read;
   const text = renderReport(report, language, units);
-  const codes = codesOf(report);
+  const codes = namedIn(report);
   if (!folder || target.mock) return { text, saved: [], codes };
   const kept = saveReport(folder, report, text);
   if ("file" in kept) return { text, saved: [kept.text!, kept.file], codes };

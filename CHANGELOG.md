@@ -2,8 +2,16 @@
 
 ## [Unreleased]
 
+### Added
+
+- Before and after a repair: `compare_diagnostic_reports` now says what has become of each earlier code (`codes`). After a repair, a workshop clears the codes, so that one is gone says nothing by itself. It is a good sign when the car has finished its own test of that part since, for example the one of the catalyst for P0420. Codes without such a test, such as misfire, go by what was driven since (`driven`). When this is not enough, `why` says what is missing. Tried with simulated cars only.
+- Every report with the default sensors has the distance and the warm-ups since the codes were cleared, if the car counts them, also `obd2-mcp --report`.
+- For a page in a browser: `compareReports`, `codesSince` and `renderComparison`, which puts two readings side by side in English or Japanese ([guide](./docs/browser.md#two-readings-of-one-car)).
+
 ### Changed
 
+- `compare_diagnostic_reports`: a permanent code that is gone before the car's own test has finished is no longer taken as a confirmed repair. Codes are also compared when one of several control modules could not be read.
+- `after_repair_check` asks you to call the workshop before you drive when the repair was for a fault that nobody feels, such as the brake light switch.
 - The Claude Desktop extension will contain hono 4.13.28 (a dependency of the MCP SDK) instead of 4.13.23, for which there is a security notice of low severity. obd2-mcp never loads this package, so nothing changes in use, and nobody has to update from v0.12.0 because of it.
 
 ## [0.12.0] - 2026-12-31

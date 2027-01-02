@@ -2,6 +2,8 @@
 export { VERSION } from "./version.js";
 export { MockTransport, MOCK_SCENARIOS } from "./mock.js";
 export { checkCar, renderCheck, verdict, verdictText } from "./check-car.js";
+export { codesSince, compareReports } from "./compare.js";
+export { renderComparison } from "./compare-text.js";
 export { nextStep } from "./hints.js";
 export { readCar } from "./read-car.js";
 export { Recording } from "./recording.js";

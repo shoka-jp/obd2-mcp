@@ -79,6 +79,9 @@ const MONITORS: Record<string, { en: string; ja: string }> = {
   egr_vvt_system: { en: "EGR/VVT system (diesel)", ja: "EGR・可変バルブ系統（ディーゼル）" },
 };
 
+/** The names of the live sensors for people. */
+export const sensorName = (name: string, lang: ReportLanguage): string => (lang === "ja" ? SENSORS_JA[name] : undefined) ?? PID_BY_NAME.get(name)?.desc ?? name;
+
 /** The name of a readiness monitor for people. */
 export const monitorName = (name: string, lang: ReportLanguage): string => MONITORS[name]?.[lang] ?? name;
 
@@ -524,7 +527,7 @@ function table(readings: Record<string, unknown>, lang: ReportLanguage, system: 
   for (const [name, entry] of Object.entries(readings)) {
     const def = PID_BY_NAME.get(name);
     if (!def) continue;
-    const label = lang === "ja" ? SENSORS_JA[name] ?? def.desc : def.desc;
+    const label = sensorName(name, lang);
     const shown = isObject(entry) && typeof entry.value === "number" && Number.isFinite(entry.value) ? value(entry.value, def.unit, system) : t.failed;
     rows.push(`| ${label} | ${shown}${isObject(entry) ? notEngine(entry.module) : ""} |`);
   }
@@ -544,7 +547,7 @@ function addedForCodes(added: unknown, lang: ReportLanguage): string[] {
   const labels = (list: unknown) =>
     (Array.isArray(list) ? list : [])
       .filter((name): name is string => typeof name === "string" && PID_BY_NAME.has(name))
-      .map(name => (lang === "ja" ? SENSORS_JA[name] : undefined) ?? PID_BY_NAME.get(name)!.desc);
+      .map(name => sensorName(name, lang));
   const read = labels(added.sensors);
   const names = Array.isArray(added.sensors) ? added.sensors : [];
   const codes = added.codes as string[];

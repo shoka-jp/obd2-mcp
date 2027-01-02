@@ -70,13 +70,13 @@ test('it asks the adapter and the car only: no clearing, no number of the car', 
     assert.ok(sent.includes('090A') && sent.includes('0600'));
   }
   // A page gets no way to send a command of its own through what reads the car.
-  assert.deepEqual(Object.keys(entry).sort(), ['MOCK_SCENARIOS', 'MockTransport', 'Recording', 'StreamTransport', 'VERSION', 'WebBluetoothTransport', 'WebSerialTransport', 'bleRequest', 'checkCar', 'nextStep', 'partsOf', 'probeSerial', 'readCar', 'renderCheck', 'renderReport', 'verdict', 'verdictText']);
+  assert.deepEqual(Object.keys(entry).sort(), ['MOCK_SCENARIOS', 'MockTransport', 'Recording', 'StreamTransport', 'VERSION', 'WebBluetoothTransport', 'WebSerialTransport', 'bleRequest', 'checkCar', 'codesSince', 'compareReports', 'nextStep', 'partsOf', 'probeSerial', 'readCar', 'renderCheck', 'renderComparison', 'renderReport', 'verdict', 'verdictText']);
 });
 
 test('the examples in docs/browser.md work, in both languages', () => {
   const codes = [...read('docs/browser.md').replaceAll('\r\n', '\n').matchAll(/^```js\n([^]*?)^```$/gm)].map(([, code]) => code);
-  assert.equal(codes.length, 4);
-  for (const [example, check] of [codes.slice(0, 2), codes.slice(2)]) {
+  assert.equal(codes.length, 6);
+  for (const [example, two, check] of [codes.slice(0, 3), codes.slice(3)]) {
     const { stdout, stderr } = run(`
       import { MockTransport as Car } from './dist/mock.js';
       import { FakeBluetoothDevice, FakeSerialPort } from './test/web-fakes.mjs';
@@ -90,12 +90,16 @@ test('the examples in docs/browser.md work, in both languages', () => {
       // The page says something also when the check cannot begin, and when it is stopped.
       for (const fake of [{ answer: () => null }, { answer, busy: true }]) await check(async () => { const port = new FakeSerialPort(fake), found = await probeSerial(port, { timeoutMs: 50 }); throw new Error(found.detail); });
       stop.abort();
-      await check(serialAdapter);`);
+      await check(serialAdapter);
+      ${two}
+      const [before, after] = await Promise.all(['catalyst', 'cleared'].map(async name => (await readCar(new Car(name), { mock: true })).report));
+      for (const lang of ['en', 'ja']) console.log(JSON.stringify(compare(before, after, lang)));`);
     assert.equal(stderr, '');
     const once = 'Part 1 of 5\\n[^]*?Part 5 of 5\\n# Vehicle diagnostic report\\n[^]*?Stored codes: P0420[^]*?as normal\\.\\n+';
     const checked = 'Step 1 of 9\\n[^]*?Step 9 of 9\\nIt works: .*\\n### obd2-mcp check\\n[^]*?hardware-report\\.yml\\n# obd2-mcp .* recording of --check · serial [^]*?\\n# end\\n';
     const not = 'The adapter does not answer\\. .*\\nCould not connect to the adapter\\. .*\\nYou stopped the reading, .*\\n';
-    assert.match(stdout, new RegExp(`^${once}${once}No adapter was chosen\\. Connect again .*\\n${checked}${not}$`));
+    const compared = '# Before and after\\n[^]*?\\| Stored codes \\| P0420 \\| none \\|[^]*?{"codes":\\[{"code":"P0420","now":"permanent","state":"open"[^]*?"km":12[^]*?\\n# 前回と今回の比較\\n[^]*?"km":12[^\\n]*\\n';
+    assert.match(stdout, new RegExp(`^${once}${once}No adapter was chosen\\. Connect again .*\\n${checked}${not}${compared}$`));
   }
 });
 
